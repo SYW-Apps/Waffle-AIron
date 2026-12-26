@@ -79,4 +79,6 @@ export {
   approvalRecord,
   // sdd_origin_diff: the bound clone's origin diff (approval_portal diffOrigin).
   diffOrigin,
+  // mcp_core_adapter.releaseSession: what only a closed session's scope opened, given back (spec_tree_portal).
+  releaseSession,
 } from '../../core/index.js';
