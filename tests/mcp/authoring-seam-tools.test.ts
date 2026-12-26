@@ -388,7 +388,7 @@ describe('sdd_delete_spec — the deletion as data', () => {
       removed: [{ kind: 'interface', id: 'ishop_portal' }], references: [],
       testsToRevisit: [{ method: 'pay', symbol: 'pay', imported: ['tests/pay.test.ts'], mentioned: [], indiscriminate: false }],
       // Its component is left with no contract: what it offers is no longer designed.
-      published: [], findings: [expect.stringContaining('notice MISSING_CONTRACT [shop_portal]')], testsSearched: true,
+      published: [], findings: [expect.stringContaining('notice MISSING_CONTRACT [shop_portal]')], findingsChecked: true, testsSearched: true,
     });
     expect(textOf(result)).toContain('Successfully deleted interface spec "ishop_portal".');
     expect(textOf(result)).toContain('TESTS TO REVISIT:\n- pay (searched as "pay")\n  imports it: tests/pay.test.ts');
