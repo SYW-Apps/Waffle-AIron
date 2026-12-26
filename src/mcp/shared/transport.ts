@@ -5,14 +5,16 @@
 // a trailing \r dropped). A primed transport first delivers a lost session's
 // initialize request, initialized notification and pending client bytes, and
 // holds back only the server's answer to that initialize when the client
-// already had one. It fires onclose when its input ends. No spec names this
-// file: it is the transport the session supervision and the shared server
-// adapter's resumeHere hand to a session (mcp_transport), and it imports nothing
-// of the protocol library at run time, so the relay's bundle stays small.
+// already had one. It fires onclose when its input ends. A scoped transport
+// wraps a session's transport so every message is delivered inside its scope.
+// No spec names this file: it is the transport the session supervision and the
+// shared server adapter's resumeHere hand to a session (mcp_transport), and it
+// imports nothing of the protocol library at run time, so the relay's bundle
+// stays small.
 // ---------------------------------------------------------------------------
 
 import type { Readable, Writable } from 'stream';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 
 /** What a resumed session's transport delivers before any new frame of its input. */
@@ -123,4 +125,28 @@ export class FramedTransport implements Transport {
     this.swallowAnswerTo = null;
     return true;
   }
+}
+
+/**
+ * The session's transport as its server sees it: every message delivered inside the session's
+ * scope; everything else is the transport's own.
+ */
+export class ScopedTransport implements Transport {
+  constructor(private readonly inner: Transport, private readonly inScope: <T>(fn: () => T) => T) {}
+
+  get onclose(): (() => void) | undefined { return this.inner.onclose; }
+  set onclose(handler: (() => void) | undefined) { this.inner.onclose = handler; }
+  get onerror(): ((error: Error) => void) | undefined { return this.inner.onerror; }
+  set onerror(handler: ((error: Error) => void) | undefined) { this.inner.onerror = handler; }
+  set onmessage(handler: ((message: JSONRPCMessage, extra?: unknown) => void) | undefined) {
+    this.inner.onmessage = handler
+      ? (message, extra) => this.inScope(() => (handler as (m: JSONRPCMessage, e?: unknown) => void)(message, extra))
+      : undefined;
+  }
+  get onmessage(): ((message: JSONRPCMessage, extra?: unknown) => void) | undefined { return this.inner.onmessage as never; }
+
+  start(): Promise<void> { return this.inner.start(); }
+  send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> { return this.inner.send(message, options); }
+  close(): Promise<void> { return this.inner.close(); }
+  setProtocolVersion(version: string): void { this.inner.setProtocolVersion?.(version); }
 }

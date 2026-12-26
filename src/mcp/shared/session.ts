@@ -14,8 +14,6 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import type { Transport, TransportSendOptions } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { files } from '../../io/index.js';
 import { getProjectRoot, runWithProjectRoot, resolveProjectBinding } from '../../utils/fs.js';
 import { isProjectInitialized } from '../../config/paths.js';
@@ -23,6 +21,7 @@ import { WAIRON_VERSION } from '../../config/defaults.js';
 import { loadProjectConfig } from '../../core/index.js';
 import { effectiveProjectId } from '../../models/project.js';
 import { holdsTree } from '../server.js';
+import { ScopedTransport } from './transport.js';
 import type { McpServerFactory, McpTransport, SharedSessionHello } from './types.js';
 
 /** The binding as every surface announces it: `project <id> at <root>` (read inside the session's scope). */
@@ -59,30 +58,6 @@ function holdsWai(dir: string): boolean {
 /** A folder a client root names, or null when it names none. */
 function rootFolder(uri: string): string | null {
   try { return path.resolve(uri.startsWith('file:') ? fileURLToPath(uri) : uri); } catch { return null; }
-}
-
-/**
- * The session's transport as its server sees it: every message delivered inside the session's
- * scope; everything else is the transport's own.
- */
-class ScopedTransport implements Transport {
-  constructor(private readonly inner: Transport, private readonly inScope: <T>(fn: () => T) => T) {}
-
-  get onclose(): (() => void) | undefined { return this.inner.onclose; }
-  set onclose(handler: (() => void) | undefined) { this.inner.onclose = handler; }
-  get onerror(): ((error: Error) => void) | undefined { return this.inner.onerror; }
-  set onerror(handler: ((error: Error) => void) | undefined) { this.inner.onerror = handler; }
-  set onmessage(handler: ((message: JSONRPCMessage, extra?: unknown) => void) | undefined) {
-    this.inner.onmessage = handler
-      ? (message, extra) => this.inScope(() => (handler as (m: JSONRPCMessage, e?: unknown) => void)(message, extra))
-      : undefined;
-  }
-  get onmessage(): ((message: JSONRPCMessage, extra?: unknown) => void) | undefined { return this.inner.onmessage as never; }
-
-  start(): Promise<void> { return this.inner.start(); }
-  send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> { return this.inner.send(message, options); }
-  close(): Promise<void> { return this.inner.close(); }
-  setProtocolVersion(version: string): void { this.inner.setProtocolVersion?.(version); }
 }
 
 /** mcp_session — one MCP session (an Actor): its scope, its server and its transport. */
