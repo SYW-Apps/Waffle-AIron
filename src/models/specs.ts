@@ -5,6 +5,7 @@ import { canonicalize } from '../utils/canonical-json.js';
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
 import { readReach, type ExternalReach } from './external-systems.js';
+import { DesignDepthSchema } from './project.js';
 import { fieldTypeRefs, methodTypeRefs, qualifiedTypeId, resolveTypeRef, signatureTypeRefs } from './type-references.js';
 import { writtenTypeRefs } from './type-grammar.js';
 
@@ -537,14 +538,14 @@ export const SubsystemSpecSchema = z.object({
   trustedLinks: z.array(TrustedLinkSchema).default([]),
   /**
    * Per-subsystem design-depth override (components | interfaces |
-   * implementations | narratives): how deep THIS subsystem commits to
-   * designing. Overrides the project rules.designDepth — a black-box or
-   * externally-owned subsystem can stop at interfaces while siblings go to
-   * L5, or one flagship subsystem can go deeper than the project default.
+   * implementations): where the design of THIS subsystem is held to stop.
+   * Overrides the project rules.designDepth — a black-box or externally-owned
+   * subsystem can stop at interfaces while its siblings go to implementations,
+   * or one flagship subsystem can go deeper than the project default.
    * Expectation checks below the depth are gated; soundness of authored
    * content never is.
    */
-  designDepth: z.enum(['components', 'interfaces', 'implementations']).optional(),
+  designDepth: DesignDepthSchema.optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */

@@ -111,7 +111,7 @@ import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from '
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
 import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, DesignDepthSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import type { ExternalUseChange } from '../models/specs.js';
 import type { ProducerStageVersion } from '../models/stages.js';
@@ -2750,7 +2750,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         publicInterfaces: z.array(publicInterfaceItemInput).optional().describe('The subsystem\'s export table: its own entrypoints, each bound to a realizing component, and re-exports of what other subsystems of this project export'),
         targetLanguage: z.string().optional().describe('Override of the system-level targetLanguage for this subsystem'),
         profile: z.string().optional().describe('Architectural profile override for this subsystem (built-ins: backend, frontend-reactive, frontend-controller, lowlevel-os, game-ecs, realtime-embedded, plc-cyclic; extension packs may add more — unknown names get UNKNOWN_PROFILE)'),
-        designDepth: z.enum(['components', 'interfaces', 'implementations']).optional().describe('Where the design of THIS subsystem is held to stop because it is designed elsewhere on purpose (overrides project rules.designDepth; default implementations). Expectation checks below the depth are gated — soundness of authored content always applies.'),
+        designDepth: DesignDepthSchema.optional().describe('Where the design of THIS subsystem is held to stop because it is designed elsewhere on purpose (overrides project rules.designDepth; default implementations). Expectation checks below the depth are gated — soundness of authored content always applies.'),
         trustedLinks: z.array(z.object({
           subsystem: z.string().describe('Peer subsystem id'),
           reason: z.string().describe('Why the coupling is sanctioned (e.g. "dispatch latency fast lane")'),
