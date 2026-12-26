@@ -261,8 +261,9 @@ methods:
       sends its stderr to the log file in the run folder.
     calls:
       - mcp_hosting_portal.serveShared
+    symbol: runMcpShared
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-12-25T21:38:32.308Z'
+updatedAt: '2026-12-26T00:18:13.840Z'

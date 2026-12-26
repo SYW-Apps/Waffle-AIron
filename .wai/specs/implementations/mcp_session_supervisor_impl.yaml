@@ -13,6 +13,9 @@ description: >-
   wairon.
 contract: imcp_session_supervisor
 sourcePath: src/mcp/shared/sessions.ts
+settingBindings:
+  idlePeriod: WAIRON_SHARED_IDLE
+  releaseGrace: WAIRON_SHARED_RELEASE_GRACE
 methods:
   - name: serveShared
     narrative:
@@ -384,4 +387,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-25T23:04:24.539Z'
+updatedAt: '2026-12-26T00:21:30.863Z'

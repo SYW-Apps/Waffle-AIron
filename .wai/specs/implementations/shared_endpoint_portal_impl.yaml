@@ -6,6 +6,7 @@ description: >-
   this order closes the connection unanswered.
 contract: ishared_endpoint_portal
 sourcePath: src/mcp/shared/listener.ts
+router: handleConnection
 methods:
   - name: challenge
     narrative:
@@ -46,4 +47,4 @@ methods:
         outcome: the admission
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2026-12-25T21:35:09.869Z'
+updatedAt: '2026-12-26T00:22:15.427Z'

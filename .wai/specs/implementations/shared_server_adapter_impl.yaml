@@ -9,6 +9,8 @@ description: >-
   module set: it imports nothing of the MCP server, the core or the validator.
 contract: ishared_server_adapter
 sourcePath: src/mcp/shared/server-adapter.ts
+settingBindings:
+  startBound: WAIRON_SHARED_START_BOUND_MS
 methods:
   - name: endpoint
     narrative:
@@ -624,4 +626,4 @@ methods:
         outcome: right or wrong
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-26T00:07:25.528Z'
+updatedAt: '2026-12-26T00:21:29.865Z'

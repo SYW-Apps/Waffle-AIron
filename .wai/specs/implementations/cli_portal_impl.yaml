@@ -17,7 +17,7 @@ description: >-
   never meets a raw Node stack trace. Neither file reaches an adapter or holds a workflow. The
   implementer moves sourcePath to src/cli/main.ts with the code.
 contract: icli_portal
-sourcePath: src/cli/index.ts
+sourcePath: src/cli/main.ts
 methods:
   - name: init
     sourcePath: src/cli/program.ts
@@ -926,6 +926,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runMcpShared
+    symbol: shared
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-25T22:05:49.614Z'
+updatedAt: '2026-12-26T00:18:16.933Z'
