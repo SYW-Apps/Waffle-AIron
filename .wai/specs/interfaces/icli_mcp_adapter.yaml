@@ -54,8 +54,9 @@ methods:
       the shared wairon of this build and environment when shared mode is on, served in this process
       otherwise or when that cannot be reached. The project root a session attaches to (pinned env,
       else the binding rule from the launch folder) is resolved and announced on stderr per session,
-      so a silent mis-attachment stays observable. The entry point an AI tool spawns; it does not
-      return until the transport closes.
+      so a silent mis-attachment stays observable. The entry point an AI tool spawns. A relayed
+      session returns when the relayed session ends; a session served here returns once it is
+      connected. Either way the process runs until the transport closes.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -135,4 +136,4 @@ methods:
         not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-12-26T01:12:20.682Z'
+updatedAt: '2026-12-26T01:19:14.353Z'

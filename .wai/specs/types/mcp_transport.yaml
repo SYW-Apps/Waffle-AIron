@@ -30,12 +30,12 @@ lint:
           node_modules/@modelcontextprotocol/sdk/dist/esm/shared/transport.d.ts:51 `export interface
           Transport`: the concrete shape is the protocol library's.
         - >-
-          src/mcp/server.ts:2 imports StdioServerTransport from
-          '@modelcontextprotocol/sdk/server/stdio.js' and :5217 constructs it for the stdio session:
-          the transports a session connects to are that library's.
-        - >-
           No contract reads a member of mcp_transport: imcp_session.open,
           imcp_session_supervisor.admit and .open, and ishared_server_adapter.resumeHere only pass
           it on or answer it.
+        - >-
+          src/mcp/server.ts:2 imports StdioServerTransport from
+          '@modelcontextprotocol/sdk/server/stdio.js' and :5195 constructs it for the stdio session:
+          the transports a session connects to are that library's.
 createdAt: '2026-12-25T19:30:35.733Z'
-updatedAt: '2026-12-26T01:12:24.442Z'
+updatedAt: '2026-12-26T01:19:19.503Z'

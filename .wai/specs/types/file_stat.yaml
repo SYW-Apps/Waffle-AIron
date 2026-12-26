@@ -13,8 +13,8 @@ fields:
     description: The size in bytes
     optional: false
   - name: mtimeMs
-    type: int
-    description: When it was last modified, in milliseconds since the epoch
+    type: float
+    description: When it was last modified, in milliseconds since the epoch (fractional, as node gives it)
     optional: false
   - name: dev
     type: int
@@ -25,8 +25,8 @@ fields:
     description: The entry's inode on that device; with dev, which entry the path holds now
     optional: false
   - name: ctimeMs
-    type: int
-    description: When its metadata last changed, in milliseconds since the epoch
+    type: float
+    description: When its metadata last changed, in milliseconds since the epoch (fractional, as node gives it)
     optional: false
   - name: mode
     type: int
@@ -59,15 +59,15 @@ lint:
       reason: >-
         FileStat is node's fs.Stats under this name (src/io/files.ts:22, `export type FileStat =
         fs.Stats`): isFile, isDirectory and isSymbolicLink are methods of Node's Stats class, which
-        no project file declares. They are modelled because callers use them
-        (src/commands/aliases.ts:199, src/migrations/family-files.ts:84 and :131 among others).
+        no project file declares. They are modelled because callers use them on FileStat values
+        (isSymbolicLink at src/commands/aliases.ts:199 and src/migrations/family-files.ts:131).
       evidence:
         - src/io/files.ts:22 export type FileStat = fs.Stats
         - >-
-          src/migrations/family-files.ts:84, :131, :157 call isSymbolicLink on a FileStat;
-          src/commands/aliases.ts:199 too
+          src/commands/aliases.ts:199 and src/migrations/family-files.ts:131 call isSymbolicLink on
+          a FileStat
         - >-
-          isFile and isDirectory are called on FileStat values across src (about 30 and 40 call
-          sites)
+          isFile and isDirectory are called on FileStat values across src (about 13 and about 17
+          call sites)
 createdAt: '2026-10-31T23:14:28.283Z'
-updatedAt: '2026-12-26T01:13:05.866Z'
+updatedAt: '2026-12-26T01:19:18.094Z'

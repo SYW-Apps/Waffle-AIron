@@ -160,9 +160,12 @@ methods:
         targetMethod: socketIdentity
       - stepNumber: 3
         description: >-
-          Does the path still hold the socket this process bound? When no identity was kept (on
-          Windows, or before the bind) the endpoint is treated as this process's own
-          (src/mcp/shared/sessions.ts:257); once this process was displaced, always no
+          Does the path still hold the socket this process bound? When no identity was kept, the
+          endpoint is treated as this process's own (src/mcp/shared/sessions.ts:257): on Windows,
+          where socketIdentity always answers none, and on POSIX when the stat right after the bind
+          failed, so socketIdentity answered none (src/mcp/shared/server-adapter.ts:784); the
+          identity is kept synchronously right after the listen (src/mcp/shared/sessions.ts:94-106),
+          so no challenge comes before it. Once this process was displaced, always no
         type: branch
         condition: the socket path holds the identity this process bound
         onFalseStep: 8
@@ -444,4 +447,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:13:06.524Z'
+updatedAt: '2026-12-26T01:19:20.852Z'
