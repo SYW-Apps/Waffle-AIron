@@ -429,7 +429,9 @@ methods:
       held: this process's remembered runs, code models and file digests, and the same inside every
       live validation thread (its memo, code models, and the workspaces its jobs looked up only for
       the release's session). For a long-lived process serving many sessions (the shared MCP
-      wairon), once a closed session's grace period ran out.
+      wairon), once a closed session's grace period ran out. The threads release in the background:
+      this returns without waiting for them, and a failure of their release is caught and ignored,
+      since it only leaves memory held and never ends the process.
     signature: 'releaseRoot(release: root_release): void'
     returns: void
     params:
@@ -453,4 +455,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T21:10:31.223Z'
+updatedAt: '2026-12-26T00:14:20.365Z'

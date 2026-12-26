@@ -46,15 +46,14 @@ methods:
       Run the program through child_process.execFile (no shell), passing it cwd, env, timeout (the
       10-minute timeout of a caller that names it included) and windowsHide from the options, and
       maxBuffer OUTPUT_LIMIT (1 GiB, as run passes it, so execFile's 1 MiB default never applies).
-      execFile takes no stdio or input option, so apply the stdin rule for both forms of
-      options.stdio: when stdio is the string 'ignore', or an array whose stdin entry is 'ignore',
-      end child.stdin at once; when options.input is given, write it to child.stdin and then end it;
-      when stdin is a pipe and no input is given, end it at once, matching execFileSync's EOF.
-      stdout and stderr are always piped and collected, since the result captures them; 'inherit' is
-      not supported, and no caller uses it. Resolve with the standard output as UTF-8 text, the same
-      text run answers; reject with an error carrying stdout and stderr on a non-zero exit, a
-      timeout, a missing program or output past the limit, as run throws. The caller's event loop
-      keeps running meanwhile.
+      execFile takes no stdio or input option, so apply the stdin rule in this order: when
+      options.input is given, write it to child.stdin and then end it, whatever stdin entry
+      options.stdio names (input wins); otherwise end child.stdin at once, whatever the stdin entry
+      is, matching execFileSync's EOF. stdout and stderr are always piped and collected, since the
+      result captures them; 'inherit' is not supported, and no caller uses it. Resolve with the
+      standard output as UTF-8 text, the same text run answers; reject with an error carrying stdout
+      and stderr on a non-zero exit, a timeout, a missing program or output past the limit, as run
+      throws. The caller's event loop keeps running meanwhile.
     calls:
       - files_adapter.markUntraceable
   - name: startDetached
@@ -66,4 +65,4 @@ methods:
       reject on its error event (the program is not there) with the reason.
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-26T00:07:17.617Z'
+updatedAt: '2026-12-26T00:14:27.919Z'

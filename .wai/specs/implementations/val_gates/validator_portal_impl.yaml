@@ -282,7 +282,9 @@ methods:
       - stepNumber: 3
         description: >-
           Have every live validation thread release them too, fire-and-forget: the threads release
-          in the background and this method returns without waiting for them
+          in the background and this method returns without waiting for them. A failure of that
+          release is caught and ignored (src/core/validation.ts:357, .catch(() => undefined)): it
+          only leaves memory held, and never ends the process
         type: call
         targetComponent: validation_runner
         targetMethod: releaseRoot
@@ -304,4 +306,4 @@ methods:
         outcome: limited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T00:07:01.916Z'
+updatedAt: '2026-12-26T00:14:15.428Z'
