@@ -71,6 +71,7 @@ import {
   type TestsToRevisit,
 } from './source-analysis.js';
 import { getProjectRoot, pathExists } from '../utils/fs.js';
+import { PacksNotLoaded } from '../utils/errors.js';
 import { aiPathsAt } from '../config/paths.js';
 import { approvalKeyIn } from '../models/project-family.js';
 import {
@@ -1387,6 +1388,9 @@ export function resolvedPacks(): Record<string, LockedPack> {
   const configured = loadProjectConfig()?.extensions?.packs ?? [];
   // Step 2: the packs those entries name, as loaded.
   const extensions = loadProjectExtensions();
+  // A load that failed as a whole is never a project without packs.
+  const whole = extensions.failures.find((f) => f.pack === undefined);
+  if (whole) throw new PacksNotLoaded(whole.reason);
   // Step 3: each loaded pack's doctrine digest.
   const digests = packContents(extensions);
   // Step 4: one LockedPack per pack that loaded, by the pack's own name; a

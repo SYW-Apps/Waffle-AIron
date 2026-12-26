@@ -10,6 +10,17 @@ export class WaironError extends Error {
 }
 
 /**
+ * The extension packs could not be loaded at all, so nothing can be said about
+ * which apply: whoever records them keeps the recorded ones.
+ */
+export class PacksNotLoaded extends WaironError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PacksNotLoaded';
+  }
+}
+
+/**
  * Thrown when a YAML file does not parse (a duplicated key, a bad indent):
  * one line naming the file, the line and — when the error is about one — the
  * key, e.g. `.wai/project.yaml:33: duplicated mapping key "rules"`. A

@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { StepRefused } from '../../src/upgrade/types.js';
 import * as step from '../../src/upgrade/steps/v6-to-v7/step.js';
 import { setProjectRoot, runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
@@ -14,6 +15,12 @@ import { parseYaml, writeYamlFile } from '../../src/utils/yaml.js';
 // not load. Proven against the record wairon 6.7.4 wrote for the fixture "one"
 // (tests/fixtures/upgrade-v6.7.4-packs), its pack moved out of .wai.
 // ---------------------------------------------------------------------------
+
+const broken = vi.hoisted(() => ({ on: false }));
+vi.mock('../../src/core/pack-sources.js', async (original) => {
+  const real = await original<typeof import('../../src/core/pack-sources.js')>();
+  return { ...real, builtinPacksDir: () => { if (broken.on) throw new Error('the disk went away'); return real.builtinPacksDir(); } };
+});
 
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'upgrade-v6.7.4-packs', 'one');
 const MANIFEST = "{ name: 'tester', version: '0.1.0' }";
@@ -28,6 +35,7 @@ beforeEach(() => {
   process.env.WAIRON_CACHE_DIR = path.join(isolated, 'cache');
 });
 afterEach(() => {
+  broken.on = false;
   for (const [k, v] of Object.entries(previous)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   setProjectRoot(null);
   invalidateSpecCache();
@@ -87,5 +95,12 @@ describe('the packs of an upgrade are read at the live root', () => {
     expect(reported).toContain('packs: "../tools/gone.yaml" does not load in wairon 7');
     expect(reported).toContain('file not found or empty');
     expect(reported).toContain('a pack does not load in wairon 7 ("../tools/gone.yaml")');
+  });
+
+  it('a load that fails as a whole ends the upgrade with its reason', () => {
+    const { live, copy } = liveAndRehearsal('../tools/tester.cjs', { '../tools/tester.cjs': `module.exports = ${MANIFEST};\n` });
+    broken.on = true;
+    expect(() => planned(live, copy)).toThrow(StepRefused);
+    expect(() => planned(live, copy)).toThrow('the disk went away');
   });
 });

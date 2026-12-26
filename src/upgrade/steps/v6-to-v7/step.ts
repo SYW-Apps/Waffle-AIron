@@ -12,6 +12,7 @@ import { WAIRON_VERSION } from '../../../config/defaults.js';
 import { canonicalize, compareOrdinal } from '../../../utils/canonical-json.js';
 import type { LoadedExtensions } from '../../../core/extensions.js';
 import { StepRefused } from '../../types.js';
+import { PacksNotLoaded } from '../../../utils/errors.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
 // ---------------------------------------------------------------------------
@@ -104,20 +105,11 @@ interface UnloadedPack {
 }
 
 /**
- * Each pack that does not load: a configured entry that gave none, then each
- * other load failure the loader recorded (a machine-wide pack the project
- * applies). A pack that loads but repeats a practice id has not failed.
+ * Each pack that does not load, a configured one or a machine-wide one the
+ * project applies, as the loader recorded it.
  */
 function unloadedPacks(loaded: LoadedExtensions): UnloadedPack[] {
-  const configured = loaded.entries.flatMap((e) => (e.failure === undefined ? [] : [{
-    name: typeof e.entry === 'string' ? e.entry : e.entry.name,
-    why: e.failure,
-  }]));
-  const reported = new Set(configured.map((u) => u.why));
-  const others = loaded.errors
-    .filter((error) => error.includes(' failed to load: ') && !reported.has(error))
-    .map((why) => ({ name: /^Extension pack "([^"]+)"/.exec(why)?.[1] ?? 'the packs', why }));
-  return [...configured, ...others];
+  return loaded.failures.map((f) => ({ name: f.pack ?? 'the packs', why: f.reason }));
 }
 
 /** Why the pack selection a v6 record approved is not proven unchanged, or null when its packs part proves it. */
@@ -304,7 +296,20 @@ function decide(pins: InputsLock): PinDecisions {
 function inputsOf(pins: InputsLock | null, dropped: { alias: string }[], live: string): InputsLock {
   const gone = new Set(dropped.map((d) => d.alias));
   const externals = Object.fromEntries(Object.entries(pins?.externals ?? {}).filter(([alias]) => !gone.has(alias)));
-  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: runWithProjectRoot(live, () => core.resolvedPacks()) };
+  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: packsAsResolved(live) };
+}
+
+/**
+ * The entries `wairon lock` would record at the live root. A load that failed as
+ * a whole ends the upgrade with its reason, nothing written.
+ */
+function packsAsResolved(live: string): InputsLock['packs'] {
+  try {
+    return runWithProjectRoot(live, () => core.resolvedPacks());
+  } catch (e) {
+    if (e instanceof PacksNotLoaded) throw new StepRefused(e.message);
+    throw e;
+  }
 }
 
 /** Whether the inputs lock this plan makes holds anything to write. */
@@ -522,7 +527,7 @@ export function write(plan: StepPlan): void {
 export function whatChanged(): string[] {
   // Steps 1-2.
   return [
-    'The approval covers the project\'s own design and policy only, so a release, a re-pin or a member\'s re-lock never re-opens it.',
+    'The approval covers the project\'s own design and policy only, so a release, a re-pin or a member\'s re-lock never re-opens it, except where it changes an effect a contract inherits from another project\'s method.',
     '.wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs.',
     'Path externals are read live and are no longer pinned, and an external with no source is given the relative path of its family project, so the project\'s own gate reads it live too.',
     'An external left with neither a source nor a pin cannot be judged, so every reference to it is a warning naming that missing input, not a design fault, until it is given a source or pinned.',

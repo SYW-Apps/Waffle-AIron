@@ -142,7 +142,7 @@ export interface ProjectApproval {
   parent?: string;
   /** The project's effective id, when it has a usable one. */
   projectId?: string;
-  /** Whether its own design and policy moved since its lock. Never moved by a release, a re-pin, a pack's content or a member's lock. */
+  /** Whether its own design and policy moved since its lock. Never moved by a release, a re-pin, a pack's content or a member's lock, a changed effect a contract inherits from another project's method aside. */
   state: ProjectApprovalState;
   /** part | project. A part's state is its declaring project's, and it carries no inputs of its own. */
   as?: MemberKind;

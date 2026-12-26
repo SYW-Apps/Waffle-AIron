@@ -6,6 +6,7 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 import { refreshInputs, runLock, checkApproval } from '../../src/commands/lock.js';
 import { familyApprovals, computeApprovalId, resolvedPacks } from '../../src/core/validation.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
+import { syncPacks } from '../../src/commands/packs.js';
 
 // ---------------------------------------------------------------------------
 // A pack answers to the name its own manifest gives, which neither a
@@ -88,6 +89,31 @@ describe('a pack named otherwise than its entry', () => {
       expect(verdict.approved).toBe(false);
       expect(verdict.message).toContain('the disk went away');
     }
+  });
+
+  it('a load that fails as a whole keeps the recorded packs, and a pack sync fails', async () => {
+    renamedPacks();
+    refreshInputs();
+    const record = () => fs.readFileSync(path.join(tempDir, '.wai', 'inputs.lock.yaml'), 'utf8');
+    const before = record();
+    broken.on = true;
+    expect(() => resolvedPacks()).toThrow('the disk went away');
+    refreshInputs();
+    expect(record()).toBe(before);
+    await syncPacks();
+    expect(process.exitCode).toBe(1);
+    process.exitCode = 0;
+    expect(record()).toBe(before);
+  });
+
+  it('names a machine-wide pack that does not load, and fails none for a repeated practice id', () => {
+    const practice = (name: string) => `name: ${name}\nversion: 1.0.0\npractices:\n  - id: twice\n    description: d\n    guidance: g\n`;
+    project(['.wai/packs/a.yaml', '.wai/packs/b.yaml', './tools/gone.cjs', { name: 'absent' }]);
+    write('.wai/packs/a.yaml', practice('a'));
+    write('.wai/packs/b.yaml', practice('b'));
+    const loaded = loadProjectExtensions();
+    expect(loaded.errors.some((e) => e.includes('twice'))).toBe(true);
+    expect(loaded.failures.map((f) => [f.pack, f.scope])).toEqual([['./tools/gone.cjs', 'project'], ['absent', 'project']]);
   });
 
   it('a manifest the schema refuses is reported by field path and reason, on one line', () => {

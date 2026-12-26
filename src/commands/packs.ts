@@ -8,7 +8,7 @@ import type { PackScaffoldRequest, PackBuildResult, PackExtractionResult } from 
 import { logger } from '../utils/logger.js';
 import { getProjectRoot, readFileOrNull } from '../utils/fs.js';
 import { downloadFile } from '../utils/download.js';
-import { ProjectNotInitializedError } from '../utils/errors.js';
+import { PacksNotLoaded, ProjectNotInitializedError } from '../utils/errors.js';
 import type { PackSelection } from '../models/project.js';
 import { isNewerVersion } from '../utils/version.js';
 import { withFileLock } from '../utils/file-lock.js';
@@ -1018,7 +1018,15 @@ export async function syncPacks(allowUnverifiedCode?: boolean): Promise<void> {
 function recordSyncedPacks(): void {
   const file = path.join(getProjectRoot(), '.wai', 'inputs.lock.yaml');
   const before = readFileOrNull(file);
-  recordPacks(resolvedPacks());
+  // Packs that could not be loaded at all: the sync fails, the recorded ones stay.
+  try {
+    recordPacks(resolvedPacks());
+  } catch (e) {
+    if (!(e instanceof PacksNotLoaded)) throw e;
+    logger.error(e.message);
+    process.exitCode = 1;
+    return;
+  }
   if (readFileOrNull(file) !== before) logger.info('Recorded the selected packs in .wai/inputs.lock.yaml — commit it.');
 }
 

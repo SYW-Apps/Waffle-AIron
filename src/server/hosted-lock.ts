@@ -16,6 +16,7 @@ import { validateAsComplete, computeApprovalId, familyApprovals, resolvedPacks }
 import { pinExternals, recordPacks } from './adapters/surfaces.js';
 import type { HostConfig, RepositoryScope } from './types.js';
 import { LockValidationError, assertReviewedState } from './errors.js';
+import { PacksNotLoaded } from '../utils/errors.js';
 
 // ---------------------------------------------------------------------------
 // Hosted Lock (sdd_host)
@@ -319,9 +320,14 @@ export function refreshInputs(owed: string[]): ExternalPin[] {
   // Steps 1-2: pin exactly the owed aliases.
   const pins = owed.length > 0 ? pinExternals(owed) : [];
   // Step 3: the selected packs as they load now.
-  const packs = resolvedPacks();
-  // Step 4: recorded (a no-op when the section already says exactly this).
-  recordPacks(packs);
+  // Step 4: recorded (a no-op when the section already says exactly this). Packs
+  // that could not be loaded at all keep the recorded ones: the lock's gate
+  // judges the load.
+  try {
+    recordPacks(resolvedPacks());
+  } catch (e) {
+    if (!(e instanceof PacksNotLoaded)) throw e;
+  }
   // Step 5.
   return pins;
 }

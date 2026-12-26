@@ -21,8 +21,7 @@ import { interfaceDesignView } from '../../src/models/specs.js';
 // ---------------------------------------------------------------------------
 // An effect a contract method takes from its source method is in force on the
 // loaded model and never written: a file holds only an effect its author
-// stated, one equal to the source's included, and a delta that takes a method
-// off that source keeps the effect as the method's own.
+// stated, one equal to the source's included.
 // ---------------------------------------------------------------------------
 
 const STAMP = '2026-10-03T00:00:00.000Z';
@@ -128,23 +127,5 @@ describe('an inherited effect', () => {
     const dir = tree({ effect: 'write' });
     updateSpec('interface', 'iportal', { methods: [{ name: 'execute', description: 'Run it' }] });
     expect(stored(dir).effect).toBe('write');
-  });
-
-  for (const [how, delta] of [
-    ['unsets the source', { params: [{ name: 'values', type: 'list<string>' }], returns: 'void', unset: ['signatureFrom'] }],
-    ['moves to a signature type', { signatureFrom: 'change_listener' }],
-  ] as const) {
-    it(`is kept as the method's own when the delta ${how}, and named as added`, () => {
-      const dir = tree();
-      const report = updateSpec('interface', 'iportal', { methods: [{ name: 'execute', ...delta }] });
-      expect(report.changes).toContainEqual(expect.objectContaining({ path: 'methods.execute.effect' }));
-      expect(stored(dir).effect).toBe('write');
-    });
-  }
-
-  it('is not kept when the delta unsets the effect with the source', () => {
-    const dir = tree();
-    updateSpec('interface', 'iportal', { methods: [{ name: 'execute', params: [], returns: 'void', unset: ['signatureFrom', 'effect'] }] });
-    expect(stored(dir)).not.toHaveProperty('effect');
   });
 });

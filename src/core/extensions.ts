@@ -268,6 +268,25 @@ export interface LoadedExtensions {
    * both here, the later standing for it.
    */
   entries: PackEntryLoad[];
+  /**
+   * Every pack that did not load, a machine-wide one included: the one place to
+   * read which did not and why. A pack that loaded is never here, one that
+   * repeats a practice id included.
+   */
+  failures: PackLoadFailure[];
+}
+
+/**
+ * pack_load_failure: one pack the loader could not load, with why. When the load
+ * failed as a whole, before any pack was tried, the one failure that names no
+ * pack.
+ */
+export interface PackLoadFailure {
+  /** The pack as it was asked for: a selection's name, a path or module as written, a machine-wide pack's path. */
+  pack?: string;
+  /** Which layer asked for it. */
+  scope?: PackScope;
+  reason: string;
 }
 
 /**
@@ -299,7 +318,7 @@ function contributionOf(out: LoadedExtensions, pack: string): PackContribution {
 }
 
 export function emptyExtensions(): LoadedExtensions {
-  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [], entries: [] };
+  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [], entries: [], failures: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -406,6 +425,11 @@ function loadRefInto(
     const named = entry !== undefined && typeof entry !== 'string' ? `"${packEntryLabel(entry)}" (${ref})` : `"${ref}"`;
     const failure = `Extension pack ${named} failed to load: ${e instanceof Error ? e.message : String(e)}`;
     out.errors.push(failure);
+    out.failures.push({
+      pack: entry !== undefined && typeof entry !== 'string' ? entry.name : ref,
+      ...(scope !== 'builtin' ? { scope } : {}),
+      reason: failure,
+    });
     return { failure };
   }
 }
@@ -512,6 +536,7 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
     // the remedies differ. Never a silent skip: validation must not appear clean
     // while the declared doctrine is absent.
     loaded.selectionFailures.push(...unresolved);
+    for (const [entry, reason] of unloaded) loaded.failures.push({ pack: typeof entry === 'string' ? entry : entry.name, scope: 'project', reason });
     // Step 6.
     return loaded;
   } catch (e) {
@@ -520,6 +545,7 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
     return {
       ...emptyExtensions(),
       errors: [failure],
+      failures: [{ reason: failure }],
       entries: (config.extensions?.packs ?? []).map((entry) => ({ entry, failure })),
     };
   }
