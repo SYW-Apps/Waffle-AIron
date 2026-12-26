@@ -71,7 +71,10 @@ export function runShell(commandLine: string, options: RunOptions = {}): string 
 export function runAsync(command: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
   const { input, cwd, env, timeout, windowsHide } = childOptions(options);
   return new Promise((resolve, reject) => {
+    // execFile's callback fires exactly once, after the child ended or failed to spawn (an 'error'
+    // with no 'exit'), so the count it takes away always matches the one added below.
     const child = execFile(command, args, { cwd, env, timeout, windowsHide, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' }, (error, stdout, stderr) => {
+      runEnded();
       if (error) {
         reject(Object.assign(error, { stdout, stderr }));
         return;
@@ -81,9 +84,43 @@ export function runAsync(command: string, args: readonly string[], options: RunO
     // Standard output and error are always piped (an 'inherit' stdio is not supported). Standard input
     // is written and ended when input is given, else ended at once: stdio 'ignore', a stdio array whose
     // first entry is 'ignore', and a piped stdin with no input all leave the program no input to wait on.
+    runStarted();
     child.stdin?.on('error', () => { /* the program ended before reading its input */ });
     if (input !== undefined) child.stdin?.end(input, 'utf8');
     else child.stdin?.end();
+  });
+}
+
+// -- The runs in flight ---------------------------------------------------------
+
+/** The runAsync children in flight: spawned and not yet ended. The adapter's own live handles, not domain state. */
+let runsInFlight = 0;
+/** The settled calls waiting for the count to reach zero. */
+const settledWaiters = new Set<() => void>();
+
+function runStarted(): void {
+  runsInFlight += 1;
+}
+
+function runEnded(): void {
+  runsInFlight = Math.max(0, runsInFlight - 1);
+  if (runsInFlight === 0) for (const wake of [...settledWaiters]) wake();
+}
+
+/**
+ * process_adapter.settled — answer once no runAsync run is in flight, or once the bound (ms) passed,
+ * whichever comes first: false at once when none is in flight, true when the call waited. Never rejects.
+ */
+export function settled(bound: number): Promise<boolean> {
+  if (runsInFlight === 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const wake = (): void => {
+      clearTimeout(timer);
+      settledWaiters.delete(wake);
+      resolve(true);
+    };
+    const timer = setTimeout(wake, Math.max(0, bound));
+    settledWaiters.add(wake);
   });
 }
 
