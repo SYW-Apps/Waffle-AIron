@@ -338,6 +338,24 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
   }
 }
 
+/** Why a tree still holding a wairon 5 form is refused, and what upgrades it. */
+const V5_REFUSAL = 'this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again';
+
+/**
+ * Why the bound root's configuration, which everything below is judged by,
+ * cannot be read in wairon 7: each field it refuses with what it takes, or the
+ * file's own fault when it is no YAML, its live root named. Null when it reads.
+ */
+function configurationRefusal(root: string, live: string): string | null {
+  try {
+    core.loadProjectConfig();
+    return null;
+  } catch (e) {
+    const why = configRefusalText(e).split(root).join(live);
+    return `wairon 7 cannot read its .wai/project.yaml — ${why}. Correct it there, then run \`wairon upgrade\` again (wairon 6 ignored a key it did not know, so one written by hand under a name wairon 7 now reads, such as \`stages\`, \`history\` or \`catalogue\`, can hold anything)`;
+  }
+}
+
 /**
  * The planned changes for the narrative `detail` dial: each implementation
  * declaring it is rewritten without it, which is no design change (the approved
@@ -398,24 +416,6 @@ function practiceChanges(changes: UpgradeChange[]): void {
   const use = config.practices?.use ?? [];
   if (use.includes(DEFAULT_PRACTICE) || use.includes(`!${DEFAULT_PRACTICE}`)) return;
   changes.push({ description: PRACTICE_CHANGE, design: false });
-}
-
-/** Why a tree still holding a wairon 5 form is refused, and what upgrades it. */
-const V5_REFUSAL = 'this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again';
-
-/**
- * Why the bound root's configuration, which everything below is judged by,
- * cannot be read in wairon 7: each field it refuses with what it takes, or the
- * file's own fault when it is no YAML, its live root named. Null when it reads.
- */
-function configurationRefusal(root: string, live: string): string | null {
-  try {
-    core.loadProjectConfig();
-    return null;
-  } catch (e) {
-    const why = configRefusalText(e).split(root).join(live);
-    return `wairon 7 cannot read its .wai/project.yaml — ${why}. Correct it there, then run \`wairon upgrade\` again (wairon 6 ignored a key it did not know, so one written by hand under a name wairon 7 now reads, such as \`stages\`, \`history\` or \`catalogue\`, can hold anything)`;
-  }
 }
 
 /**
