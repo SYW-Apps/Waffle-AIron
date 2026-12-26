@@ -245,11 +245,39 @@ export interface CopyOptions {
   force?: boolean;
   errorOnExist?: boolean;
   filter?: CopyFilter;
+  /** Copy what a link points at, a link to a file included, never the link itself. */
+  dereference?: boolean;
 }
 
-/** Copy a file or (with `recursive`) a folder. */
+/**
+ * Copy a file or (with `recursive`) a folder. A `dereference` copy is walked
+ * here: fs.cpSync leaves a link to a file inside a copied folder a link on some
+ * of the Node releases wairon supports.
+ */
 export function copy(from: string, to: string, options?: CopyOptions): void {
-  fs.cpSync(from, to, options);
+  if (options?.dereference) copyFollowing(from, to, options, new Set());
+  else fs.cpSync(from, to, options);
+}
+
+/** One path of a link-following copy; `above` holds the real folders being copied on the way to it. */
+function copyFollowing(from: string, to: string, options: CopyOptions, above: Set<string>): void {
+  if (options.filter && !options.filter(from, to)) return;
+  if (!fs.statSync(from).isDirectory()) {
+    if (options.force === false && fs.existsSync(to)) {
+      if (options.errorOnExist) throw new Error(`cannot copy to "${to}": it exists`);
+      return;
+    }
+    fs.mkdirSync(nodePath.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+    return;
+  }
+  if (!options.recursive) throw new Error(`cannot copy the folder "${from}" without recursive`);
+  const real = fs.realpathSync(from);
+  if (above.has(real)) throw new Error(`cannot copy "${from}": it leads back to a folder being copied`);
+  above.add(real);
+  fs.mkdirSync(to, { recursive: true });
+  for (const name of fs.readdirSync(from)) copyFollowing(nodePath.join(from, name), nodePath.join(to, name), options, above);
+  above.delete(real);
 }
 
 /** Set a file's permission bits (mode). Throws as chmodSync does, an absent file among it. */
