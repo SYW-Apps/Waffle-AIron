@@ -459,12 +459,17 @@ methods:
         onFalseStep: 6
       - stepNumber: 2
         description: >-
-          Take it out of the live sessions at once, synchronously, so the close its own transport
-          raises afterwards (a resumed session's primed transport closes itself on stdin's end) is
-          ignored by close step 1
+          Take it out of the live sessions at once, synchronously, before the first await, so the
+          close its own transport raises afterwards is ignored by close step 1. Why synchronously:
+          on the resume branch the primed transport closes itself on the same stdin end, through a
+          listener registered after serveHere's hook; the hook runs first, and only while this step
+          and drain's first steps run before any await does the session leave the live sessions and
+          turn its sends inert before that listener's close reaches the supervision
         type: local
       - stepNumber: 3
-        description: 'Drain it: no new request, and its requests in flight answered, within the bound'
+        description: >-
+          Drain it within the bound: its sends inert, no new request, the signals of its requests in
+          flight aborted, then its handlers completed
         type: call
         targetComponent: mcp_session
         targetMethod: drain
@@ -484,4 +489,4 @@ methods:
         outcome: nothing to close
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T01:38:34.025Z'
+updatedAt: '2026-12-26T01:47:02.905Z'

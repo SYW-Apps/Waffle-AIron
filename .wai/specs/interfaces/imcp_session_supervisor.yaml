@@ -180,9 +180,10 @@ methods:
   - name: drainAndClose
     description: >-
       The client of the one session this process serves here went away (its stdin ended): when a
-      session is live under the id, take it out of the live sessions at once, so the close its own
-      transport raises afterwards is ignored, drain it within the bound and then close its Actor.
-      Resolves at once when no session is live under the id (none was opened yet). Never rejects.
+      session is live under the id, take it out of the live sessions at once, synchronously before
+      any await, so the close its own transport raises afterwards is ignored, drain it within the
+      bound (its sends inert, its handlers in flight completed) and then close its Actor. Resolves
+      at once when no session is live under the id (none was opened yet). Never rejects.
     signature: 'drainAndClose(sessionId: string, bound: duration): async void'
     returns: async void
     params:
@@ -195,4 +196,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2026-12-26T01:38:27.255Z'
+updatedAt: '2026-12-26T01:47:06.709Z'
