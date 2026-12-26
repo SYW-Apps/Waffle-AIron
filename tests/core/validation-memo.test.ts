@@ -87,6 +87,42 @@ describe('validation memo: memory entries and the result file', () => {
     expect(memo.get(root, 'owner:k', 't9', 'c9')).toBeDefined();
   });
 
+  it('remembers no rehearsal, neither in memory nor in a result file', () => {
+    const results = path.join(cacheDir, 'validation-results');
+    runWithProjectRoot(root, () => validateProject({ projectType: 'backend', rehearsal: true }));
+    expect(fs.existsSync(results) ? fs.readdirSync(results) : []).toEqual([]);
+  });
+
+  it('removes the results older than 30 days with the first it writes, and renews one still in use', async () => {
+    const results = path.join(cacheDir, 'validation-results');
+    fs.mkdirSync(results, { recursive: true });
+    const old = path.join(results, `${'a'.repeat(32)}.json`);
+    const recent = path.join(results, `${'b'.repeat(32)}.json`);
+    const other = path.join(results, 'notes.json');
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    for (const [file, age] of [[old, 40], [recent, 10], [other, 40]] as const) {
+      fs.writeFileSync(file, '[]');
+      fs.utimesSync(file, daysAgo(age), daysAgo(age));
+    }
+    vi.resetModules();
+    const memo = await import('../../src/core/validation-memo.js');
+    memo.filePut(root, entry(1));
+    await vi.waitFor(() => expect(fs.existsSync(old)).toBe(false));
+    expect(fs.existsSync(recent) && fs.existsSync(other)).toBe(true);
+
+    // A result of this root last written two days ago is written again, unchanged.
+    const own = path.join(results, fs.readdirSync(results).find((n) => !n.startsWith('a') && !n.startsWith('b') && n !== 'notes.json')!);
+    const text = fs.readFileSync(own, 'utf8');
+    fs.utimesSync(own, daysAgo(2), daysAgo(2));
+    memo.renew(root);
+    expect(Date.now() - fs.statSync(own).mtimeMs).toBeLessThan(60_000);
+    expect(fs.readFileSync(own, 'utf8')).toBe(text);
+    // A root with no result file is left without one.
+    const count = fs.readdirSync(results).length;
+    memo.renew(path.join(root, 'none'));
+    expect(fs.readdirSync(results)).toHaveLength(count);
+  });
+
   it('does not answer from an entry written by another build of the same release', async () => {
     const memo = await import('../../src/core/validation-memo.js');
     memo.filePut(root, entry(1));
