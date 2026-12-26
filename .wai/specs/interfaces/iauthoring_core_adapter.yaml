@@ -112,9 +112,10 @@ methods:
         description: The spec to persist, already judged
   - name: deleteSpec
     description: >-
-      Delete one spec document of the named kind; false when none was stored. Forwarded to the core
-      portal.
-    signature: 'deleteSpec(kind: WritableSpecKind, id: string): bool'
+      Delete one spec document of the named kind; false when none was stored. A dry run is refused
+      exactly as the deletion would be, answers whether the document is there and removes nothing.
+      Forwarded to the core portal.
+    signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -123,6 +124,10 @@ methods:
       - name: id
         type: string
         description: The spec id
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
   - name: loadImplementationSpecs
     description: >-
       Every implementation spec of the bound tree — how the test search finds the files that realize
@@ -250,4 +255,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-12-26T15:15:44.054Z'
+updatedAt: '2026-12-26T16:07:23.825Z'

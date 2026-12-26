@@ -88,8 +88,9 @@ methods:
   - name: deleteSpec
     description: >-
       Delete one spec document of the named kind. False when it was not there; the L0 cannot be
-      deleted. Routed through the core orchestrator.
-    signature: 'deleteSpec(kind: WritableSpecKind, id: string): bool'
+      deleted. A dry run is refused exactly as the deletion would be, answers whether the document
+      is there and removes nothing. Routed through the core orchestrator.
+    signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -98,6 +99,10 @@ methods:
       - name: id
         type: string
         description: The spec id (namespaced if needed)
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
   - name: moveSpec
     description: >-
       Forward to core_orchestrator.moveSpec: move a component, a type or a group to another
@@ -144,4 +149,4 @@ methods:
         description: The copy's root
 status: complete
 createdAt: '2026-09-25T17:33:00.554Z'
-updatedAt: '2026-12-26T14:02:32.955Z'
+updatedAt: '2026-12-26T16:07:17.100Z'

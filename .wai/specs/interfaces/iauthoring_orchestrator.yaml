@@ -140,21 +140,23 @@ methods:
       it, so the deletion takes its subtree (spec_index.subtreeOf): a contract its implementations,
       a component its contracts and the members it owns, a subsystem its components and types. A
       group is the exception: it takes no member with it, and it is refused while any member of any
-      kind (a type, a component or a subsystem) or any child group names it. When another spec still
-      references what would go (spec_index.referencesTo: a dependsOn or owns, a contract's local
-      implements entry naming an abstraction, a call, register or dispatch step, a type position and
-      the rest), the deletion is refused, naming each reference, because those are the error
-      findings (invalid references) the write itself would introduce — the same stance the gate
-      takes on every other write; `force` deletes anyway and answers the references it left
-      dangling, for a staged teardown. Every public name a consumer reaches what goes through is
-      read before anything goes (published), so the door can name the consumers the deletion breaks,
-      exactly as a rename does. The deletion is rehearsed on a private copy of the tree, judged
-      before and after, so the plan and the result name the design findings it brings (errors,
-      warnings and notices: an abstraction left with one implementer, say), or say that they were
-      not checked when the rehearsal could not run. `dryRun` answers the same plan — what would be
-      removed, what references it, what it publishes, the tests to revisit, the findings it brings —
-      and removes nothing. The tests that encode a removed method are found before anything goes,
-      while the implementations that place them still exist.
+      kind (a type, a component or a subsystem) or any child group names it. When a spec the
+      deletion would remove or change lies in a part read from git (read-only here), or is one a
+      hosted request may not change, it is refused before anything is rehearsed or removed, the dry
+      run included. When another spec still references what would go (spec_index.referencesTo: a
+      dependsOn or owns, a contract's local implements entry naming an abstraction, a call, register
+      or dispatch step, a type position and the rest), the deletion is refused, naming each
+      reference, because those are the error findings (invalid references) the write itself would
+      introduce — the same stance the gate takes on every other write; `force` deletes anyway and
+      answers the references it left dangling, for a staged teardown. Every public name a consumer
+      reaches what goes through is read before anything goes (published), so the door can name the
+      consumers the deletion breaks, exactly as a rename does. The deletion is rehearsed on a
+      private copy of the tree, judged before and after, so the plan and the result name the design
+      findings it brings (errors, warnings and notices: an abstraction left with one implementer,
+      say), or say that they were not checked when the rehearsal could not run. `dryRun` answers the
+      same plan — what would be removed, what references it, what it publishes, the tests to
+      revisit, the findings it brings — and removes nothing. The tests that encode a removed method
+      are found before anything goes, while the implementations that place them still exist.
     signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool, force?: bool): SpecDeletion'
     returns: SpecDeletion
     params:
@@ -230,4 +232,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-26T15:42:26.644Z'
+updatedAt: '2026-12-26T16:08:04.444Z'

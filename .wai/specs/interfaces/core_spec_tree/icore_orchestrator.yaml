@@ -798,8 +798,12 @@ methods:
         type: SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | ImplementationSpec | TypeSpec
         description: The spec to persist, of that kind
   - name: deleteSpec
-    description: Delete one spec document of the named kind through the loader. False when it was not there.
-    signature: 'deleteSpec(kind: WritableSpecKind, id: string): bool'
+    description: >-
+      Delete one spec document of the named kind through the loader. False when it was not there. A
+      dry run is refused exactly as the deletion would be (a home in a part read from git, a spec
+      outside a hosted request's write reach), answers whether the document is there and removes
+      nothing.
+    signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -808,6 +812,10 @@ methods:
       - name: id
         type: string
         description: The spec id
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
   - name: findChainingParent
     description: >-
       Walk up from a child root for the ancestor project that mounts it as a chained subsystem,
@@ -1576,21 +1584,23 @@ methods:
       external (a sibling, or a parent and its members), and each one's local parts. Of each it
       holds the .wai (the specs, the configuration, the lock record and pins, the rules; never the
       generated outputs, the context, the local state in .local, a transaction or the write lock,
-      save one the configured specs folder lies in) and the specs folder it configures outside it,
-      and of the bound project its catalogue folder outside .wai too; one whose folder holds no .wai
-      is an empty folder in the copy. Each lies in a folder of its drive (or network share), as deep
-      as it lies below that drive's root and under its real folder names.
+      save one the configured specs folder, or the bound project's catalogue folder, lies in) and
+      the specs folder it configures outside it, and of the bound project its catalogue folder
+      outside .wai too; one whose folder holds no .wai is an empty folder in the copy. Each lies in
+      a folder of its drive (or network share), as deep as it lies below that drive's root and under
+      its real folder names.
 
 
-      Where a specs path, a part's source or a project's source, read in the copy as written, would
-      not lead to what the copy carries for it, the copy's configuration names the carried folder
-      instead. What the scan does not follow is judged as in the real tree: a git, hosted or staged
-      source through its pin, which the copy holds, and a part read from a git checkout from that
-      checkout. The extension packs stay as written and are never loaded from the copy, which may
-      lack what their code requires: its judgements are handed the packs loaded at the real root.
-      One limit: the parent of a part opened alone is not carried, though that part's judgement
-      loads the parent's packs itself and reads the parent's catalogue, both from the part's root.
-      In the copy a pack may not load and the catalogue reads as empty.
+      Where a specs path, the bound project's catalogue path, a part's source or a project's source,
+      read in the copy as written, would not lead to what the copy carries for it, the copy's
+      configuration names the carried folder instead. What the scan does not follow is judged as in
+      the real tree: a git, hosted or staged source through its pin, which the copy holds, and a
+      part read from a git checkout from that checkout. The extension packs stay as written and are
+      never loaded from the copy, which may lack what their code requires: its judgements are handed
+      the packs loaded at the real root. One limit: the parent of a part opened alone is not
+      carried, though that part's judgement loads the parent's packs itself and reads the parent's
+      catalogue, both from the part's root. In the copy a pack may not load and the catalogue reads
+      as empty.
 
 
       No rehearsed write reaches a real file, and neither does discarding the copy: a link is
@@ -2157,4 +2167,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T15:42:21.850Z'
+updatedAt: '2026-12-26T16:06:31.736Z'

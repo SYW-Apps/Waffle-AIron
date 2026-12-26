@@ -2,17 +2,18 @@ id: v6_to_v7_tree_step_impl
 name: v6 to v7 Tree Step Implementation
 description: >-
   src/upgrade/steps/v6-to-v7/step.ts. The comparison that decides whether an approval is carried
-  runs in plan and again in write, on the same rehearsal content, so both answer alike. It proves
-  the design unchanged by the per-spec design digests, which read each spec file as its author wrote
-  it; the whole-tree design part is never compared across the majors, because wairon 7 reads it
-  differently from the same files (a method taking its signature from a source no longer carries the
-  params, returns and signature text its source supplies), so comparing it would report a design
-  change where no spec changed. It proves the pack selection, which wairon 7 approves, by wairon 6's
-  packs part alone: wairon 6 digested the loaded packs (name, version, scope) together with the
-  doctrine they contributed, so the step re-takes that projection from the packs as they load now
-  (wairon's own shipped packs left out, which wairon 6 did not load), and only an equal digest
-  proves the selection unchanged. A pack selected, dropped or re-versioned and a content changed
-  since the approval look alike in that one digest, so none of them is carried.
+  runs in plan and again in write, on the same rehearsal content and the same live packs, so both
+  answer alike. It proves the design unchanged by the per-spec design digests, which read each spec
+  file as its author wrote it; the whole-tree design part is never compared across the majors,
+  because wairon 7 reads it differently from the same files (a method taking its signature from a
+  source no longer carries the params, returns and signature text its source supplies), so comparing
+  it would report a design change where no spec changed. It proves the pack selection, which wairon
+  7 approves, by wairon 6's packs part alone: wairon 6 digested the loaded packs (name, version,
+  scope) together with the doctrine they contributed, so the step re-takes that projection from the
+  packs as they load now at the project's live root (wairon's own shipped packs left out, which
+  wairon 6 did not load), and only an equal digest proves the selection unchanged. A pack selected,
+  dropped or re-versioned and a content changed since the approval look alike in that one digest, so
+  none of them is carried.
 contract: iv6_to_v7_tree_step
 sourcePath: src/upgrade/steps/v6-to-v7/step.ts
 methods:
@@ -84,10 +85,12 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 9
         description: >-
-          Load the packs as they load now, to re-take wairon 6's packs part from them: the loaded
-          packs (wairon's own shipped packs left out) by name, version and scope with the doctrine
-          they contributed, folded as wairon 6 folded it (a later pack's profile winning whole, a
-          language table merged entry by entry under its lower-cased name), in wairon 6's projection
+          Load the packs as they load now at the project's live root (the rehearsal copy holds .wai
+          alone, so a pack outside it, or an installed module, would not load there), to re-take
+          wairon 6's packs part from them: the loaded packs (wairon's own shipped packs left out) by
+          name, version and scope with the doctrine they contributed, folded as wairon 6 folded it
+          (a later pack's profile winning whole, a language table merged entry by entry under its
+          lower-cased name), in wairon 6's projection
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -161,7 +164,9 @@ methods:
         targetComponent: upgrade_core_adapter
         targetMethod: resolveExternals
       - stepNumber: 19
-        description: Resolve the selected packs as they load now
+        description: >-
+          Resolve the selected packs as they load now, at the project's live root too: the entries
+          `wairon lock` would record there, each source relative to that root
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
@@ -234,7 +239,9 @@ methods:
           arrives as visible configuration
         type: local
       - stepNumber: 26
-        description: 'Answer the plan: its changes in order, and what is reported for an author'
+        description: >-
+          Answer the plan, naming the live root as its project: its changes in order, and what is
+          reported for an author
         type: return
         outcome: StepPlan
   - name: write
@@ -260,7 +267,9 @@ methods:
         targetComponent: upgrade_core_adapter
         targetMethod: computeApprovalId
       - stepNumber: 5
-        description: Load the packs as they load now, to re-take wairon 6's packs part as plan did
+        description: >-
+          Load the packs as they load now at the live root the plan names, to re-take wairon 6's
+          packs part as plan did
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectExtensions
@@ -298,7 +307,7 @@ methods:
         targetComponent: upgrade_core_adapter
         targetMethod: resolveExternals
       - stepNumber: 11
-        description: Resolve the selected packs as they load now
+        description: Resolve the selected packs as they load now, at that live root, as plan did
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
@@ -445,4 +454,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T11:41:47.556Z'
+updatedAt: '2026-12-26T16:14:57.360Z'

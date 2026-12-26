@@ -203,7 +203,8 @@ methods:
       written in the calling method's OWN file, read as a helper of that file by its name alone, so
       the same-named helpers of two classes there are read as one and a call either makes counts,
       and so are the method's own body and a namesake of it where the code does not settle which of
-      them the method is (no exportedVia, and several bodies of the name); any member of the other
+      them the method is (no exportedVia, and several bodies of the name), or where that body
+      reaches the namesake, directly or through same-file helpers; any member of the other
       stereotypes' classes in a file two components share, where a landing is matched by file and
       name alone (a claimed name both contracts declare included), while the walk stops at an
       Orchestrator's, Supervisor's or Actor's undeclared member in such a file too, so a claim met
@@ -1788,4 +1789,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-26T14:41:45.784Z'
+updatedAt: '2026-12-26T16:08:35.436Z'

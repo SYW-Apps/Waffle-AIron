@@ -123,7 +123,7 @@ methods:
         endStep: 19
         catches:
           - error: StepRefused
-            step: 31
+            step: 32
       - stepNumber: 14
         description: >-
           Resolve, for each older root, the chain of steps from the major it was written at to the
@@ -141,8 +141,8 @@ methods:
         endStep: 18
       - stepNumber: 16
         description: >-
-          Plan the v6 to v7 step for the root, bound on the root's rehearsal copy; a tree still in
-          wairon 5 forms is refused here, naming `npx @wairon/cli@6 upgrade`
+          Run its plan with the root's copy bound, handing over that root's own live path, never the
+          family top's; a tree it refuses (wairon 5 forms) ends the region
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: plan
@@ -153,7 +153,7 @@ methods:
         targetMethod: write
       - stepNumber: 18
         label: recorded
-        description: Record the step plan under the root's live path
+        description: Record the step plan, which names the root's live path as its project
         type: local
       - stepNumber: 19
         label: written
@@ -181,36 +181,46 @@ methods:
       - stepNumber: 23
         label: foretell
         description: >-
-          Read the rules the validator runs, to tell those that judge code (the rehearsal copy holds
-          none, so they cannot judge it) from those that judge the design
-        type: call
-        targetComponent: upgrade_core_adapter
-        targetMethod: listRules
-      - stepNumber: 24
-        description: >-
           For each older root whose rehearsal copy holds a project.yaml (a part is judged with its
           project)
         type: loop
         loopKind: forEach
         over: the older project roots
-        endStep: 27
+        endStep: 28
+      - stepNumber: 24
+        description: >-
+          Load the packs governing it, bound at its live root, to judge its copy with: the copy
+          holds .wai alone, so a pack outside it, or an installed module, would not load there. The
+          configuration the old major left answers them as the upgraded one will, since the upgrade
+          changes no pack entry; the practice it selects is read from the copy's configuration
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectExtensions
       - stepNumber: 25
+        description: >-
+          Read the rules the validator runs at that root too, its packs' among them, to tell those
+          that judge code (the copy holds none, so they cannot judge it) from those that judge the
+          design
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: listRules
+      - stepNumber: 26
         description: >-
           Read the configuration of its rehearsal copy, bound as its root: the rule severities and
           project type to judge it with. One that cannot be read leaves the defaults
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 26
+      - stepNumber: 27
         description: >-
-          Validate the copy with the running major's rules under those settings, as `wairon
-          validate` will judge it after the upgrade, marked a rehearsal
+          Validate the copy with the running major's rules under those settings and with those
+          packs, as `wairon validate` will judge it after the upgrade, marked a rehearsal
           (validation_options.rehearsal): the tree exactly as the commit would leave it, stamps
-          included
+          included. No pack is loaded from the copy
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: validateProject
-      - stepNumber: 27
+      - stepNumber: 28
         description: >-
           Keep the errors and warnings a design rule reports (a code-judging rule's set aside), and
           the notices naming a lint.allow of a code the new major retired (the allow can go), each
@@ -218,27 +228,27 @@ methods:
           a project with none is left out. The errors and warnings are what `wairon validate --ci`
           fails on once the plan is applied, so the plan says it before anything is written
         type: local
-      - stepNumber: 28
+      - stepNumber: 29
         description: 'Diff the copy against the live family: the plan''s file changes'
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: diff
-      - stepNumber: 29
+      - stepNumber: 30
         description: Take the user-facing summary of the step the plan runs
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: whatChanged
-      - stepNumber: 30
+      - stepNumber: 31
         description: Answer the plan
         type: return
         outcome: UpgradePlan
-      - stepNumber: 31
+      - stepNumber: 32
         label: refused
         description: Restore the caller's binding and drop the rehearsal
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: drop
-      - stepNumber: 32
+      - stepNumber: 33
         description: Answer the plan refused, naming the root, the step and why; nothing is written
         type: return
         outcome: refused plan
@@ -333,11 +343,12 @@ lint:
         the foretelling behind another call would only split one copy-bound workflow in two.
       evidence:
         - >-
-          plan narrative: 32 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
-          StepRefused at 31 drops the copy), stamps at 20-22
+          plan narrative: 33 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
+          StepRefused at 32 drops the copy), stamps at 20-22
         - >-
-          foretelling at 23-27 (listRules, then the configuration and validateProject on each older
-          project's copy) sits between the stamps and the diff at 28; the answer at 30
+          foretelling at 23-28 (the packs and the rules at each older project's live root, then the
+          configuration and validateProject on its copy) sits between the stamps and the diff at 29;
+          the answer at 31
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-26T14:40:52.760Z'
+updatedAt: '2026-12-26T16:15:42.843Z'
