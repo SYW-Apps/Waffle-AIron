@@ -240,6 +240,14 @@ methods:
         type: string
         description: The `alias::name` entry of `implements`
     effect: read
+  - name: loadProjectExtensions
+    description: >-
+      Forward to extension_portal.loadProjectExtensions: the packs governing the bound project,
+      which a rehearsal hands to the judgements of its copy
+    signature: 'loadProjectExtensions(): LoadedExtensions'
+    returns: LoadedExtensions
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-12-26T14:02:35.938Z'
+updatedAt: '2026-12-26T15:15:44.054Z'

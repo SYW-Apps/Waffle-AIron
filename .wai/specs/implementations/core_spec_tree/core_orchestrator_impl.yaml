@@ -3793,13 +3793,12 @@ methods:
       - stepNumber: 1
         description: >-
           Read the project roots the scan read live, bound root first, each with its local parts:
-          the projects and parts the copy carries. One on another drive is reached by an absolute
-          path alone and is not carried
+          the projects and parts the copy carries
         type: call
         targetComponent: spec_loader
         targetMethod: listProjectRoots
       - stepNumber: 2
-        description: Make the temporary folder that holds the copy
+        description: Make the temporary folder that holds the copy, directly in the system's temporary folder
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
@@ -3812,10 +3811,10 @@ methods:
             step: 9
       - stepNumber: 4
         description: >-
-          Create the folder of each project and part to carry whose real folder exists, as deep
-          below the temporary folder as it lies below its drive's root, every folder between under
-          its real name. That is the place everything of it is copied to; one without a .wai stays
-          an empty folder
+          Create the folder of each project and part to carry whose real folder exists: below the
+          temporary folder one folder per drive (or network share), and in it the path the folder
+          has below that drive's root, every folder between under its real name. That is the place
+          everything of it is copied to; one without a .wai stays an empty folder
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
@@ -3831,20 +3830,19 @@ methods:
           Copy each folder to its place, following a link and copying what it points at: each .wai
           without what no judgement reads (the generated outputs, the derived context, the local
           state in .local) and what a copy must never carry (an unfinished transaction, the write
-          lock), and each folder a configuration names outside it. The filter leaves out the links
-          the contract names, a link whose real target cannot be read among them. A part read from a
-          git checkout is never copied. A specs folder on another drive has no such place: it is
-          copied to a folder of its own inside that root's .wai in the copy
+          lock), each of them carried after all when the configured specs folder lies in it, and
+          each folder a configuration names outside it. The filter leaves out the links the contract
+          names, a link whose real target cannot be read among them. A part read from a git checkout
+          is never copied
         type: call
         targetComponent: files_adapter
         targetMethod: copy
       - stepNumber: 7
         description: >-
-          Write a root's configuration in the copy where, read there as stored, it would lead
-          elsewhere: its specs path, when it does not resolve to the copied folder, names that
-          folder; and each pack the bound project names by a path or as a module that resolves
-          outside .wai is named by the absolute path of the real file, which is only read (one that
-          resolves to nothing stays as written)
+          Write a carried project's or part's configuration in the copy where one of its paths needs
+          it: a specs path, a part's source or a project's source which, read there as stored, does
+          not lead to what the copy carries for it names the carried folder. Nothing else in it
+          changes
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
@@ -3865,8 +3863,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the temporary folder the copy lies in, found above the given root by the name
-          rehearsalCopy gives it, however deep the root lies, and everything in it
+          Remove the folder directly in the system's temporary folder that the given root lies in,
+          however deep, and everything in it
         type: call
         targetComponent: files_adapter
         targetMethod: remove
@@ -5354,4 +5352,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T14:40:24.693Z'
+updatedAt: '2026-12-26T15:18:51.900Z'

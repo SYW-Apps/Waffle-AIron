@@ -30,9 +30,10 @@ fields:
   - name: extensions
     type: LoadedExtensions
     description: >-
-      Pre-loaded extension packs, for the programmatic-wrapper path. Omitted, the packs the project
-      declares are loaded, which is how CLI and MCP callers get pack rules, profiles and languages
-      without passing anything.
+      Pre-loaded extension packs: a programmatic wrapper's own, or, in an authoring rehearsal, the
+      packs loaded at the project's real root. Omitted, the packs the project declares are loaded,
+      which is how CLI and MCP callers get pack rules, profiles and languages without passing
+      anything.
     optional: true
   - name: treatAllAsComplete
     type: bool
@@ -97,4 +98,4 @@ methods:
     sourcePath: src/models/validation-options.ts
 sourcePath: src/core/validation.ts
 createdAt: '2026-09-20T14:26:35.723Z'
-updatedAt: '2026-12-26T14:40:33.572Z'
+updatedAt: '2026-12-26T15:15:47.794Z'
