@@ -141,8 +141,11 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Be the shared wairon, with createMcpServer as the way each admitted session's server is
-          built
+          Build the session supervision, handing it shared_endpoint_portal's router
+          (handleConnection) to run on each connection its listener accepts, and be the shared
+          wairon, with createMcpServer as the way each admitted session's server is built. This file
+          is the composition root that wires the two: the supervision never imports the Portal that
+          calls it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: serveShared
@@ -159,9 +162,11 @@ methods:
         onFalseStep: 4
       - stepNumber: 2
         description: >-
-          Resume the rest of the session on the primed stdio transport, seeded with the journal's
-          practice entries, its server built by createMcpServer with the relay's build stamp as the
-          options' buildStamp; resume connects it after opening it
+          Build the session supervision, handing it shared_endpoint_portal's router as serveShared
+          does (no listener runs here, so it goes unused), and resume the rest of the session on the
+          primed stdio transport, seeded with the journal's practice entries, its server built by
+          createMcpServer with the relay's build stamp as the options' buildStamp; resume connects
+          it after opening it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: resume
@@ -177,8 +182,10 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Open the one session of this process on it, its server built by createMcpServer with the
-          relay's build stamp as the options' buildStamp
+          Build the session supervision, handing it shared_endpoint_portal's router as serveShared
+          does (no listener runs here, so it goes unused), and open the one session of this process
+          on it, its server built by createMcpServer with the relay's build stamp as the options'
+          buildStamp
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: open
@@ -215,4 +222,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-25T22:06:00.891Z'
+updatedAt: '2026-12-26T00:34:13.775Z'

@@ -366,6 +366,43 @@ methods:
         type: string
         description: The nonce the relay sent this connection with its challenge
     effect: none
+  - name: readToken
+    description: >-
+      The connection token the endpoint's token file in the run folder holds now, trimmed; none when
+      the file is missing or cannot be read. Never throws.
+    signature: 'readToken(endpoint: shared_endpoint): string?'
+    returns: string?
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose token file is read
+    effect: io
+  - name: socketIdentity
+    description: >-
+      The identity (device and inode) of the socket file the endpoint's POSIX socket path holds now,
+      from a stat of the path; none when the path is missing. On Windows, where a named pipe leaves
+      no file, always none. Never throws.
+    signature: 'socketIdentity(endpoint: shared_endpoint): socket_identity?'
+    returns: socket_identity?
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint whose socket path is read
+    effect: io
+  - name: clearStaleSocket
+    description: >-
+      Before the bind, on POSIX only and only when the socket path exists: connect to it, and unlink
+      the path only when that connect answers ECONNREFUSED (a crashed shared wairon's leftover). Any
+      other outcome (it accepts, as a shared wairon that is up but busy does, or answers another
+      error) leaves the path alone, so the bind then reports why it failed; a failed unlink is
+      ignored for the same reason. On Windows it does nothing. Never throws.
+    signature: 'clearStaleSocket(endpoint: shared_endpoint): async void'
+    returns: async void
+    params:
+      - name: endpoint
+        type: shared_endpoint
+        description: The endpoint about to be bound
+    effect: io
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2026-12-26T00:07:39.570Z'
+updatedAt: '2026-12-26T00:39:41.033Z'

@@ -45,6 +45,16 @@ methods:
           connection from the next frame on; when refused, the connection is closed after the answer
         type: return
         outcome: the admission
+lint:
+  allow:
+    - code: UNREADABLE_ROUTER
+      at: handleConnection
+      reason: >-
+        The shared endpoint is a NamedPipe Portal, not HTTP: its routes are frame verbs read in
+        order on one connection (the first newline-delimited frame is challenge, the second
+        openSession), not a request method and path, so neither router idiom the analysis reads (an
+        if over <request>.method and path parts, or a VERB /path route table) can express them.
+        Writing it as one would invent an HTTP shape the transport does not have.
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2026-12-26T00:22:15.427Z'
+updatedAt: '2026-12-26T00:37:26.567Z'

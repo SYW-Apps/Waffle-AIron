@@ -552,13 +552,18 @@ methods:
         description: Draw a random token from the platform's cryptographic random source
         type: local
       - stepNumber: 2
-        description: >-
-          Write it to the endpoint's token file, readable by this user only (mode 0600), replacing
-          any earlier one
+        description: Write it to the endpoint's token file, replacing any earlier one
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
       - stepNumber: 3
+        description: >-
+          On POSIX, set the token file's mode to 0600, readable by this user only: a replaced file
+          would otherwise keep its earlier mode
+        type: call
+        targetComponent: files_adapter
+        targetMethod: chmod
+      - stepNumber: 4
         description: Answer the token
         type: return
         outcome: the token
@@ -624,6 +629,89 @@ methods:
         description: Answer whether they match
         type: return
         outcome: right or wrong
+  - name: readToken
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the endpoint's token file in the run folder; a missing or unreadable file answers
+          none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Answer its content trimmed, or none
+        type: return
+        outcome: the token, or none
+  - name: socketIdentity
+    narrative:
+      - stepNumber: 1
+        description: Is this Windows, where a named pipe leaves no file?
+        type: branch
+        condition: the platform is Windows
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Answer none
+        type: return
+        outcome: none
+      - stepNumber: 3
+        label: posix
+        description: Stat the socket path; a missing path answers none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
+        description: Answer its device and inode, or none
+        type: return
+        outcome: the socket's identity, or none
+  - name: clearStaleSocket
+    narrative:
+      - stepNumber: 1
+        description: Is this Windows? A named pipe leaves no file to clear
+        type: branch
+        condition: the platform is Windows
+        onFalseStep: 3
+      - stepNumber: 2
+        description: Nothing to do
+        type: return
+        outcome: nothing cleared
+      - stepNumber: 3
+        label: posix
+        description: Does the socket path exist?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
+        description: Is the path there?
+        type: branch
+        condition: the socket path exists
+        onFalseStep: 9
+      - stepNumber: 5
+        description: >-
+          Connect to the path with Node's net module and close the probe at once, whatever it
+          answers
+        type: local
+      - stepNumber: 6
+        description: >-
+          Did the connect answer ECONNREFUSED? Only that marks a crashed shared wairon's leftover: a
+          path that accepts (a shared wairon up but busy) or answers anything else is left alone, so
+          the bind reports why it failed
+        type: branch
+        condition: the connect answered ECONNREFUSED
+        onFalseStep: 9
+      - stepNumber: 7
+        description: Unlink the stale socket path; a failure is ignored, so the bind reports why it failed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 8
+        description: Done
+        type: return
+        outcome: stale socket cleared
+      - stepNumber: 9
+        label: left
+        description: 'Done: the path is left as it is'
+        type: return
+        outcome: nothing cleared
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-26T00:21:29.865Z'
+updatedAt: '2026-12-26T00:39:47.268Z'

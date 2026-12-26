@@ -21,6 +21,8 @@ componentType: Actor
 owns: []
 dependsOn:
   - mcp_server
+  - mcp_core_adapter
+  - files_adapter
 status: complete
 createdAt: '2026-12-25T19:30:51.713Z'
-updatedAt: '2026-12-25T21:10:24.283Z'
+updatedAt: '2026-12-26T00:37:24.765Z'

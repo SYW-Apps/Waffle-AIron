@@ -3,14 +3,16 @@ name: MCP Session Supervisor Implementation
 description: >-
   One per process: a map of live sessions by their session id, each with the transport it holds now,
   the token it issued and the log file of its start (shared process only), the server factory it was
-  handed, the pending release timer of each closed session, and one idle timer. The listener is
-  Node's net server on the endpoint's address; on a connection, newline-delimited frames are parsed:
-  the first as shared_endpoint_portal.challenge, the second as shared_endpoint_portal.openSession,
-  the connection keeping both nonces in between; after an accepted admission, written by admit
-  before anything else, the connection, framed as the MCP stdio transport frames it, is the
-  session's transport. Out of memory is not caught: the V8 heap limit the process runs under ends
-  it, and every relay sees its connection drop and recovers the session by starting a new shared
-  wairon.
+  handed, the pending release timer of each closed session, and one idle timer. It is constructed
+  with the router of shared_endpoint_portal (handleConnection), which the hosting portal that builds
+  it hands it, so this file never imports the Portal that calls it. The listener is Node's net
+  server on the endpoint's address; each connection it accepts goes to that router, which parses its
+  newline-delimited frames: the first as shared_endpoint_portal.challenge, the second as
+  shared_endpoint_portal.openSession, the connection keeping both nonces in between; after an
+  accepted admission, written by admit before anything else, the connection, framed as the MCP stdio
+  transport frames it, is the session's transport. Out of memory is not caught: the V8 heap limit
+  the process runs under ends it, and every relay sees its connection drop and recovers the session
+  by starting a new shared wairon.
 contract: imcp_session_supervisor
 sourcePath: src/mcp/shared/sessions.ts
 settingBindings:
@@ -69,58 +71,70 @@ methods:
         targetMethod: limitValidation
       - stepNumber: 8
         description: >-
-          Keep the server factory for the sessions to come, and listen on the endpoint's address: on
-          Windows a pipe name another process already holds fails the listen with EADDRINUSE, so the
-          shared wairon never shares a pipe. On POSIX the socket path is unlinked before the bind
-          only when a connect to it answers ECONNREFUSED (a crashed shared wairon's leftover); a
-          path that accepts, or answers anything else, is never removed, since a shared wairon that
-          is up but busy accepts before it answers. After the bind, keep the inode (dev and ino) of
-          the socket this process bound. Two shared processes may still race past the advisory start
-          lock: the bind settles which one serves, and each one removes only what it owns. Each
-          connection's frames are handed to shared_endpoint_portal's verbs, the listener serving
-          that Portal as a host serves a Portal (described, not modelled: nothing here calls a
-          Portal)
-        type: local
+          Keep the server factory for the sessions to come. On POSIX, clear a crashed shared
+          wairon's leftover socket before the bind: the path is unlinked only when a connect to it
+          answers ECONNREFUSED; a path that accepts, or answers anything else, is never removed,
+          since a shared wairon that is up but busy accepts before it answers
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearStaleSocket
       - stepNumber: 9
+        description: >-
+          Listen on the endpoint's address: on Windows a pipe name another process already holds
+          fails the listen with EADDRINUSE, so the shared wairon never shares a pipe. Two shared
+          processes may still race past the advisory start lock: the bind settles which one serves,
+          and each one removes only what it owns. Each connection the listener accepts goes to
+          shared_endpoint_portal's router, the one this supervisor was constructed with: challenge
+          first, then openSession. The listener serves that Portal as a host serves a Portal
+          (described, not modelled: nothing here calls a Portal)
+        type: local
+      - stepNumber: 10
         description: Could the listener bind?
         type: branch
         condition: the listener is bound
-        onFalseStep: 13
-      - stepNumber: 10
+        onFalseStep: 15
+      - stepNumber: 11
+        description: >-
+          Keep the identity (device and inode) of the socket this process bound, which every later
+          check compares the path with (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 12
         description: >-
           Issue the connection token now that this process holds the endpoint, and keep it for the
           proofs: a challenge that arrived before it was written is answered only once it is, so a
           relay reads the token file only after this process wrote it. A process that lost a race
           past the advisory start lock may still write its token last; the process that serves the
-          path rewrites its own token on the next challenge (prove step 1), so such a token is
+          path rewrites its own token on the next challenge (prove step 5), so such a token is
           repaired before any proof is checked against it
         type: call
         targetComponent: shared_server_adapter
         targetMethod: writeToken
-      - stepNumber: 11
+      - stepNumber: 13
         description: 'Start the idle countdown now: no session has arrived yet'
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: idleExpired
         settings:
           - idlePeriod
-      - stepNumber: 12
+      - stepNumber: 14
         description: The listener keeps the process running until idleExpired ends it
         type: return
         outcome: serving
-      - stepNumber: 13
+      - stepNumber: 15
         label: unbound
         description: Was the address in use?
         type: branch
         condition: the bind failed because the address is in use
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 17
+      - stepNumber: 16
         description: >-
           Another shared wairon already listens on this endpoint (a start race lost): log it and end
           this process quietly, leaving that one's token file alone
         type: return
         outcome: already served
-      - stepNumber: 15
+      - stepNumber: 17
         label: failed
         description: >-
           Record the bind error under this process's start attempt for the relays waiting on it, so
@@ -128,33 +142,58 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: recordStartFailure
-      - stepNumber: 16
+      - stepNumber: 18
         description: Log the error and end this process
         type: return
         outcome: bind failed
   - name: prove
     narrative:
       - stepNumber: 1
-        description: >-
-          Wait until the token is written, when the bind has only just happened. On POSIX, check
-          first that the socket path still holds the inode this process bound: when it holds another
-          (another shared wairon won a race past the start lock), refuse only this new connection by
-          closing it unanswered, which the relay reads as unreachable, and admit no new connection
-          from then on; the sessions this process admitted before keep running until they close, and
-          idleExpired then ends the process without closing its server. While the path is this
-          process's own, a token file that no longer holds this process's token is written again
-          with it before the proof, so the process at the path is always the one whose token the
-          relays read
+        description: Wait until the token is written, when the bind has only just happened
         type: local
       - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
+        description: >-
+          Does the path still hold the socket this process bound? Always so on Windows, and always
+          no once this process was displaced
+        type: branch
+        condition: the socket path holds the identity this process bound
+        onFalseStep: 8
+      - stepNumber: 4
+        description: 'Read the token file: does it still hold this process''s token?'
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: readToken
+      - stepNumber: 5
+        description: >-
+          When the token file no longer holds this process's token (another start overwrote it), or
+          none is written yet, write a fresh token and keep it, so the relays always read the token
+          of the process at the path; a token file that still holds it is left as it is
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 6
         description: Prove the token over the relay's nonce, with a nonce of this endpoint's
         type: call
         targetComponent: shared_server_adapter
         targetMethod: answerChallenge
-      - stepNumber: 3
+      - stepNumber: 7
         description: Answer the challenge
         type: return
         outcome: the challenge
+      - stepNumber: 8
+        label: displaced
+        description: >-
+          Another shared wairon won a race past the start lock and holds the path: refuse only this
+          new connection by closing it unanswered, which the relay reads as unreachable, and admit
+          no new connection from then on; the sessions this process admitted before keep running
+          until they close, and idleExpired then ends the process without closing its server
+        type: throw
+        error: the socket path holds another shared wairon
   - name: admit
     narrative:
       - stepNumber: 1
@@ -205,21 +244,29 @@ methods:
         description: >-
           Count the session live under its session id with this transport, stop the idle countdown
           when one runs, and cancel the pending release of the same session id when one waits (a
-          relay that lost its connection replays its session id); when an older connection still
-          holds the id, close that older Actor and keep this transport as the one the session holds
-          now
+          relay that lost its connection replays its session id); this transport is the one the
+          session holds now
         type: local
       - stepNumber: 2
+        description: >-
+          When an older connection still held the same session id, close that older Actor,
+          fire-and-forget: its close runs in the background, and this session opens without waiting
+          for it
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+        detach: true
+      - stepNumber: 3
         description: Start the session's Actor on its transport
         type: call
         targetComponent: mcp_session
         targetMethod: open
-      - stepNumber: 3
+      - stepNumber: 4
         description: Close the session when its transport closes
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: close
-      - stepNumber: 4
+      - stepNumber: 5
         description: Answer the session's announcement
         type: return
         outcome: open
@@ -317,31 +364,36 @@ methods:
         description: Is still no session live?
         type: branch
         condition: no session is live
-        onFalseStep: 6
+        onFalseStep: 7
       - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
         description: >-
           Stop listening, so no relay connects to a process that is ending. On POSIX close this
-          process's own server only while the socket path still holds the inode it bound (libuv
-          unlinks the path by name on close); when the path holds another inode, end without closing
-          the server, so another process's socket is never removed. The same check holds on every
-          other exit of the process (a signal, a fatal error, a lost race). A Windows pipe is closed
-          always
+          process's own server only while the path still holds the identity it bound (libuv unlinks
+          the path by name on close); when it holds another, end without closing the server, so
+          another process's socket is never removed. Every other exit of the process (a signal, a
+          fatal error, a lost race) reads the identity through socketIdentity and makes the same
+          check. A Windows pipe is closed always
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: Remove the token file, only while it still holds the token this process wrote
         type: call
         targetComponent: shared_server_adapter
         targetMethod: clearEndpoint
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           End the process: its caches and its validation threads go with it, and the next relay
           starts a fresh shared wairon
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Done
         type: return
         outcome: ended
-      - stepNumber: 6
+      - stepNumber: 7
         label: stay
         description: 'A session arrived meanwhile: keep running'
         type: return
@@ -387,4 +439,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2026-12-26T00:21:30.863Z'
+updatedAt: '2026-12-26T00:41:02.209Z'
