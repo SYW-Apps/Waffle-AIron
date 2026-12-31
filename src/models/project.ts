@@ -390,8 +390,17 @@ export type ConformanceRuleConfig = z.infer<typeof ConformanceRuleConfigSchema>;
  * Default is `implementations`.
  * Resolution: subsystem.designDepth → project rules.designDepth → the
  * subsystem's pack-profile designDepth → implementations.
+ *
+ * `narratives`, a depth wairon 6 had, is no value of it: wherever it is written
+ * (a project's configuration, a subsystem, a pack's profile) its refusal says in
+ * one sentence that it is retired and what to write; any other value takes the
+ * common wording.
  */
-export const DesignDepthSchema = z.enum(['components', 'interfaces', 'implementations']);
+export const DesignDepthSchema = z.enum(['components', 'interfaces', 'implementations'], {
+  error: (issue) => (issue.input === 'narratives'
+    ? '`narratives` is retired: write `implementations`, which now means the same'
+    : undefined),
+});
 export type DesignDepth = z.infer<typeof DesignDepthSchema>;
 
 export const RulesConfigSchema = z.object({

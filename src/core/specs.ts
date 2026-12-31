@@ -29,7 +29,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, boundOlderConfigReading, configDocumentAsRead, type OlderConfigReading, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -607,15 +607,16 @@ interface MemberDeclarationRead {
 }
 
 /**
- * A root's configuration: its .wai/project.yaml read through the file store and
- * read as a configuration (the schema with its defaults); null when it has none
- * or it fails its schema.
+ * A root's configuration: its .wai/project.yaml read through the file store, put
+ * through the reading of older configurations a caller bound for its run when
+ * one is (as the configuration store puts it), and read as a configuration (the
+ * schema with its defaults); null when it has none or it fails its schema.
  */
 function configAt(dir: string): ProjectConfig | null {
   try {
     const file = specPathsAt(dir).projectConfig();
     if (!specPathExists(file)) return null;
-    return parseProjectConfigDocument(readTreeDocument(file));
+    return parseProjectConfigDocument(configDocumentAsRead(readTreeDocument(file)));
   } catch {
     return null;
   }
@@ -3469,6 +3470,12 @@ export class SpecWorkspace {
 
   private cachedIndex: SpecIndex | null = null;
   private cachedDepth: number | null = null;
+  /**
+   * The reading of older configurations the cached scan was made under, or
+   * null: the same files read differently under another, so a scan is never
+   * served to a read bound to another one than its own.
+   */
+  private cachedReading: OlderConfigReading | null = null;
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
@@ -3541,8 +3548,24 @@ export class SpecWorkspace {
   dropIndexAfterSave(): void {
     // An in-place rewrite drops its held index once, at its end.
     if (this.holdingIndex) return;
+    this.forgetScan();
+  }
+
+  /** Drop the scan and its signature: the next read scans again, an unchanged document answered from its kept parse. */
+  private forgetScan(): void {
     this.dropIndex();
     this.cachedSignature = null;
+  }
+
+  /** Whether the cached scan was made under another reading of older configurations than the one bound now. */
+  private madeUnderAnotherReading(): boolean {
+    return this.cachedIndex !== null && this.cachedReading !== boundOlderConfigReading();
+  }
+
+  /** The diagnostics of the last scan. They are the scan's own: one made under another reading is made again first. */
+  issuesOfScan(): ValidationIssue[] {
+    if (this.madeUnderAnotherReading()) this.scanAll({ memberDepth: this.cachedDepth ?? undefined });
+    return this.loaderIssues;
   }
 
   private dropIndex(): void {
@@ -3565,6 +3588,8 @@ export class SpecWorkspace {
 
   scanAll(options?: SpecScanOptions): SpecIndex {
     const maxDepth = options?.memberDepth ?? Infinity;
+    // A scan made under another reading of older configurations never answers, whatever the TTL and the signature say.
+    if (this.madeUnderAnotherReading()) this.forgetScan();
     // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
     if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
@@ -3581,6 +3606,7 @@ export class SpecWorkspace {
 
     this.loaderIssues = [];
     this.cachedDepth = maxDepth;
+    this.cachedReading = boundOlderConfigReading();
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
@@ -3608,13 +3634,16 @@ export class SpecWorkspace {
   /**
    * What the last scan read: every spec folder it walked (each project's and
    * part's specs folder, wherever its configuration puts it) and the
-   * configuration and build-input files beside them, and whether all of it is
-   * still as the scan read it: the cache-hit test of the index (the tree's
-   * file signature against the one taken as each document was read), run
-   * now. Empty and not standing before a scan.
+   * configuration and build-input files beside them, and whether the scan
+   * still stands for a read made now: made under the reading of older
+   * configurations bound now, and all of it still as the scan read it — the
+   * cache-hit test of the index (the tree's file signature against the one
+   * taken as each document was read), run now. Empty and not standing before
+   * a scan.
    */
   scannedInputs(): ScanInputs {
     const standing = this.cachedIndex !== null
+      && !this.madeUnderAnotherReading()
       && this.cachedSignature !== null
       && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature
       && treeSignature([], this.cachedInputFiles) === this.cachedInputSignature;
@@ -9756,7 +9785,7 @@ export function inspectLock(): TreeLockState | null {
 }
 
 export function getLoaderIssues(): ValidationIssue[] {
-  return current().loaderIssues;
+  return current().issuesOfScan();
 }
 
 export function clearLoaderIssues(): void {
@@ -9772,7 +9801,7 @@ export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
 export interface ScanInputs {
   dirs: string[];
   files: string[];
-  /** Whether every spec document, folder and file the scan read is still as it read them. */
+  /** Whether the scan was made under the reading of older configurations bound now, and every spec document, folder and file it read is still as it read them. */
   standing: boolean;
 }
 

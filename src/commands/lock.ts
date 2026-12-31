@@ -34,11 +34,10 @@ import { gitHead } from '../io/index.js';
 
 import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
-import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
+import { LockRecordUnreadableError, PacksNotLoaded, WaironError } from '../utils/errors.js';
 import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
 // The inputs lock is written through the surface portal: pins and recorded packs.
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
-import { PacksNotLoaded } from '../utils/errors.js';
 // dev_history_portal.log: the lock entry of a git-less project's history log.
 import { log as logLock } from '../core/dev-history-portal.js';
 import type { ExternalPin } from '../models/specs.js';

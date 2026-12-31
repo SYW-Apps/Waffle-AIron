@@ -12,7 +12,7 @@ import {
   type ProjectConfigRepository,
 } from '../../src/config/project-config.js';
 import { GLOBAL_PACKS_DEFAULT } from '../../src/core/extensions.js';
-import { ProjectNotInitializedError, WaironError } from '../../src/utils/errors.js';
+import { ProjectNotInitializedError, WaironError, type InvalidProjectConfigError } from '../../src/utils/errors.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { declaredPackNames, declaredProfileIds, type ProjectConfig } from '../../src/models/project.js';
 
@@ -171,8 +171,18 @@ describe('project config store', () => {
       error = e;
     }
     expect(error).toBeInstanceOf(WaironError);
-    expect((error as Error).message).toMatch(/^Invalid \.wai\/project\.yaml: /);
-    expect((error as Error).message).toContain('"name"');
+    // Each refused field as its path and the reason, never the schema's raw issue list.
+    expect((error as Error).message).toBe(`Invalid .wai/project.yaml: name: Expected string, received number\n(project root: ${path.resolve(root)})`);
+    expect((error as InvalidProjectConfigError).fields).toEqual([{ path: 'name', reason: 'Expected string, received number' }]);
+  });
+
+  it('names every refused field on one line, and says of a retired `narratives` what to write', () => {
+    const root = tempRoot();
+    writeDoc(root, minimal('stages: x').map((l) => (l === 'rules: {}' ? 'rules: { designDepth: narratives }' : l)));
+    let message = '';
+    try { projectConfigRepositoryAt(root).load(); } catch (e) { message = (e as Error).message; }
+    expect(message).toMatch(/^Invalid \.wai\/project\.yaml: stages: Expected array, received string; rules\.designDepth: `narratives` is retired: write `implementations`, which now means the same\n\(project root: /);
+    expect(message).not.toMatch(/[[{]/);
   });
 
   it('refuses to write a configuration that fails the schema, writing nothing', () => {
@@ -181,8 +191,78 @@ describe('project config store', () => {
     const { repo, writes } = counted(root);
 
     expect(() => repo.setExecutionTier('turbo')).toThrow(WaironError);
+    expect(() => repo.setExecutionTier('turbo')).toThrow(/^Refusing to write an invalid \.wai\/project\.yaml at .*: execution\.tier: Invalid enum value\./);
     expect(writes()).toBe(0);
     expect(untouched(root)).toBe(true);
+  });
+});
+
+describe('project config store — replaceValue', () => {
+  const replace = (root: string, dryRun?: boolean): boolean => (
+    projectConfigRepositoryAt(root).replaceValue('rules.designDepth', 'narratives', 'implementations', dryRun)
+  );
+  const raw = (root: string): string => fs.readFileSync(configFile(root), 'utf8');
+  const put = (root: string, text: string): void => {
+    fs.mkdirSync(path.join(root, '.wai'), { recursive: true });
+    fs.writeFileSync(configFile(root), text);
+  };
+  const block = (value: string): string => [
+    '# who decides', 'name: demo', 'rules:', '  # the depth we agreed on', `  designDepth: ${value}   # until the summer`,
+    "  noOverlappingOwnership: true", `createdAt: '${NOW}'`, `updatedAt: '${NOW}'`, '',
+  ].join('\r\n');
+
+  it('replaces the characters of a block-style value alone, comments and CRLF kept', () => {
+    const root = tempRoot();
+    put(root, block('narratives'));
+    // The schema refuses the document: the value is moved before any schema parsing.
+    expect(() => projectConfigRepositoryAt(root).load()).toThrow(/rules\.designDepth/);
+    expect(replace(root)).toBe(true);
+    expect(raw(root)).toBe(block('implementations'));
+    expect(projectConfigRepositoryAt(root).load()?.rules.designDepth).toBe('implementations');
+    // The second time nothing holds the old value.
+    expect(replace(root)).toBe(false);
+  });
+
+  it('keeps the quoting the value had, in a flow-style file too', () => {
+    const root = tempRoot();
+    for (const quote of ['"', "'", '']) {
+      const flow = (value: string): string => `# one line\r\n{ name: demo, rules: { designDepth: ${quote}${value}${quote}, requireOwnedPaths: true }, # why\r\n  createdAt: "${NOW}", updatedAt: "${NOW}" }\r\n`;
+      put(root, flow('narratives'));
+      expect(replace(root)).toBe(true);
+      expect(raw(root)).toBe(flow('implementations'));
+    }
+  });
+
+  it('answers a dry run without writing, and false where the document does not hold the value', () => {
+    const root = tempRoot();
+    expect(replace(root)).toBe(false);
+    put(root, block('narratives'));
+    expect(replace(root, true)).toBe(true);
+    expect(raw(root)).toBe(block('narratives'));
+    for (const other of ['interfaces', 'Narratives']) {
+      put(root, block(other));
+      expect(replace(root)).toBe(false);
+      expect(raw(root)).toBe(block(other));
+    }
+    put(root, 'name: demo\nrules: []\n');
+    expect(replace(root)).toBe(false);
+  });
+
+  it('refuses a value it cannot replace alone, naming the path and the value to write, and writes nothing', () => {
+    const root = tempRoot();
+    const unreachable = [
+      // Written over several lines.
+      'name: demo\nrules:\n  designDepth: >-\n    narratives\n',
+      // Reached through an alias: the characters are not at the path.
+      'depth: &d narratives\nname: demo\nrules:\n  designDepth: *d\n',
+      // Its characters are another path's value too.
+      'name: demo\nrules:\n  designDepth: &d narratives\nother: *d\n',
+    ];
+    for (const text of unreachable) {
+      put(root, text);
+      expect(() => replace(root)).toThrow(/Cannot change rules\.designDepth in \.wai\/project\.yaml at .*Nothing was written.*rules\.designDepth: implementations/s);
+      expect(raw(root)).toBe(text);
+    }
   });
 });
 
