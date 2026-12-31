@@ -105,7 +105,7 @@ methods:
   - name: familyApprovals
     narrative:
       - stepNumber: 1
-        description: Forward to the family validator's pin tree
+        description: Forward to the family validator's approvals
         type: call
         targetComponent: family_validator
         targetMethod: approvals
@@ -269,4 +269,4 @@ methods:
         targetMethod: promote
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:44:21.144Z'
+updatedAt: '2026-12-31T19:57:47.196Z'

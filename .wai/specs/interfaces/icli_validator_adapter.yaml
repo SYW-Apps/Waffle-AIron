@@ -86,7 +86,7 @@ methods:
           given
   - name: familyApprovals
     description: >-
-      Forward to validator_portal.familyApprovals: the bound project's pin tree — its own approval
+      Forward to validator_portal.familyApprovals: the bound project's approvals — its own approval
       state and each member's within `depth` levels, each computed at that project's own root. The
       local lock asks with depth 1; `wairon status` asks for every level.
     signature: 'familyApprovals(depth?: int): list<ProjectApproval>'
@@ -161,4 +161,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:45:23.515Z'
+updatedAt: '2026-12-31T19:57:53.632Z'

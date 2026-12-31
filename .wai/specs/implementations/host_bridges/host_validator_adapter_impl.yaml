@@ -59,7 +59,7 @@ methods:
   - name: familyApprovals
     narrative:
       - stepNumber: 1
-        description: Forward to the validator portal's pin tree
+        description: Forward to the validator portal's approvals
         type: call
         targetComponent: validator_portal
         targetMethod: familyApprovals
@@ -161,4 +161,4 @@ methods:
         targetMethod: stageVersions
 status: complete
 createdAt: '2026-07-04T12:53:08.409Z'
-updatedAt: '2026-12-19T02:55:32.382Z'
+updatedAt: '2026-12-31T19:57:42.440Z'
