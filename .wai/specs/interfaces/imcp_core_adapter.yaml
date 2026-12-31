@@ -150,9 +150,9 @@ methods:
       - idempotent
   - name: approvalVerdict
     description: >-
-      Forward to approval_portal.approvalVerdict: what the lock says about the tree, given the pin
-      tree the validator computed (members whose pin moved, members drifted or never approved, and
-      the stage-5 upgrade note).
+      Forward to approval_portal.approvalVerdict: what the lock says about the tree, given the
+      approvals the validator computed (members drifted or without a lock, and the stage-5 upgrade
+      note).
     signature: 'approvalVerdict(approvals?: list<ProjectApproval>): ApprovalVerdict'
     returns: ApprovalVerdict
     params:
@@ -553,4 +553,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T01:30:04.134Z'
+updatedAt: '2026-12-31T19:33:50.674Z'

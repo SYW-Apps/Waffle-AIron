@@ -375,7 +375,7 @@ methods:
           every TypeScript or JavaScript source file of the project the run analyzed no facts for
           that reaches one of the run's files by its imports, directly or through other such files
           (a composition root, a test, a test importing an unanalyzed barrel), found by the bounded
-          walk outsideNames come from (step 13) — under the compiler options of the project's
+          walk code_model.outsideNames come from — under the compiler options of the project's
           tsconfig.json when one is readable (its module resolution, paths and baseUrl), with
           JavaScript allowed, a fixed ES library and no ambient @types, reusing each parsed source
           file from a cache keyed on the compiler module, the file's path and its exact text — so a
@@ -441,8 +441,7 @@ methods:
           lies in another project (resolved_call_fact.foreign): in a folder whose nearest
           .wai/project.yaml, at or above the file, is not the analyzed root's, outside every
           node_modules once links are followed, a declaration file of its build output like its
-          source. Each is recorded by its name and the file it lies in; a member of a shape without
-          a name is recorded nowhere, since nothing tells it from another. And in each file's module
+          source. Each is recorded by its name and the file it lies in. And in each file's module
           imports, name the files it reaches by type-only imports or exports alone
           (module_imports.typeOnly)
         type: local
@@ -651,4 +650,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-31T19:17:33.027Z'
+updatedAt: '2026-12-31T19:33:37.513Z'

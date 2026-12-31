@@ -1446,9 +1446,10 @@ methods:
         description: >-
           Only exact analysis grade fires (weaker grades never guess). A method that CLAIMS no call
           — no narrative steps and no declared calls — is open: there is nothing to prove forward,
-          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21), never
-          charged with a colocated call or an unnarrated write it had no list to declare in. open =
-          the method claims no call. Otherwise continue with the next method
+          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21) and for
+          its calls into another project's code (the notice of step 21), never charged with a
+          colocated call or an unnarrated write it had no list to declare in. open = the method
+          claims no call. Otherwise continue with the next method
         type: branch
         condition: the entry names a sourceFile, and facts exist with status analyzed at analysisGrade exact
         onFalseStep: 3
@@ -1775,8 +1776,9 @@ methods:
           units the claims), naming the two languages and the binding as what crosses it — never as
           an unrealized call no code could clear. Read the converse for every call too: a call
           written in the function's OWN body that the checker lands on a contract method of another
-          component — or on a port a claimed target is called through (an interface no class
-          realizes), read as that target's component — that no step and no declared call names and
+          component — or on a port of this project a claimed target is called through (an interface
+          no class realizes, declared in this project's own code and never in a member's folder
+          inside it), read as that target's component — that no step and no declared call names and
           no write finding already says, one call landing on several components said once under a
           component the design routes to. Where the method STATES its calls
           (method_implementation.statesCalls: written narrative steps, or declared calls) every such
@@ -1786,28 +1788,28 @@ methods:
           design leaves open, said, never failed. A call inside a helper, to a component the design
           does not list as a dependency, or taken as a value is neither finding's. A call of that
           body that lands in another project's code (resolved_call_fact.foreign; one through a port
-          this project declares is judged above, as its claimed target's) is neither's too: that
-          project's code is not read, so which of its components the call is, or whether it is one,
-          is not known here, and nothing may be accused on it. It is said: where a component that
-          project exports (found by the project's folder in ctx.projectFamily and its table in
-          ctx.exportTables) declares a contract method under the called name, one of its code names,
-          and no step or declared call of the method names, on whatever component, a method of that
-          name or of the name the call is written with (its own Adapter forwarding the library's
-          function, under the same name or another, is what the method then calls), it is
-          CALL_TARGET_UNJUDGED (notice; site the method; units the verbs of that name), one finding
-          per method naming each call as written, the project and file it lands in and the verbs
-          carrying its name, whether or not the design lists that component as a dependency. In a
-          file read without a checker but with its calls read (Python, Rust), the forward direction
-          is judged by absence: a claim on a component of this project in the caller's language —
-          whether or not the target's code has begun, since the caller's code exists and a call it
-          does not make is missing whatever the target's state — that no call of the function —
-          closed over the helpers of its file — makes under a name the target is realized by is
-          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
-          converse is judged in both: the body's call sites, closed over its file's helpers and
-          stopping at another modelled method, land through what the code declares — an import
-          binding (a Rust `use` resolved to its file), a namespace binding, a field's or a name's
-          declared type — and are judged the same way; a call whose receiver resolves to no file is
-          never read as unnarrated
+          this project's own code declares, and a claim goes through, is judged above as that
+          claim's target) is neither's too: that project's code is not read, so which of its
+          components the call is, or whether it is one, is not known here, and nothing may be
+          accused on it. It is said: where a component that project exports (found by the project's
+          folder in ctx.projectFamily and its table in ctx.exportTables) declares a contract method
+          under the called name, one of its code names, and no step or declared call of the method
+          names, on whatever component, a method of that name or of the name the call is written
+          with (its own Adapter forwarding the library's function, under the same name or another,
+          is what the method then calls), it is CALL_TARGET_UNJUDGED (notice; site the method; units
+          the verbs of that name), one finding per method naming each call as written, the project
+          and file it lands in and the verbs carrying its name, whether or not the design lists that
+          component as a dependency. In a file read without a checker but with its calls read
+          (Python, Rust), the forward direction is judged by absence: a claim on a component of this
+          project in the caller's language — whether or not the target's code has begun, since the
+          caller's code exists and a call it does not make is missing whatever the target's state —
+          that no call of the function — closed over the helpers of its file — makes under a name
+          the target is realized by is CALL_STEP_UNREALIZED, and nothing is asked of where a call by
+          that name lands. The converse is judged in both: the body's call sites, closed over its
+          file's helpers and stopping at another modelled method, land through what the code
+          declares — an import binding (a Rust `use` resolved to its file), a namespace binding, a
+          field's or a name's declared type — and are judged the same way; a call whose receiver
+          resolves to no file is never read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -3287,4 +3289,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-31T19:17:24.189Z'
+updatedAt: '2026-12-31T19:33:26.525Z'

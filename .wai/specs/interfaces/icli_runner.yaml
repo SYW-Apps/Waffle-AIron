@@ -476,8 +476,8 @@ methods:
   - name: localStatus
     description: >-
       The local spec tree's completeness dashboard, printed to the terminal: a heading, the core
-      report marked up in the terminal's own colours with each member's approval state and pin (the
-      pin tree, computed by the validator at each project's own root so it agrees with the member's
+      report marked up in the terminal's own colours with each member's own approval state (the
+      approvals, computed by the validator at each project's own root so it agrees with the member's
       own status), the lock's verdict underneath, and — when any external moved live, drifted or
       could not be compared — an Externals section from the advisory live comparison
       (validator_portal.adviseExternals) naming what moved, who uses it and the fix, while the pin
@@ -1312,4 +1312,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-31T18:33:14.500Z'
+updatedAt: '2026-12-31T19:33:45.028Z'
