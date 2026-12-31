@@ -392,10 +392,12 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A call that lands in another project's code is CALL_TARGET_UNJUDGED's; one through
-          this project's own port, where a claim goes through that port, is judged as that claim's
-          target. A call into code no contract declares (a function in a file no spec names, a
-          helper no contract lists) is not seen, so a count of this finding is a lower bound
+          not. Of a call that lands in another project's code, no component of that project is
+          accused (CALL_TARGET_UNJUDGED says it), while a landing on a component of this project is
+          judged as on any other call; one through this project's own port, where a claim goes
+          through that port, is judged as that claim's target. A call into code no contract declares
+          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
+          of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -1800,4 +1802,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T19:52:17.010Z'
+updatedAt: '2026-12-31T20:13:49.732Z'

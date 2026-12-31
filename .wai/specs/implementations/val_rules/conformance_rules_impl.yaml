@@ -311,14 +311,10 @@ methods:
           naming_rule_config.methodCodeNames(the method's name, the symbol that component's
           implementation declares for it, the toPath's language from the code model, the contract's
           sibling set (naming_rule_config.methodCodeNames siblingNames))): a call into anything else
-          is no modelled collaboration. A call through a shape another project's code declares (a
-          resolved call with resolved_call_fact.foreign, or a declared type whose file lies in
-          another project's folder, a member project's inside this root included) counts no class of
-          this project that fits that shape: which of them it reaches is not known. A resolved
-          landing on a MODULE function (a target with no container) never counts for a component
-          that reaches that contract method through an exportedVia handle: that method is a member
-          of the published object, so in a file several components share, the same-named module
-          function beside it is another body
+          is no modelled collaboration. A resolved landing on a MODULE function (a target with no
+          container) never counts for a component that reaches that contract method through an
+          exportedVia handle: that method is a member of the published object, so in a file several
+          components share, the same-named module function beside it is another body
         type: local
       - stepNumber: 18
         description: >-
@@ -1751,16 +1747,14 @@ methods:
           and targetForwards of it, since an Adapter re-exporting its provider's function is called
           under the Adapter's claim while the checker resolves the call past it. unresolvedWrites =
           the same calls marked unresolved, each with candidatesOf(call, component) left unclaimed.
-          Left out of both: a call that lands in another project's code too
-          (resolved_call_fact.foreign), since the classes of this project among its targets are only
-          the ones that fit a shape that project declares, and which of them it reaches is not
-          known; a call from a Portal into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE and
-          PORTAL_CALL_UNRESOLVED judge it), an Adapter's call on a Portal reached over an
-          out-of-process transport (the link the design models), and, as for crossings, every call
-          of a function that forwards by identity to a modelled method written in another file. A
-          same-file target is the colocated direction's subject and never counted twice. For an open
-          method writes and unresolvedWrites are empty: it claims nothing, and the converse reads
-          only its routes and its calls into another project's code (step 21)
+          Left out of both: a call from a Portal into a data component
+          (PORTAL_WRITE_SHORTCUT_IN_CODE and PORTAL_CALL_UNRESOLVED judge it), an Adapter's call on
+          a Portal reached over an out-of-process transport (the link the design models), and, as
+          for crossings, every call of a function that forwards by identity to a modelled method
+          written in another file. A same-file target is the colocated direction's subject and never
+          counted twice. For an open method writes and unresolvedWrites are empty: it claims
+          nothing, and the converse reads only its routes and its calls into another project's code
+          (step 21)
         type: local
       - stepNumber: 21
         label: writeReport
@@ -1796,24 +1790,27 @@ methods:
           component the design does not list as a dependency, or taken as a value is neither
           finding's. A call of that body that lands in another project's code
           (resolved_call_fact.foreign; one through a port this project's own code declares, and a
-          claim goes through, is judged above as that claim's target) is neither's too: that
-          project's code is not read, so which of its components the call is, or whether it is one,
-          is not known here, and nothing may be accused on it, neither a component of that project
-          nor a class of this one that fits a shape that project declares. It is said: where a
-          component that project exports (found by the project's folder in ctx.projectFamily and its
-          table in ctx.exportTables) declares a contract method under the called name, one of its
-          code names, and no step or declared call of the method names, on whatever component, a
-          method of that name or of the name the call is written with (its own Adapter forwarding
-          the library's function, under the same name or another, is what the method then calls), it
-          is CALL_TARGET_UNJUDGED (notice; site the method; units the verbs of that name), one
-          finding per method naming each call as written, the project and file it lands in and the
-          verbs carrying its name, whether or not the design lists that component as a dependency.
-          In a file read without a checker but with its calls read (Python, Rust), the forward
-          direction is judged by absence: a claim on a component of this project in the caller's
-          language — whether or not the target's code has begun, since the caller's code exists and
-          a call it does not make is missing whatever the target's state — that no call of the
-          function — closed over the helpers of its file — makes under a name the target is realized
-          by is CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
+          claim goes through, is judged above as that claim's target) is neither's for that project:
+          its components are not matched to its code here, so which of them the call is, or whether
+          it is one, is not known, and none of them is accused on it. Every other landing of the
+          same call is judged as on any call: one on this project's own object or class whose member
+          only takes its type from that project, and one on a class of this project that fits a
+          shape a member project inside this root declares, which the checker lands the call on
+          though it may never reach it. The call is said: where a component that project exports
+          (found by the project's folder in ctx.projectFamily and its table in ctx.exportTables)
+          declares a contract method under the called name, one of its code names, and no step or
+          declared call of the method names, on whatever component, a method of that name or of the
+          name the call is written with (its own Adapter forwarding the library's function, under
+          the same name or another, is what the method then calls), it is CALL_TARGET_UNJUDGED
+          (notice; site the method; units the verbs of that name), one finding per method naming
+          each call as written, the project and file it lands in and the verbs carrying its name,
+          whether or not the design lists that component as a dependency. In a file read without a
+          checker but with its calls read (Python, Rust), the forward direction is judged by
+          absence: a claim on a component of this project in the caller's language — whether or not
+          the target's code has begun, since the caller's code exists and a call it does not make is
+          missing whatever the target's state — that no call of the function — closed over the
+          helpers of its file — makes under a name the target is realized by is
+          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
           converse is judged in both: the body's call sites, closed over its file's helpers and
           stopping at another modelled method, land through what the code declares — an import
           binding (a Rust `use` resolved to its file), a namespace binding, a field's or a name's
@@ -3298,4 +3295,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-31T19:52:13.868Z'
+updatedAt: '2026-12-31T20:13:46.535Z'
