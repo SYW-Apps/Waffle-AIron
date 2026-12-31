@@ -227,8 +227,9 @@ methods:
           one re-lock settles both). The methods whose written steps become binding are reported for
           their author, never rewritten, in one entry for the project that counts them, lists them
           by implementation, and says that their steps are now the whole list of what each calls and
-          that UNNARRATED_CALL names each one whose code calls more. A project that declares no
-          detail and no narratives depth has nothing rewritten here
+          that, in a language whose calls wairon reads (TypeScript, JavaScript, Python and Rust),
+          UNNARRATED_CALL names each one whose code calls more. A project that declares no detail
+          and no narratives depth has nothing rewritten here
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
@@ -479,4 +480,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-31T16:49:22.402Z'
+updatedAt: '2026-12-31T18:33:24.028Z'

@@ -883,9 +883,10 @@ methods:
         description: >-
           Compare the public surface with the last committed approval, or with --against (a git
           revision or a saved native snapshot). A comparison that cannot be made — the project is in
-          no git work tree, the revision names no commit, or no approval of it was ever committed —
-          is refused as one line naming why and what to do (lock and commit, or `--against
-          <ref|file>`), exit 1, never an uncaught stack trace
+          no git work tree, the revision names no commit, or no commit this clone holds ever wrote
+          its approval — is refused as one line naming why and what to do (lock and commit, fetch
+          the history of a shallow clone, or `--against <ref|file>`), exit 1, never an uncaught
+          stack trace
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: diffSurface
@@ -2922,8 +2923,8 @@ methods:
           few. Then, always, one line saying what the percentages measure — authoring progress: 80%
           once a component's component, contract and implementation specs are written, 100% once its
           implementation names source files that exist, capped at 50% while any is draft or design —
-          and that approval is the lock record, not a percentage. A project never approved says so
-          in the report (Approval: never approved).
+          and that approval is the lock record, not a percentage. A project without a lock says so
+          in the report (Approval: not locked yet).
         type: local
       - stepNumber: 10
         description: >-
@@ -5788,4 +5789,4 @@ lint:
           generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T18:57:50.920Z'
+updatedAt: '2026-12-31T18:33:17.221Z'

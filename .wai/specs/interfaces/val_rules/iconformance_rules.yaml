@@ -392,8 +392,10 @@ methods:
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
           not. A verb another project exports counts too, where that project is on disk and its
-          types resolve. A call into code no contract declares (a function in a file no spec names,
-          a helper no contract lists) is not seen, so a count of this finding is a lower bound
+          types resolve (a class's method only where its declarations keep the name of its source
+          file, not in one rolled-up declaration file). A call into code no contract declares (a
+          function in a file no spec names, a helper no contract lists) is not seen, so a count of
+          this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -599,7 +601,8 @@ methods:
         summary: >-
           A runtime import, a call through a type-only-imported collaborator, or a Portal's call the
           type checker resolves into another component's file, between component-mapped files has no
-          declared dependsOn/owns (or published-surface) justification
+          declared dependsOn/owns (or published-surface) justification; or a component-mapped file
+          calls a component another project exports that none of its components declares
       - code: PORTAL_WRITE_SHORTCUT_IN_CODE
         severity: error
         summary: >-
@@ -624,9 +627,10 @@ methods:
         severity: warning
         summary: >-
           A source file imports a name from ANOTHER project's source that the project does not
-          export — code reaching into its internals past its surface, which no pin and no binding
-          compares (a write into its Store through it included); a declared binding module is the
-          sanctioned place for that reach
+          export, or calls such a function through a namespace import of its package — code reaching
+          into its internals past its surface, which no pin and no binding compares (a write into
+          its Store through it included); a declared binding module is the sanctioned place for that
+          reach
       - code: CROSS_PROJECT_IMPORT_UNRESOLVED
         severity: warning
         summary: >-
@@ -1792,4 +1796,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T17:54:41.899Z'
+updatedAt: '2026-12-31T18:33:02.481Z'

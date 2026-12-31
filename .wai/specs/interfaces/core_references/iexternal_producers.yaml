@@ -96,8 +96,9 @@ methods:
       refreshed its record) and the baseline is the upgraded tree: this major cannot read an older
       major's tree as a baseline, so what changed between the approval and the upgrade is not
       compared. The label then names the upgrade of the last approval, never the approval. Throws
-      naming why when the project is in no git work tree, the ref names no commit, or no approval
-      was ever committed. No network: the repository is the local one.
+      naming why when the project is in no git work tree, the ref names no commit, or no commit this
+      clone holds ever wrote the approval: none was committed, or the clone is shallow and its
+      history has to be fetched first. No network: the repository is the local one.
     signature: 'approvedRevision(against?: string): approved_revision'
     returns: approved_revision
     params:
@@ -242,4 +243,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-26T12:47:25.563Z'
+updatedAt: '2026-12-31T18:33:21.412Z'

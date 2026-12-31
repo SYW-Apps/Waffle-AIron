@@ -436,6 +436,17 @@ methods:
           and a bare one that does not (never a relative path or a node: builtin) as a package
         type: local
       - stepNumber: 15
+        description: >-
+          For each of those calls, record beside its targets every declaration it resolves to that
+          lies in another project (resolved_call_fact.foreign): in a folder whose nearest
+          .wai/project.yaml, at or above the file, is not the analyzed root's, outside every
+          node_modules once links are followed, a declaration file of its build output like its
+          source. A module-level function is recorded by its name, a member with the class,
+          interface or named shape it belongs to; a member of a shape without a name is recorded
+          nowhere, since nothing tells it from another. And in each file's module imports, name the
+          files it reaches by type-only imports or exports alone (module_imports.typeOnly)
+        type: local
+      - stepNumber: 16
         label: checkerReadings
         description: >-
           With the same program, three readings more. The RECEIVER is read the way the code means
@@ -475,7 +486,7 @@ methods:
           that resolves under each name it binds (`*` for a namespace import, none for a side-effect
           import), marked resolved, with the module it lands in relative to that project's root
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: pythonRouteIncludes
         description: >-
           Fold each Python router's includes across modules: an included router bound by an import
@@ -490,12 +501,12 @@ methods:
           module, or on an unread one, makes the including router unread
           (source_file_facts.unreadRouters), its routes removed
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Degrade any file whose exact analysis throws to the generic scan, recording the grade per
           file — a single file never aborts the run
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         label: readMutatedContainers
         description: >-
           Beside the module-scope let and var bindings step 10 reads, read for each file read at
@@ -507,7 +518,7 @@ methods:
           (source_file_facts.topLevelMutatedContainers). A write at module scope, while the module
           loads, is wiring and is not kept; a container reached through another name is not followed
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         label: countStatements
         description: >-
           Beside each named function-like's cyclomatic complexity, count at exact grade the
@@ -515,7 +526,7 @@ methods:
           expression-bodied arrow as one (source_file_facts.functionStatements, keyed and maximized
           like functionComplexity)
         type: local
-      - stepNumber: 20
+      - stepNumber: 21
         label: readClockConstructions
         description: >-
           Beside each named function-like's call sites, record at exact grade the line of each
@@ -525,7 +536,7 @@ methods:
           (source_file_facts.clockConstructions). A `new Date(value)` parses a value and is not
           kept, and a Date reached through another name (`const D = Date; new D()`) is not followed
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -637,4 +648,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-26T13:11:31.751Z'
+updatedAt: '2026-12-31T18:32:40.587Z'
