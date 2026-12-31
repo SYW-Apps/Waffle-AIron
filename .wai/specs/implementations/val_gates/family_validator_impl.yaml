@@ -586,7 +586,8 @@ methods:
       - stepNumber: 5
         description: >-
           Compute the project's own approval identity — its own design and policy, nothing it
-          consumes, never an ancestor's or a member's
+          consumes but an effect its contracts inherit (interface_spec.designView), never an
+          ancestor's or a member's
         type: call
         targetComponent: spec_validator
         targetMethod: computeApprovalId
@@ -1199,4 +1200,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-26T18:09:54.113Z'
+updatedAt: '2026-12-26T18:58:03.350Z'

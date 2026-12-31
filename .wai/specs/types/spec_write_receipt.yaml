@@ -35,9 +35,10 @@ fields:
     type: list<string>
     description: >-
       The notice lines the text answer lists, one per entry: what was carried forward, what a
-      restatement removed, what an omission cleared, and each notice-severity finding the write's
-      gate raised, as `<CODE> (notice): <message>`. Never a warning: those are in `warnings`, so a
-      reader never has to tell the two apart by reading the line.
+      restatement removed, what an omission cleared, each effect in force the write moved without
+      stating it (iauthoring_orchestrator), and each notice-severity finding the write's gate
+      raised, as `<CODE> (notice): <message>`. Never a warning: those are in `warnings`, so a reader
+      never has to tell the two apart by reading the line.
     optional: false
   - name: testsToRevisit
     type: list<TestsToRevisit>
@@ -102,4 +103,4 @@ fields:
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-19T07:48:15.465Z'
-updatedAt: '2026-12-23T07:26:23.817Z'
+updatedAt: '2026-12-26T18:57:11.520Z'

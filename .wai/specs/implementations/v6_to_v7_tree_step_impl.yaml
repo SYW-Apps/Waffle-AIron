@@ -183,7 +183,8 @@ methods:
           the entries `wairon lock` would record there, each naming where its pack came from: the
           source its selection records, else a path relative to that root for a pack under its
           .wai/packs, else `installed`, which is what a pack at any other path and a module read as.
-          A load that failed as a whole ends the upgrade here with its reason, nothing written
+          A load that failed as a whole is a refusal of the plan (StepRefused) with the load's
+          reason, as a wairon 5 form is: nothing is written
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: resolvedPacks
@@ -476,4 +477,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T18:31:40.798Z'
+updatedAt: '2026-12-26T18:58:11.002Z'

@@ -29,9 +29,10 @@ fields:
     type: list<string>
     description: >-
       Store placement notices, delta notices, the step references a renumbering left pointing at a
-      moved step, each notice-severity finding the component gate raised, as `<CODE> (notice):
-      <message>`, and, for a changed code linkage, that its code findings are not judged in a
-      rehearsal (sdd_validate_tree judges them). Never a warning: those are in `warnings`.
+      moved step, each effect in force the write moved without stating it (iauthoring_orchestrator),
+      each notice-severity finding the component gate raised, as `<CODE> (notice): <message>`, and,
+      for a changed code linkage, that its code findings are not judged in a rehearsal
+      (sdd_validate_tree judges them). Never a warning: those are in `warnings`.
     optional: false
   - name: summary
     type: string
@@ -147,4 +148,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-18T21:11:43.565Z'
-updatedAt: '2026-12-26T15:17:19.180Z'
+updatedAt: '2026-12-26T18:57:10.530Z'

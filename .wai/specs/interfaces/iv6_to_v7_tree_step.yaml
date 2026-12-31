@@ -26,9 +26,10 @@ methods:
       retires in the specs and in project.yaml (a design depth of `narratives`). The packs are read
       at the project's live root, both to prove the selection and to record it, since the rehearsal
       copy holds .wai alone; everything else is read at the bound root. The plan answered names the
-      live root as its project. Refused for a tree still holding wairon 5 forms, naming `npx
-      @wairon/cli@6 upgrade`, and for a project.yaml wairon 7 still cannot read, naming each field
-      it refuses and what it takes.
+      live root as its project. Refused (StepRefused) for a tree still holding wairon 5 forms,
+      naming `npx @wairon/cli@6 upgrade`, for a project.yaml wairon 7 still cannot read, naming each
+      field it refuses and what it takes, and for packs whose load failed as a whole, with the
+      load's reason; a single pack that does not load is reported for its author, never refused.
     signature: 'plan(root: string, live: string): StepPlan'
     returns: StepPlan
     params:
@@ -72,4 +73,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-20T01:24:43.593Z'
-updatedAt: '2026-12-26T16:49:03.322Z'
+updatedAt: '2026-12-26T18:58:09.383Z'

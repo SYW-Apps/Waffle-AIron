@@ -161,7 +161,7 @@ methods:
           findings unchecked, said so in the report
         type: branch
         condition: the caller asked for a dry run, or the spec is such a contract or component
-        onFalseStep: 23
+        onFalseStep: 24
       - stepNumber: 15
         description: >-
           Load the packs governing the bound project, at its real root: both judgements of the copy
@@ -199,16 +199,23 @@ methods:
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
       - stepNumber: 20
+        description: >-
+          For a contract, read it back from the copy: its methods with the effect in force of each,
+          as the loader resolves them on the tree the write leaves. What a dry run compares below
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: loadSpec
+      - stepNumber: 21
         description: Judge the copy as the delta leaves it, the same way
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 21
+      - stepNumber: 22
         description: Discard the copy, whatever the rehearsal did
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: discardRehearsal
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           The findings the write brings: each error and warning the copy reports after the delta
           that it did not report before, matched first by its whole message and then counted by code
@@ -220,7 +227,7 @@ methods:
           that fails, a copy that could not be made included, names nothing and leaves
           findingsChecked false: the write goes on
         type: local
-      - stepNumber: 23
+      - stepNumber: 24
         description: >-
           Apply the delta through the core client adapter's update with that hook injected, so the
           judgement runs on the merged spec at the last point before anything reaches disk,
@@ -229,12 +236,19 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 24
+      - stepNumber: 25
+        description: >-
+          After a real write that changed a contract, read it back from the tree the same way. What
+          a real write compares below, a rehearsed one included
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: loadSpec
+      - stepNumber: 26
         description: Decide whether removed methods take implementation entries with them
         type: branch
         condition: the write removed contract methods that implementation entries realize
-        onFalseStep: 26
-      - stepNumber: 25
+        onFalseStep: 28
+      - stepNumber: 27
         description: >-
           For each implementation holding such an entry, remove the entries through the core
           adapter's update in the same dry-run mode, and record each `<implementation>.<method>` as
@@ -242,7 +256,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 26
+      - stepNumber: 28
         description: >-
           When the write changes a Portal's transport — a dry run included — name its impact on the
           callers: read the components (and their implementations' call, register and dispatch
@@ -251,7 +265,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 27
+      - stepNumber: 29
         description: >-
           When the delta writes a contract's `implements` — a dry run included — ask what validate
           will say of it, and add a problem to the report as a notice that names the finding that
@@ -259,7 +273,7 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: implementsProblem
-      - stepNumber: 28
+      - stepNumber: 30
         description: >-
           Decide whether the write changed a contract method's signature, a dry run included: a
           parameter added, removed, retyped or made optional or required, the returns changed, or
@@ -268,8 +282,8 @@ methods:
         condition: >-
           the spec is a contract and the change report names a changed params or returns of one of
           its methods
-        onFalseStep: 30
-      - stepNumber: 29
+        onFalseStep: 32
+      - stepNumber: 31
         description: >-
           For each such method, look up the references to <component>.<method> without text mentions
           and keep the callers: the calling specs (a call, dispatch or register step, a declared
@@ -285,12 +299,12 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findReferences
-      - stepNumber: 30
+      - stepNumber: 32
         description: Decide whether this write invalidated any test
         type: branch
         condition: the change report names a changed or deleted method and the project declares test roots
-        onFalseStep: 33
-      - stepNumber: 31
+        onFalseStep: 35
+      - stepNumber: 33
         description: >-
           Place each changed method in the file realizing it: for a contract, every implementation
           realizing it with its symbol and file; for an implementation or a type, the method's entry
@@ -298,7 +312,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 32
+      - stepNumber: 34
         description: >-
           Find the tests that encode those methods, so the write that creates the collision is the
           one that reports it; the method names come from the change report's own paths, which
@@ -308,17 +322,19 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
-      - stepNumber: 33
+      - stepNumber: 35
         description: >-
           Return the change report: what changed, which of the delta's paths changed nothing, or
-          that nothing did and nothing was written — the respellings applied, the implementation
-          entries cascaded, the public names a removed method was published under, the callers to
-          review of a changed signature and the implementers that must restate it, the findings the
-          write brings with whether they were checked (a write not rehearsed says its findings were
-          not checked, naming sdd_validate_tree), and the tests to revisit. A write that changed
-          code linkage (a sourcePath, symbol, exportedVia, injectedParams, router, bindings or
-          simPath) carries one notice that the code findings it may bring are not judged here,
-          naming sdd_validate_tree, which judges them: no rehearsal holds the code
+          that nothing did and nothing was written — the respellings applied, a notice for each
+          effect in force the write moved without stating it (the contract's one rule: the spec read
+          before the delta against the one read back), the implementation entries cascaded, the
+          public names a removed method was published under, the callers to review of a changed
+          signature and the implementers that must restate it, the findings the write brings with
+          whether they were checked (a write not rehearsed says its findings were not checked,
+          naming sdd_validate_tree), and the tests to revisit. A write that changed code linkage (a
+          sourcePath, symbol, exportedVia, injectedParams, router, bindings or simPath) carries one
+          notice that the code findings it may bring are not judged here, naming sdd_validate_tree,
+          which judges them: no rehearsal holds the code
         type: return
         outcome: reported
   - name: moveMethods
@@ -741,22 +757,20 @@ methods:
           Apply the restatement to the stored spec (spec_restatement.applyTo): the status, the
           candidate with every unexpressed field carried, the parent-derived fields, the narrative
           labels resolved, the notices, and the methods it changes or removes — or the refusal that
-          stops it. Settle the effect of a contract method it takes off the source it came from by
-          the one rule (method_signature.effect), its new source, if any, read from the tree's
-          index, and name an effect kept in a notice. And read every method, parameter and field
-          name an interface or a type candidate introduces, reading the L0 and the owning subsystem
-          through the core client adapter's loadSpec for the effective targetLanguage: a name the
-          stored spec does not already hold that breaks the identifier grammar, is reserved in the
-          target language, repeats one in its place, or — a contract or type method, other than a
-          contract method an `alias::name` entry of the contract's `implements` declares (the names
-          step 10 read; only those methods are exempt; the contract's other methods, and a local
-          abstraction's methods, are this project's own and follow the casing) — breaks the
-          project's method casing (naming_rule_config.methodCasingFor over the project's other
-          contract and type method names, the names this restatement writes left out unless those
-          other methods hold no multi-word name, when the names written decide — the names it writes
-          being only the ones the store does not already hold: new names and names it renames to,
-          the same set this step judges; restating an existing contract or type leaves its stored
-          names voting; never the target language)
+          stops it. And read every method, parameter and field name an interface or a type candidate
+          introduces, reading the L0 and the owning subsystem through the core client adapter's
+          loadSpec for the effective targetLanguage: a name the stored spec does not already hold
+          that breaks the identifier grammar, is reserved in the target language, repeats one in its
+          place, or — a contract or type method, other than a contract method an `alias::name` entry
+          of the contract's `implements` declares (the names step 10 read; only those methods are
+          exempt; the contract's other methods, and a local abstraction's methods, are this
+          project's own and follow the casing) — breaks the project's method casing
+          (naming_rule_config.methodCasingFor over the project's other contract and type method
+          names, the names this restatement writes left out unless those other methods hold no
+          multi-word name, when the names written decide — the names it writes being only the ones
+          the store does not already hold: new names and names it renames to, the same set this step
+          judges; restating an existing contract or type leaves its stored names voting; never the
+          target language)
         type: local
       - stepNumber: 12
         description: Decide whether the restatement may be written at all
@@ -828,7 +842,7 @@ methods:
           leaves its findings unchecked, said so in the receipt
         type: branch
         condition: the restatement is a dry run, or the candidate is such a contract or component
-        onFalseStep: 28
+        onFalseStep: 29
       - stepNumber: 20
         description: >-
           Load the packs governing the bound project, at its real root: both judgements of the copy
@@ -863,16 +877,23 @@ methods:
         targetComponent: authoring_core_adapter
         targetMethod: saveSpec
       - stepNumber: 25
+        description: >-
+          For a contract, read it back from the copy: its methods with the effect in force of each,
+          as the loader resolves them on the tree the write leaves. What a dry run compares below
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: loadSpec
+      - stepNumber: 26
         description: Judge the copy as the write leaves it, the same way
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 26
+      - stepNumber: 27
         description: Discard the copy, whatever the rehearsal did
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: discardRehearsal
-      - stepNumber: 27
+      - stepNumber: 28
         description: >-
           The findings the write brings: each error and warning the copy reports after the write
           that it did not report before, matched first by its whole message and then counted by code
@@ -883,7 +904,7 @@ methods:
           that fails, a copy that could not be made included, names nothing and leaves
           findingsChecked false: the write goes on
         type: local
-      - stepNumber: 28
+      - stepNumber: 29
         description: >-
           When the restatement changes the signature of a contract method the stored contract held —
           a parameter added, removed, retyped or made optional or required, the returns changed, or
@@ -895,7 +916,7 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findReferences
-      - stepNumber: 29
+      - stepNumber: 30
         label: tests
         description: >-
           When the application names a changed or removed method and the project declares test
@@ -905,7 +926,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 30
+      - stepNumber: 31
         description: >-
           Find the tests that encode those methods, each searched by every name
           naming_rule_config.methodCodeNames gives it in its realizing file's language (the symbol
@@ -915,20 +936,22 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
-      - stepNumber: 31
+      - stepNumber: 32
         label: dry-run
         description: Decide whether the caller asked only what the write would do
         type: branch
         condition: the restatement is a dry run
-        onFalseStep: 33
-      - stepNumber: 32
+        onFalseStep: 34
+      - stepNumber: 33
         description: >-
           Answer the receipt the write would give, marked dryRun — the implementation entries it
-          would cascade and the findings it would bring, with whether they were checked — with
-          nothing written
+          would cascade, a notice for each effect in force it would move without stating it (the
+          contract's one rule: the spec read before the restatement against the one read back from
+          the copy) and the findings it would bring, with whether they were checked — with nothing
+          written
         type: return
         outcome: dry run
-      - stepNumber: 33
+      - stepNumber: 34
         label: save
         description: >-
           Persist the candidate through the core client adapter, collecting the store's placement
@@ -936,22 +959,30 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: saveSpec
-      - stepNumber: 34
+      - stepNumber: 35
         description: >-
           Remove the dropped methods' implementation entries through the core adapter's update, each
           recorded as cascaded with a notice naming it
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 35
+      - stepNumber: 36
+        description: >-
+          For a contract that was re-authored, read it back from the tree the same way. What a real
+          write compares below, a rehearsed one included
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: loadSpec
+      - stepNumber: 37
         label: receipt
         description: >-
           Return the write receipt: the kind, id and name written, whether a spec already held the
           id, the status written, the notices — the gate's warnings, the application's re-authoring
-          notices and the store's placement notices — the respellings applied, the entries cascaded,
-          the callers to review of a changed signature, the findings the write brings with whether
-          they were checked (a write not rehearsed says its findings were not checked, naming
-          sdd_validate_tree), and the tests to revisit
+          notices, the store's placement notices and one for each effect in force the write moved
+          without stating it (the contract's one rule) — the respellings applied, the entries
+          cascaded, the callers to review of a changed signature, the findings the write brings with
+          whether they were checked (a write not rehearsed says its findings were not checked,
+          naming sdd_validate_tree), and the tests to revisit
         type: return
         outcome: written
   - name: deleteSpec
@@ -1224,9 +1255,10 @@ lint:
         call the tools make with different writes.
       evidence:
         - >-
-          writeSpec narrative: 35 steps (21 calls, 6 branches, 4 throws); rehearsal region is steps
-          20-27: packs (20), rule set (21), copy (22), judge (23), persist on copy (24), judge (25),
-          discard (26), compare findings (27)
+          writeSpec narrative: 37 steps (23 calls, 6 branches, 4 throws) once the contract is read
+          back from the copy (25) and from the tree (36); rehearsal region is steps 20-28: packs
+          (20), rule set (21), copy (22), judge (23), persist on copy (24), read back (25), judge
+          (26), discard (27), compare findings (28)
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: updateSpecGated
       reason: >-
@@ -1237,12 +1269,13 @@ lint:
         call the tools make with different writes.
       evidence:
         - >-
-          updateSpecGated narrative: 33 steps (20 calls, 7 branches, 2 throws); rehearsal region is
-          steps 15-22: packs (15), rule set (16), copy (17), judge (18), apply delta on copy (19),
-          judge (20), discard (21), compare findings (22)
-        - >-
           moveSpec runs the same region at steps 11-18 (24 steps total) and moveMethods at steps
           6-13 (23 steps total)
+        - >-
+          updateSpecGated narrative: 35 steps (22 calls, 7 branches, 2 throws) once the contract is
+          read back from the copy (20) and from the tree (25); rehearsal region is steps 15-23:
+          packs (15), rule set (16), copy (17), judge (18), apply delta on copy (19), read back
+          (20), judge (21), discard (22), compare findings (23)
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-26T18:31:20.610Z'
+updatedAt: '2026-12-26T18:56:57.089Z'

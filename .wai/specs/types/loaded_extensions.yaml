@@ -102,10 +102,11 @@ fields:
   - name: failures
     type: list<PackLoadFailure>
     description: >-
-      Every pack that did not load, a machine-wide one included: the one place to read which did not
-      and why. A pack that loaded is never here, one that repeats a practice id included.
+      Every pack that did not load, a machine-wide and a built-in one included: the one place to
+      read which did not and why. A pack that loaded is never here, one that repeats a practice id
+      included.
     optional: false
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-12-26T18:31:29.080Z'
+updatedAt: '2026-12-26T18:58:06.346Z'
