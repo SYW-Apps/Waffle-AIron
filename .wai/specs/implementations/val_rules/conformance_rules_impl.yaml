@@ -2673,7 +2673,9 @@ methods:
           `async def` in Python — or a return annotated as something awaited: a Promise, a
           PromiseLike or an alias of either, resolved through the checker, or a Python Awaitable or
           Coroutine), or each declared signature completes later from
-          member_signature_fact.completesLater
+          member_signature_fact.completesLater. A contract method whose signatureFrom did not
+          resolve (ctx.signatureFacts holds facts for it and none resolved) has no returns to read:
+          it is left alone, since the finding on its source already names it
         type: local
       - stepNumber: 4
         description: >-
@@ -3264,4 +3266,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-26T15:42:08.838Z'
+updatedAt: '2026-12-31T16:50:09.471Z'

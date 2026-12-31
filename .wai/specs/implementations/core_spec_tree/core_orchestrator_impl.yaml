@@ -4915,7 +4915,11 @@ methods:
         targetComponent: project_config_repository
         targetMethod: replaceValue
       - stepNumber: 2
-        description: With apply, whether or not the value was moved, ask whether the configuration reads now
+        description: >-
+          Read the configuration, whether or not the value was moved: whether it reads now, and the
+          major its waironMajor says wrote the tree (none stated is an earlier major's; a
+          configuration that does not read, as in a plan over a `narratives` rules depth, is taken
+          as this major's)
         type: call
         targetComponent: project_config_repository
         targetMethod: load
@@ -4962,7 +4966,10 @@ methods:
           holds it anywhere, record the implementation as rewritten. Record as now binding each
           method, "<implementation>.<method>", that has written narrative steps while neither the
           method's nor the implementation's stored detail is full or calls-only — its steps used to
-          bind only the collaborators they named, and are now the whole list
+          bind only the collaborators they named, and are now the whole list. In a tree an earlier
+          major wrote that is each such method, whether or not its file holds the key, since a
+          method that stated no detail left its other routes open there; in a tree of this major
+          only one whose file holds the key, since every other method was written as binding
         type: local
       - stepNumber: 10
         description: Only a file that held the key is written, and only when the caller asked for the write
@@ -5376,4 +5383,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:57:02.161Z'
+updatedAt: '2026-12-31T16:49:04.305Z'
