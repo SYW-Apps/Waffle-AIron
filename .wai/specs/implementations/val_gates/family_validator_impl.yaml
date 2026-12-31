@@ -1187,11 +1187,11 @@ methods:
           cannot load: <why>`), whose pack has no lock entry, or whose pack's digest differs from
           the recorded one (`pack "<name>" changed since it was recorded — run \`wairon pack
           sync\``); and, when requireApprovedMembers is set, each direct member in `members` whose
-          state is not approved (`member "<alias>" is <drifted|never approved> — lock it at its own
-          root`). <name> is the loaded pack's own name, under which the inputs lock records it and
-          packContents digests it, one debt per name when two entries give one pack; an entry that
-          loaded none is named as written (a selection by its name), with the failure the loader
-          recorded for it
+          state is not approved (`member "<alias>" is <drifted|not locked yet> — lock it at its own
+          root`, in the words the status report uses for that member). <name> is the loaded pack's
+          own name, under which the inputs lock records it and packContents digests it, one debt per
+          name when two entries give one pack; an entry that loaded none is named as written (a
+          selection by its name), with the failure the loader recorded for it
         type: local
       - stepNumber: 8
         description: Answer the debts; empty when the inputs hold
@@ -1200,4 +1200,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-26T18:58:03.350Z'
+updatedAt: '2026-12-31T18:53:14.511Z'

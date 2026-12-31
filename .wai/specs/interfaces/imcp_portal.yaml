@@ -974,11 +974,12 @@ methods:
   - name: detachMember
     description: >-
       Tool: take a member out of the family; the bound project and every family consumer then reach
-      it as an external by path, read live. No reference text changes. Refused (audience-too-narrow,
-      each export named with its users) while a family project uses an export the member gives the
-      family alone, unless widen is set: then exactly those used exports are widened to the instance
-      audience in the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan
-      and writes nothing. Never locks.
+      it as an external: by path and read live in a checkout, by its hosted id (pinned when a pin is
+      owed) on a hosted server. No reference text changes. Refused (audience-too-narrow, each export
+      named with its users) while a family project uses an export the member gives the family alone,
+      unless widen is set: then exactly those used exports are widened to the instance audience in
+      the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan and writes
+      nothing. Never locks.
     signature: 'detachMember(alias: string, widen?: bool, dryRun?: bool): FamilyMigrationReport'
     returns: FamilyMigrationReport
     params:
@@ -2013,4 +2014,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:33:07.404Z'
+updatedAt: '2026-12-31T18:53:21.695Z'
