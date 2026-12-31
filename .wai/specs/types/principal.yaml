@@ -66,7 +66,9 @@ fields:
     description: >-
       Set when the principal was authenticated by a read-only key. An authorization source like
       keyNarrowing: every capability but project:read is no, with source key-read-only, whatever its
-      owner may do, and the instance-admin bypass does not apply.
+      owner may do. It reads what its owner reads, within its narrowing: an unnarrowed one of the
+      built-in administrator reads every project, and the instance-admin bypass gives it nothing
+      more.
     optional: true
 methods:
   - name: isInstanceAdmin
@@ -80,4 +82,4 @@ methods:
     sourcePath: src/server/authorization.ts
 sourcePath: src/server/types.ts
 createdAt: '2026-07-04T12:44:18.529Z'
-updatedAt: '2026-12-31T18:05:16.286Z'
+updatedAt: '2026-12-31T18:53:19.389Z'

@@ -391,11 +391,11 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A verb another project exports counts too, where that project is on disk and its
-          types resolve (a class's method only where its declarations keep the name of its source
-          file, not in one rolled-up declaration file). A call into code no contract declares (a
-          function in a file no spec names, a helper no contract lists) is not seen, so a count of
-          this finding is a lower bound
+          not. A verb another project exports counts too, where that project is on disk, its types
+          resolve and the call provably lands on it (a function in a file named like the component's
+          own, a method of a class named like the component). A call into code no contract declares
+          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
+          of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -627,10 +627,9 @@ methods:
         severity: warning
         summary: >-
           A source file imports a name from ANOTHER project's source that the project does not
-          export, or calls such a function through a namespace import of its package — code reaching
-          into its internals past its surface, which no pin and no binding compares (a write into
-          its Store through it included); a declared binding module is the sanctioned place for that
-          reach
+          export, or takes one off a namespace import of its package — code reaching into its
+          internals past its surface, which no pin and no binding compares (a write into its Store
+          through it included); a declared binding module is the sanctioned place for that reach
       - code: CROSS_PROJECT_IMPORT_UNRESOLVED
         severity: warning
         summary: >-
@@ -1796,4 +1795,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T18:33:02.481Z'
+updatedAt: '2026-12-31T18:53:01.498Z'
