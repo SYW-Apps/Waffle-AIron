@@ -1691,20 +1691,14 @@ methods:
           named as not acted on, and so is one of such a key deeper than a method (on a step, a
           param or an endpoint), which stays in strippedKeys. A list whose elements stayed the same
           but changed place is reported as reordered, before and after naming both orders; a list of
-          plain values (a requirement written as text or as its description alike) is compared value
-          by value, so a mixed edit reads as the values added and removed, never as the whole list
-          set; and an unset that puts a defaulted list back at its default counts as the removal it
-          is
+          plain values (a requirement written as text or as its description alike, and a boundary
+          written as text or by its name) is compared value by value, so a mixed edit reads as the
+          values added and removed, never as the whole list set, and a boundary kept under its name
+          whose form or description moved is a change of its own at `boundaries.<name>`, never read
+          as no change; and an unset that puts a defaulted list back at its default counts as the
+          removal it is
         type: local
       - stepNumber: 17
-        description: >-
-          Where the L0's requirements or boundaries hold text and objects, compare their entries by
-          their text (a requirement's description, a boundary's name) whichever form each side
-          writes: one gone is removed, one new is added, and a boundary kept under its name whose
-          form or description moved is a change of its own, at `boundaries.<name>`, so a description
-          given to a boundary written as text is written and reported, never read as no change
-        type: local
-      - stepNumber: 18
         description: >-
           Name the step references the renumbering left behind: for each narrative whose steps this
           write moved (an insert or a delete shifted them), read the prose of that same method's
@@ -1716,7 +1710,7 @@ methods:
           a step of another method, and only the author knows which, so the write names the
           reference and leaves the text as written. A write that moved no step adds none
         type: local
-      - stepNumber: 19
+      - stepNumber: 18
         description: >-
           Decide whether there is anything to write. A key only the file holds that an `unset` at
           the top level or on a method removes is enough: writing the spec through its schema is
@@ -1725,8 +1719,8 @@ methods:
         condition: >-
           the merged spec matches what is stored, and no `unset` at the top level or on a method
           names a key only the stored file holds
-        onFalseStep: 21
-      - stepNumber: 20
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Write nothing, leave the stored updatedAt untouched, and report that the delta matched
           what is stored, naming the paths it did not act on; when the delta restated a list of
@@ -1736,13 +1730,13 @@ methods:
           there is nothing it would do
         type: return
         outcome: unchanged
-      - stepNumber: 21
+      - stepNumber: 20
         description: >-
           Run the caller's injected judgement on the merged spec — the last point before anything
           could reach disk, and run for a caller asking only what the delta would do as well, so an
           answer that reports changes reports a write that would really be accepted
         type: local
-      - stepNumber: 22
+      - stepNumber: 21
         label: stage
         description: >-
           Stage the write exactly as the save will make it: the merged spec prepared for its level's
@@ -1750,12 +1744,12 @@ methods:
           for a dry run too, so a dry run is refused exactly when the write would be (an object in a
           list of plain values, an unset required field) and the disk is the only thing it skips
         type: local
-      - stepNumber: 23
+      - stepNumber: 22
         description: Decide whether the caller wanted the write or only the account of it
         type: branch
         condition: the caller asked only what the delta would do
-        onFalseStep: 25
-      - stepNumber: 24
+        onFalseStep: 24
+      - stepNumber: 23
         label: dry-run
         description: >-
           Answer with the changes the write would make, the paths it would not act on, the stored
@@ -1764,14 +1758,14 @@ methods:
           rather than a write: nothing is stamped and not one byte of the stored file moves
         type: return
         outcome: dry run
-      - stepNumber: 25
+      - stepNumber: 24
         description: >-
           Stamp updatedAt and persist the merged spec through the saver for its level, allowing a
           deliberate status demotion when the delta carried an explicit status
         type: call
         targetComponent: spec_loader
         targetMethod: saveComponentSpec
-      - stepNumber: 26
+      - stepNumber: 25
         description: >-
           Report what was written: every change it made, every path of the delta it did not act on,
           the stored keys the write dropped (strippedKeys), the store's placement notices and the
@@ -5399,4 +5393,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:32:37.542Z'
+updatedAt: '2026-12-31T18:35:59.509Z'
