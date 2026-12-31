@@ -484,7 +484,10 @@ methods:
           whether it is type-only): one that resolves to nothing — the module missing, or a name
           imported from it whose alias the checker resolves to no declaration — as it is, and one
           that resolves under each name it binds (`*` for a namespace import, none for a side-effect
-          import), marked resolved, with the module it lands in relative to that project's root
+          import), marked resolved, and beside the `*` of a namespace import each name the file
+          reads off it (`ns.name`, `ns['name']` with a literal, a type `ns.Name`; not one
+          destructured, nor one read off another name given to it), recorded as if imported by name,
+          resolved or not, with the module it lands in relative to that project's root
         type: local
       - stepNumber: 17
         label: pythonRouteIncludes
@@ -648,4 +651,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-31T18:32:40.587Z'
+updatedAt: '2026-12-31T19:08:31.155Z'

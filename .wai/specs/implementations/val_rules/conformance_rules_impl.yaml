@@ -446,28 +446,19 @@ methods:
           ctx.projectFamily: each exported type by its public name, id and code name, each exported
           component by its contract methods and their code symbols), else the pinned snapshot of the
           external it is (its types, exported types and interfaces with their methods), else none;
-          every name the import takes that is not among them — compared with case and separators set
+          every name the import binds that is not among them — compared with case and separators set
           aside, a side-effect import never being one — is reported once per file and specifier as
           CROSS_PROJECT_SOURCE_IMPORT (warning; site `<file> -> <specifier>`; units the names): code
           reaching into that project's internals past its surface, naming the data component of that
           project the module realizes when it realizes one, since a write through it is the shortcut
-          past the other project's surface into its held state. A namespace import takes each name
-          the file reads off it, and the module itself, which is published only where the project
-          publishes something and the specifier is its package itself (`accounts`,
-          `@acme/accounts`), whose entry is what it publishes, never a file or a path inside it. And
-          a call of the file into a component that project exports (foreignVerbsOf, as
-          callConformance reads it) is UNDECLARED_DEPENDENCY (warning; same spec; site `<file> ->
-          <component>`), once per component, naming the call, when no component the file realizes,
-          nor the pattern owning it, declares an edge to that component itself: another project's
-          component is reached by its own export, so an edge to its neighbour in the same subsystem
-          justifies nothing, unlike the surface edge of step 5 inside one project. Where the landing
-          may be several components, an edge to any of them justifies the call. The import takes a
-          published name, so nothing above speaks, and no step can name the component without the
-          edge. A file no component realizes, and a declared binding module, are left alone. Judge
-          Python imports for UNDECLARED_DEPENDENCY over a graph of their own, from the imports the
-          Python reader read (source_file_facts.reads): relative ones from the importing file's
-          package, absolute ones from its folder or any folder above it, to a module or a package's
-          `__init__.py`.
+          past the other project's surface into its held state. A namespace import takes the module
+          itself and each name the file reads off it (cross_project_import_fact.name says in which
+          spellings); the module itself is published only where the project publishes something and
+          the specifier is its package itself (`accounts`, `@acme/accounts`), whose entry is what it
+          publishes, never a file or a path inside it. Judge Python imports for
+          UNDECLARED_DEPENDENCY over a graph of their own, from the imports the Python reader read
+          (source_file_facts.reads): relative ones from the importing file's package, absolute ones
+          from its folder or any folder above it, to a module or a package's `__init__.py`.
         type: local
     symbol: check
     exportedVia: dependencyConformanceRule
@@ -1785,39 +1776,36 @@ methods:
           an unrealized call no code could clear. Read the converse for every call too: a call
           written in the function's OWN body that the checker lands on a contract method of another
           component — or on a port a claimed target is called through (an interface no class
-          realizes), read as that target's component, or on a verb of a component another project
-          exports (the shared helper foreignVerbsOf over resolved_call_fact.foreign, below) — that
-          no step and no declared call names and no write finding already says, one call landing on
-          several components said once under a component the design routes to. foreignVerbsOf
-          answers which exported contract methods such a landing can be: the project found by its
-          folder in ctx.projectFamily, its exported components in ctx.exportTables, the verb under
-          one of its code names. That project's code is not read, so only what the landing says
-          counts, never the verb's name alone. A member of a class or a shape is a component's when
-          the class is named like that component (its id or name, with or without its stereotype) or
-          like its contract, wherever it is declared. A module-level function is a component's when
-          it lands in one of that component's own files, or in a declaration file named like one;
-          since a declaration file may hold several source files rolled into one, every other
-          exported component carrying the verb may then be meant as well. Anything else is no verb
-          the design can be held to, so the finding stays a lower bound. A call that may be several
-          components' is unnarrated only when the method names none of them. Where the method STATES
-          its calls (method_implementation.statesCalls: written narrative steps, or declared calls)
-          every such call is UNNARRATED_CALL (warning; site the method; units the targets). Where it
-          states neither, it is open: one to a collaborator its component depends on (or a member of
-          a pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
-          design leaves open, said, never failed. A call inside a helper, or taken as a value, is
-          neither finding's, nor is one to a component the design does not list as a dependency: no
-          step could name it without that edge, and whether the edge is owed is
-          dependencyConformance's to judge. In a file read without a checker but with its calls read
-          (Python, Rust), the forward direction is judged by absence: a claim on a component of this
-          project in the caller's language — whether or not the target's code has begun, since the
-          caller's code exists and a call it does not make is missing whatever the target's state —
-          that no call of the function — closed over the helpers of its file — makes under a name
-          the target is realized by is CALL_STEP_UNREALIZED, and nothing is asked of where a call by
-          that name lands. The converse is judged in both: the body's call sites, closed over its
-          file's helpers and stopping at another modelled method, land through what the code
-          declares — an import binding (a Rust `use` resolved to its file), a namespace binding, a
-          field's or a name's declared type — and are judged the same way; a call whose receiver
-          resolves to no file is never read as unnarrated
+          realizes), read as that target's component — that no step and no declared call names and
+          no write finding already says, one call landing on several components said once under a
+          component the design routes to. Where the method STATES its calls
+          (method_implementation.statesCalls: written narrative steps, or declared calls) every such
+          call is UNNARRATED_CALL (warning; site the method; units the targets). Where it states
+          neither, it is open: one to a collaborator its component depends on (or a member of a
+          pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
+          design leaves open, said, never failed. A call inside a helper, to a component the design
+          does not list as a dependency, or taken as a value is neither finding's. A call of that
+          body into another project's code (resolved_call_fact.foreign) is neither's too: that
+          project's code is not read, so which of its components the call is, or whether it is one,
+          is not known here, and nothing may be accused on it. It is said: where a component that
+          project exports (found by the project's folder in ctx.projectFamily and its table in
+          ctx.exportTables) declares a contract method under the called name, one of its code names,
+          and no step or declared call of the method names a method of that name on whatever
+          component (its own Adapter forwarding the library's function included), it is
+          CALL_TARGET_UNJUDGED (notice; site the method; units the verbs of that name), one finding
+          per method naming each call as written, the project and file it lands in and the verbs
+          carrying its name, whether or not the design lists that component as a dependency. In a
+          file read without a checker but with its calls read (Python, Rust), the forward direction
+          is judged by absence: a claim on a component of this project in the caller's language —
+          whether or not the target's code has begun, since the caller's code exists and a call it
+          does not make is missing whatever the target's state — that no call of the function —
+          closed over the helpers of its file — makes under a name the target is realized by is
+          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
+          converse is judged in both: the body's call sites, closed over its file's helpers and
+          stopping at another modelled method, land through what the code declares — an import
+          binding (a Rust `use` resolved to its file), a namespace binding, a field's or a name's
+          declared type — and are judged the same way; a call whose receiver resolves to no file is
+          never read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -3297,4 +3285,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-31T18:52:57.523Z'
+updatedAt: '2026-12-31T19:08:23.966Z'
