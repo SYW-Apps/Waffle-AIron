@@ -1192,6 +1192,31 @@ function canonical(value: unknown): string {
 }
 
 /**
+ * The effects in force a write of a contract moved without stating them, one
+ * notice each: the contract as it stood before the write against the one read
+ * back where the write was made, both as the loader resolves them. A write
+ * decides nothing about an effect a method only inherits, so its author is told
+ * what became of it. A method only one of the two holds is not compared, and
+ * neither is one the write gives an effect (`given`: the methods it states).
+ */
+function movedEffects(before: Spec | null, after: Spec | null, given: ReadonlyArray<Record<string, unknown>>): string[] {
+  const contract = (before as InterfaceSpec | null)?.id;
+  const stated = new Set(given.filter((m) => m.effect !== undefined && m.effect !== null).map((m) => m.name));
+  const now = new Map(((after as InterfaceSpec | null)?.methods ?? []).map((m) => [m.name, m.effect] as const));
+  const said = (effect: string | undefined): string => (effect === undefined ? 'no effect in force' : `\`${effect}\``);
+  return ((before as InterfaceSpec | null)?.methods ?? []).flatMap(({ name, effect }) => {
+    if (!now.has(name) || now.get(name) === effect || stated.has(name)) return [];
+    const advice = effect === undefined
+      ? 'State `effect` on the method where another one should hold.'
+      : `To keep it, state \`effect: ${effect}\` on the method.`;
+    return [`The effect of ${contract}.${name} moves from ${said(effect)} to ${said(now.get(name))}, which this write does not state. ${advice}`];
+  });
+}
+
+/** What a dry run says of a contract's effects when its rehearsal failed: nothing was read back to compare. */
+const EFFECTS_NOT_COMPARED = 'The rehearsal of this write failed, so the effects in force before and after it were not compared.';
+
+/**
  * Write a whole spec as a create tool states it, at any level, through the gate
  * (authoring_orchestrator.writeSpec; the portal method is this same function).
  *
@@ -1290,7 +1315,11 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   // Steps 19-27: a dry run, and a write touching an abstraction (its findings land on
   // specs it does not name), is rehearsed on a copy; reported, never refusing.
   const rehearsal = restatement.dryRun || touchesAbstraction(restatement.kind, existing, application.spec)
-    ? rehearseWrite(['error', 'warning'], bound, () => persistCandidate(restatement.kind, application.spec))
+    ? rehearseWrite(['error', 'warning'], bound, () => {
+      persistCandidate(restatement.kind, application.spec);
+      // Step 25: a contract read back from the copy, as the write leaves it.
+      return restatement.kind === 'interface' ? loadSpec(restatement.kind, id) : null;
+    })
     : undefined;
   const findingsField = rehearsal?.ran
     ? { findings: rehearsal.added.map((f) => f.text), findingsChecked: true }
@@ -1305,11 +1334,15 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   const cascaded = cascade.map((c) => `${c.implementation}.${c.method}`);
   const name = (application.spec as { name: string }).name;
   const status = application.status ? { status: application.status } : {};
+  // A re-authored contract names each effect in force the write moves without stating it.
+  const reauthored = restatement.kind === 'interface' && existing !== null;
+  const given = reauthored ? (restatement.spec as { methods?: Record<string, unknown>[] }).methods ?? [] : [];
   // Steps 20-21: a dry run answers the receipt the write would give.
   if (restatement.dryRun) {
+    const compared = rehearsal?.ran ? movedEffects(existing as Spec | null, rehearsal.result ?? null, given) : [EFFECTS_NOT_COMPARED];
     return {
       kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
-      notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true)],
+      notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true), ...(reauthored ? compared : [])],
       warnings: gateWarnings,
       respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField, dryRun: true,
     };
@@ -1320,10 +1353,12 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   for (const [implementation, methods] of groupCascade(cascade)) {
     updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) });
   }
-  // Step 24: the receipt.
+  // Step 36: a re-authored contract read back from the tree, for the effects the write moved.
+  const effects = reauthored ? movedEffects(existing as Spec | null, loadSpec(restatement.kind, id), given) : [];
+  // Step 37: the receipt.
   return {
     kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
-    notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false)],
+    notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false), ...effects],
     warnings: gateWarnings,
     respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField,
   };
@@ -1919,7 +1954,9 @@ export function updateSpecGated(
   // The merged spec the judgement sees, kept for the signature comparison below (a dry run included).
   let merged: Spec | null = null;
   const gate: SpecWriteHooks = { ...judged, gate: (k, m) => { merged = m as Spec; return judged.gate?.(k, m); } };
-  // Steps 14-22: a write touching an abstraction lands findings on specs it does
+  // The contract as the rehearsal left it, read back from the copy (step 20).
+  let onCopy: Spec | null = null;
+  // Steps 14-23: a write touching an abstraction lands findings on specs it does
   // not name; rehearsed on a copy, they are reported, never refusing.
   const rehearsal = dryRun === true || touchesAbstraction(kind, stored, delta)
     ? rehearseWrite(['error', 'warning'], bound, () => {
@@ -1932,15 +1969,24 @@ export function updateSpecGated(
           updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) }, undefined, false);
         }
       }
+      if (kind === 'interface') onCopy = loadSpec(kind, id);
       return rehearsed;
     })
     : undefined;
   const findings = rehearsal?.ran ? rehearsal.added.map((f) => f.text) : undefined;
-  // Step 21: apply the delta with the hook injected, so the judgement runs on
+  // Step 24: apply the delta with the hook injected, so the judgement runs on
   // the merged spec at the last point before anything reaches disk.
   const report = updateSpec(kind, id, delta, gate, dryRun);
   if (findings !== undefined) report.findings = findings;
   report.findingsChecked = findings !== undefined;
+
+  // Step 25: the effects in force a contract's write moved without stating them,
+  // read back where the write was made: the copy in a dry run, else the tree.
+  if (kind === 'interface' && report.changes.length > 0) {
+    const written: Record<string, unknown>[] = Array.isArray(delta?.methods) ? delta.methods : [];
+    if (dryRun === true && !rehearsal?.ran) report.notices.push(EFFECTS_NOT_COMPARED);
+    else report.notices.push(...movedEffects(stored as Spec | null, dryRun === true ? onCopy : loadSpec(kind, id), written));
+  }
 
   // Steps 14-15: the removed methods' implementation entries go in the same
   // write — a dry run says which would.

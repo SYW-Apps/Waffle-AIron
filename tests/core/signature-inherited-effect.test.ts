@@ -6,6 +6,7 @@ import * as yaml from 'js-yaml';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { writeSpecFile } from '../../src/core/spec-files.js';
 import { invalidateSpecCache, loadInterfaceSpec, saveSpec, updateSpec } from '../../src/core/specs.js';
+import { updateSpecGated, writeSpec } from '../../src/core/authoring.js';
 import { renameComponent } from '../../src/core/provision.js';
 import { computeStateId } from '../../src/core/statehash.js';
 import {
@@ -127,5 +128,55 @@ describe('an inherited effect', () => {
     const dir = tree({ effect: 'write' });
     updateSpec('interface', 'iportal', { methods: [{ name: 'execute', description: 'Run it' }] });
     expect(stored(dir).effect).toBe('write');
+  });
+});
+
+const effectNotices = (notices: string[]) => notices.filter((n) => /effect/.test(n) && !/effects? in force before/.test(n));
+const MOVED_TO_NONE = 'The effect of iportal.execute moves from `write` to no effect in force, which this write does not state. To keep it, state `effect: write` on the method.';
+/** The delta that takes the method off its source: a signature of its own. */
+const OFF_SOURCE = { name: 'execute', unset: ['signatureFrom'], params: [], returns: 'void' };
+
+describe('a write that moves an effect in force', () => {
+  it('names it, in a dry run as in the write, and decides nothing itself', () => {
+    const dir = tree();
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [OFF_SOURCE] }, true).notices)).toEqual([MOVED_TO_NONE]);
+    expect(execute().effect).toBe('write');
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [OFF_SOURCE] }).notices)).toEqual([MOVED_TO_NONE]);
+    expect(stored(dir)).not.toHaveProperty('effect');
+  });
+
+  it('says nothing when the write states the effect, or moves none', () => {
+    tree();
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [{ name: 'execute', description: 'Run it' }] }).notices)).toEqual([]);
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [{ ...OFF_SOURCE, effect: 'write' }] }).notices)).toEqual([]);
+    expect(execute().effect).toBe('write');
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [{ name: 'execute', effect: 'read' }] }).notices)).toEqual([]);
+  });
+
+  it('names the effect a stated one gives way to when it is unset', () => {
+    tree({ effect: 'read' });
+    expect(effectNotices(updateSpecGated('interface', 'iportal', { methods: [{ name: 'execute', unset: ['effect'] }] }).notices)).toEqual([
+      'The effect of iportal.execute moves from `read` to `write`, which this write does not state. To keep it, state `effect: read` on the method.',
+    ]);
+  });
+
+  it('names one a method gains from its first source, without advising to keep what never was', () => {
+    const dir = buildTree([{ name: 'execute', description: 'Execute', params: [], returns: 'void' }]);
+    bind(dir);
+    const notices = effectNotices(updateSpecGated('interface', 'iportal', { methods: [{ name: 'execute', signatureFrom: 'engine.run', unset: ['params', 'returns', 'signature'] }] }).notices);
+    expect(notices).toEqual(['The effect of iportal.execute moves from no effect in force to `write`, which this write does not state. State `effect` on the method where another one should hold.']);
+  });
+
+  it('is named by a restatement of the whole contract too, dry and real', () => {
+    tree();
+    const contract = { id: 'iportal', name: 'iportal', description: 'portal', component: 'portal', methods: [{ name: 'execute', description: 'Execute', params: [], returns: 'void' }] };
+    const restate = (dryRun: boolean, methods = contract.methods as Record<string, unknown>[]) => (
+      effectNotices(writeSpec({ kind: 'interface', spec: { ...contract, methods } as never, fields: ['id', 'name', 'description', 'component', 'methods'], memberFields: ['name', 'description', 'params', 'returns', 'signatureFrom', 'effect'], dryRun }).notices));
+    expect(restate(true)).toEqual([MOVED_TO_NONE]);
+    expect(execute().effect).toBe('write');
+    expect(restate(false, [{ ...contract.methods[0], effect: 'write' }])).toEqual([]);
+    expect(execute().effect).toBe('write');
+    expect(restate(false)).toEqual([MOVED_TO_NONE]);
+    expect(execute().effect).toBeUndefined();
   });
 });
