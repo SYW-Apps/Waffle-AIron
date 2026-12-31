@@ -303,29 +303,29 @@ methods:
       component, so another verb called on it is a call into the same component, said even where its
       contract does not declare the verb. Neither finding judges a call made inside a helper the
       function calls (one statement, one local step), a call to a component the design does not list
-      as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write
-      said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read
-      its calls (Python), a claim is judged forward by name, by absence only: it is realized by any
-      call of the function (closed over everything it reaches) under a name the target is realized
-      by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
-      name (a target in another language, or with no file, is not judged; one whose code has not
-      begun is judged all the same, since the caller's code exists and a call it makes under none of
-      those names is missing whatever the target's state); and the call sites of the method's body,
-      closed over its own file's helpers and stopping at another modelled method, land through what
-      the code DECLARES: a bare call on an import binding in that module, a call through a namespace
-      binding in that module, `self.<field>` through the class the field is annotated with (or the
-      annotated parameter the constructor assigns it from), an annotated name the same way. A Python
-      call that lands that way in the method's OWN file on a modelled method of ANOTHER component —
-      a bare call to a module function that component's implementation is realized by, or a call
-      through a field or an annotated name whose declared class that component realizes — crosses a
-      component boundary as in TypeScript, and is UNDECLARED_COLOCATED_CALL when the method claims
-      it nowhere; a landing only a shared name suggests (a method of an undeclared field, a local or
-      parameter shadowing the module's function) is never one. A claim on a component whose own code
-      drifted from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's:
-      PARAM_TYPE_MISMATCH, UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as
-      CALL_ORIGIN_UNRESOLVED: a port typed after the contract no longer matches the class, so the
-      call no longer resolves for that reason — the drift's consequence, held under that one finding
-      and judged again once it is fixed.
+      as a dependency at all (whether that edge is owed is dependency-conformance's to judge), or a
+      reference taken as a value; a write said as one is UNDECLARED_WRITE_CALL's. Where no type
+      checker read the file but a reader read its calls (Python), a claim is judged forward by name,
+      by absence only: it is realized by any call of the function (closed over everything it
+      reaches) under a name the target is realized by, whatever the receiver, and reported as
+      CALL_STEP_UNREALIZED only when no call carries that name (a target in another language, or
+      with no file, is not judged; one whose code has not begun is judged all the same, since the
+      caller's code exists and a call it makes under none of those names is missing whatever the
+      target's state); and the call sites of the method's body, closed over its own file's helpers
+      and stopping at another modelled method, land through what the code DECLARES: a bare call on
+      an import binding in that module, a call through a namespace binding in that module,
+      `self.<field>` through the class the field is annotated with (or the annotated parameter the
+      constructor assigns it from), an annotated name the same way. A Python call that lands that
+      way in the method's OWN file on a modelled method of ANOTHER component — a bare call to a
+      module function that component's implementation is realized by, or a call through a field or
+      an annotated name whose declared class that component realizes — crosses a component boundary
+      as in TypeScript, and is UNDECLARED_COLOCATED_CALL when the method claims it nowhere; a
+      landing only a shared name suggests (a method of an undeclared field, a local or parameter
+      shadowing the module's function) is never one. A claim on a component whose own code drifted
+      from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH,
+      UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as CALL_ORIGIN_UNRESOLVED: a port typed
+      after the contract no longer matches the class, so the call no longer resolves for that reason
+      — the drift's consequence, held under that one finding and judged again once it is fixed.
     signature: 'callConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -391,11 +391,9 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A verb another project exports counts too, where that project is on disk, its types
-          resolve and the call provably lands on it (a function in a file named like the component's
-          own, a method of a class named like the component). A call into code no contract declares
-          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
-          of this finding is a lower bound
+          not. A call into another project is CALL_TARGET_UNJUDGED's. A call into code no contract
+          declares (a function in a file no spec names, a helper no contract lists) is not seen, so
+          a count of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -410,7 +408,9 @@ methods:
           A narrative call step or declared call naming another project's component (alias::name):
           the function makes the call by name, but this project's gate does not read that project's
           code, so where the call lands is not judged here. A claimed call made under none of the
-          target's names is CALL_STEP_UNREALIZED
+          target's names is CALL_STEP_UNREALIZED. Said the other way round too: a call the function
+          makes into another project's code, under the name of a verb that project exports, which no
+          narrative step or declared call names
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
@@ -601,8 +601,7 @@ methods:
         summary: >-
           A runtime import, a call through a type-only-imported collaborator, or a Portal's call the
           type checker resolves into another component's file, between component-mapped files has no
-          declared dependsOn/owns (or published-surface) justification; or a component-mapped file
-          calls a component another project exports that none of its components declares
+          declared dependsOn/owns (or published-surface) justification
       - code: PORTAL_WRITE_SHORTCUT_IN_CODE
         severity: error
         summary: >-
@@ -627,9 +626,10 @@ methods:
         severity: warning
         summary: >-
           A source file imports a name from ANOTHER project's source that the project does not
-          export, or takes one off a namespace import of its package — code reaching into its
-          internals past its surface, which no pin and no binding compares (a write into its Store
-          through it included); a declared binding module is the sanctioned place for that reach
+          export, or reads one off a namespace import of its package (`ns.name`, `ns['name']`; not
+          one destructured or read off another name for it) — code reaching into its internals past
+          its surface, which no pin and no binding compares (a write into its Store through it
+          included); a declared binding module is the sanctioned place for that reach
       - code: CROSS_PROJECT_IMPORT_UNRESOLVED
         severity: warning
         summary: >-
@@ -1795,4 +1795,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T18:53:01.498Z'
+updatedAt: '2026-12-31T19:08:27.967Z'
