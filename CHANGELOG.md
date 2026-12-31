@@ -14,7 +14,7 @@ A major release. Upgrading:
    - writes the lock record in format 4, and carries the approval when the design is unchanged (see below);
    - turns `.wai/externals.lock.yaml` into `.wai/inputs.lock.yaml`. A path external (`../x`) is read live in wairon 7, so its pin is dropped. A bare external that a family project on disk answers to gets that project's relative path as its source;
    - moves each implementation's `technologies` to `reaches` and writes a catalogue entry of kind `library` for each name it keeps. Confirm each entry's kind (`api`, `partner`, `tool` or `runtime`);
-   - removes the narrative `detail` field, moves a subsystem's `designDepth: narratives` to `implementations`, and lists every method whose written steps become binding;
+   - removes the narrative `detail` field, moves a `designDepth: narratives` (a subsystem's, or `rules.designDepth` in `project.yaml`) to `implementations`, and lists every method whose written steps become binding;
    - selects the built-in practice `yagni-by-phase` at the family's top project;
    - folds each write-path Registry into its Store (see step 4);
    - sets `waironMajor: 7` in `.wai/project.yaml`, and writes `.wai/upgrade-report.md` with the plan it carried out and any errors and warnings the new rules raise.
@@ -96,7 +96,7 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
   - **Binding:** written narrative steps, or declared `calls`, are the whole list of what the method calls. A call into another component's contract that neither names is `UNNARRATED_CALL`, a warning.
   - **Open:** a method with neither is open. Its calls to collaborators are `OPEN_ROUTE_CALL` notices, it must state what it does and how it fails (`INTENT_FLOOR`, a warning), and complex code behind it is `UNNARRATED_COMPLEXITY`.
   - **Removed:** the `detail` field, `MISSING_NARRATIVE`, `DETAIL_BELOW_STEREOTYPE`, `OPEN_CALL_NOT_AWAITED` and the `narratives` value of `designDepth`. `CALL_NOT_AWAITED` now applies to every call step. A Portal's binding narratives are therefore read more strictly.
-  - **Migration:** `wairon upgrade` removes the field; `wairon doctor` reports one left over. A project-level `rules.designDepth: narratives` is reported, not rewritten: set `implementations` with `sdd_update_rules`.
+  - **Migration:** `wairon upgrade` and `wairon doctor --fix` remove the field and move a `designDepth: narratives`, the project's `rules.designDepth` included, to `implementations`. Moving a depth re-opens the approval for one re-lock; removing the field does not.
 
 - **A dispatch step names one route, or `*` for the whole table.** A named capability now declares, reaches and is judged against only its own route. Before, it credited every route in the table.
   - A Portal that routes the matched verb through its own table writes one step: `{ type: dispatch, targetComponent: <portal>, capability: "*" }`. It credits every route, is never `UNSERVED_CAPABILITY`, and its guarantees are not judged.
@@ -205,15 +205,25 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 
 - **Authoring tools report what a write brings.**
   - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
-  - The copy holds every project the real check reads: members, siblings and a parent, on another drive too. It is judged with your project's own rules, project type and packs, so a dry run names what `wairon validate` will name. Nothing in it is linked, so a dry run never writes to a real file.
+  - The copy holds every project the real check reads: members, siblings, a parent and a shared catalogue folder, on another drive too. It is judged with your project's own rules, project type and packs, so a dry run names what `wairon validate` will name. Nothing in it is linked, so a dry run never writes to a real file.
   - Moving a component, a type or a method is refused when it could not be rehearsed. Every other write goes on and says that its findings were not checked, a deletion included.
   - A write that changes a method's parameters or returns lists the calling specs and code sites to review.
+  - Editing or renaming a contract no longer writes down an effect its method only inherits through `signatureFrom`. When a write moves the effect of a method of that contract without stating it, the answer names the method, the effect before and after, and what to state to keep it.
+  - A deletion's dry run is refused whenever the deletion itself would be.
   - `sdd_update_spec` names prose references to steps it renumbered.
   - `sdd_update_spec` can `unset` a retired key that only the spec file still holds, such as `detail`. Removing `detail` asks for no new approval.
   - New tools: `sdd_derive_params` (structured params from a prose signature; a dry run unless asked) and `sdd_update_member` (a member's description, outside the approval; also `wairon member update <alias> --description`).
   - `sdd_search_specs` also matches descriptions, intents and step text.
   - `sdd_delete_spec` of an owned member releases it from its owner's `owns`.
   - Type messages name the type to keep and the fix: a Rust tuple is `TYPE_FORM_UNSUPPORTED`, `()` reads as `void`, and a bare generic head that is also a type's name advises renaming that type.
+
+- **An upgrade and `wairon doctor` get past old settings and packs.**
+  - **Old depth:** a wairon 6 project or family whose settings say `designDepth: narratives` upgrades in one go, also from `wairon dev` and at a hosted start. `wairon doctor --fix` moves that value before anything stops on it, in members too.
+  - **Unreadable settings:** where wairon 7 cannot read a `project.yaml`, the upgrade, doctor and validate name each field and what it takes. A member whose settings cannot be read is reported with that reason, no longer told to declare an id.
+  - **Members:** `wairon doctor` names a member written by another major with the command to run there, and one member it cannot read no longer keeps the others from being checked.
+  - **Packs in an upgrade:** packs are read where the project really lies, so the approval holds when a pack lies outside `.wai` or is an installed module. Each pack that does not load in wairon 7 is named with the reason.
+  - **Pack names:** a pack whose own name differs from its file, module or selection passes `wairon lock-check`.
+  - **Packs that cannot be loaded at all:** the recorded packs stay as they are, `wairon pack sync` fails with the reason, and an upgrade stops with nothing written.
 
 - **Practices fill skill slots; a built-in pack ships with wairon.**
   - The built-in skills mark named slots, and a practice's `fills` append to a slot or replace its default. `PRACTICE_FILL_INVALID` and `PRACTICE_SLOT_CONFLICT` report problems.
@@ -263,6 +273,8 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 - Hosted transfer uploads are capped at 8 MB, and a reverse proxy's access log records the link tokens.
 - On Windows, the approval notification is listed as coming from PowerShell.
 - Hosted: a reviewer without a web sign-in (no SSO) approves only by locking with their own key (`sdd_host_lock_project`, or `wairon lock` while attached). Approving without locking happens on the project's Review tab.
+- A write names the effects it moved on the contract it writes only, not those of other contracts that take their signature from it. In a part opened alone, an effect that comes from the parent project is not seen by that comparison.
+- `wairon lock` refuses once when the run itself pins a producer that changed an effect a contract inherits. The pin is kept; run the lock again.
 - A `signatureFrom` that names a method which itself borrows its signature is accepted on write and reported by validate (`SIGNATURE_SOURCE_CHAINED`), not refused when written.
 - Python code is read at pattern grade: a call the narrative does not name is not reported there, and a contract returning `void` is never compared with what the code returns, in any language.
 
