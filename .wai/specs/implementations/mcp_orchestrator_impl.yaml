@@ -724,7 +724,7 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Ask the validator for the pin tree: this project's own approval state and each member's,
+          Ask the validator for the approvals: this project's own approval state and each member's,
           every one computed at that project's OWN root, so the states printed here are the ones
           status prints from the member's root (status-agrees). The hosted data plane has already
           bound a root within the credential's reach
@@ -1649,4 +1649,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-31T19:33:53.337Z'
+updatedAt: '2026-12-31T19:52:24.458Z'

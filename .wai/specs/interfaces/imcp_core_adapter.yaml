@@ -158,7 +158,9 @@ methods:
     params:
       - name: approvals
         type: list<ProjectApproval>
-        description: The pin tree from the validator adapter's familyApprovals
+        description: >-
+          The approvals from the validator adapter's familyApprovals: the root's own state and each
+          member's
         optional: true
     guarantees:
       - idempotent
@@ -553,4 +555,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T19:33:50.674Z'
+updatedAt: '2026-12-31T19:52:28.272Z'
