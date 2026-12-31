@@ -859,44 +859,69 @@ methods:
         targetMethod: assertApprovable
       - stepNumber: 6
         description: >-
-          Capture the approval identity of the design as it stands: the admin plane's lock is a
-          human approver's, and approves as it locks, as a local `wairon lock` and the lifecycle's
-          human lock do; no review is required
+          Take the approval the lock carries out, the caller passed as the human approver (its
+          authenticated subject, or the instance master credential when none was resolved): the
+          design as it stands with the caller as approver, a published record that already holds
+          this approval to keep, or nothing to approve
         type: call
         targetComponent: hosted_lock
-        targetMethod: identity
+        targetMethod: requireApproval
       - stepNumber: 7
+        description: Nothing to approve (the L0 alone)?
+        type: branch
+        condition: the approval answered nothing to approve
+        onTrueStep: 8
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
-          Lock through the pre-authorized entry with the caller as approver, expecting the identity
-          just captured: the same workflow the lifecycle's lock runs, so capture-before-validation,
-          the design-only gate, the member states and requireApprovedMembers hold identically on
-          both paths
+          Answer a completed outcome saying there is nothing to approve yet: no record, nothing
+          written, no notice settled
+        type: return
+        outcome: nothing to approve
+      - stepNumber: 9
+        description: A published record that already holds this approval?
+        type: branch
+        condition: the approval answered a record to keep
+        onTrueStep: 10
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Answer a completed outcome carrying that record with kept: nothing executed, nothing
+          written, no notice settled
+        type: return
+        outcome: kept
+      - stepNumber: 11
+        description: >-
+          Lock through the pre-authorized hosted lock, expecting the identity the approval was read
+          for, as approver the one it answered
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
-      - stepNumber: 8
+      - stepNumber: 12
         description: Settle the project's review notices without letting a failure fail the lock
         type: try
-        endStep: 10
+        endStep: 14
         catches:
           - error: settle failure
-            step: 11
-      - stepNumber: 9
+            step: 15
+      - stepNumber: 13
         description: >-
           Settle the project's review notices: the design is locked, so no inbox keeps saying it
           waits
         type: call
         targetComponent: review_notice_orchestrator
         targetMethod: settle
-      - stepNumber: 10
+      - stepNumber: 14
         description: 'Settled: continue to the return and skip the settle-failure handler'
         type: jump
-        toStep: 12
-      - stepNumber: 11
+        toStep: 16
+      - stepNumber: 15
         description: Record the settle failure as a server diagnostic and continue
         type: local
-      - stepNumber: 12
-        description: Return the lock record of the HostedLockOutcome the lock answered
+      - stepNumber: 16
+        description: >-
+          Answer a completed outcome carrying the lock record of the HostedLockOutcome the lock
+          answered
         type: return
         outcome: lock record
   - name: executeApprovedAllocate
@@ -991,4 +1016,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-21T23:30:05.929Z'
+updatedAt: '2026-12-25T09:52:27.958Z'

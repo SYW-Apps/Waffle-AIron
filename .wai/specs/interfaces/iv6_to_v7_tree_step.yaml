@@ -22,19 +22,30 @@ methods:
       What moving the project at the bound root from v6 to v7 rewrites, and what it leaves for an
       author, without writing anything: the lock record's new format and whether its approval is
       carried (and if not, what moved or could not be compared), the inputs lock replacing the
-      externals lock with each path pin it drops, and the packs it records. Refused for a tree still
-      holding wairon 5 forms, naming `npx wairon@6 upgrade`.
-    signature: 'plan(root: string): StepPlan'
+      externals lock with each path pin it drops, the packs it records, and the older forms it
+      retires in the specs and in project.yaml (a design depth of `narratives`). The packs are read
+      at the project's live root, both to prove the selection and to record it, since the rehearsal
+      copy holds .wai alone; everything else is read at the bound root. The plan answered names the
+      live root as its project. Refused (StepRefused) for a tree still holding wairon 5 forms,
+      naming `npx @wairon/cli@6 upgrade`, for a project.yaml wairon 7 still cannot read, naming each
+      field it refuses and what it takes, and for packs whose load failed as a whole, with the
+      load's reason; a single pack that does not load is reported for its author, never refused.
+    signature: 'plan(root: string, live: string): StepPlan'
     returns: StepPlan
     params:
       - name: root
         type: string
+        description: 'The bound root the project is read at: its rehearsal copy'
+      - name: live
+        type: string
+        description: The project's live root, where its packs load
     effect: read
   - name: write
     description: >-
       Write a step plan onto the bound root (a rehearsal copy, never a live tree): the format-4 lock
       record, the inputs lock, and the removal of the v6 externals lock and the dropped path
-      snapshots.
+      snapshots. The packs are read again at the live root the plan names as its project, as plan
+      read them.
     signature: 'write(plan: StepPlan): void'
     returns: void
     params:
@@ -62,4 +73,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-20T01:24:43.593Z'
-updatedAt: '2026-11-20T19:41:32.246Z'
+updatedAt: '2026-12-26T18:58:09.383Z'

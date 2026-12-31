@@ -1,6 +1,6 @@
 import type { MethodSignature } from '../../../models/index.js';
-import { SddRule } from '../types.js';
-import { entryTypeText, implementedEntry, type ExtensionPoint } from './implements-contracts.js';
+import { SddRule, type RuleContext } from '../types.js';
+import { entryMethodUnread, entryTypeText, implementedEntry, type ExtensionPoint } from './implements-contracts.js';
 
 /**
  * What a contract's several implements entries and its omissions ask of it
@@ -25,7 +25,7 @@ export const implementsConsistencyRule: SddRule = {
       const draft = intf.status === 'draft' || intf.status === 'design';
       const entries = (intf.implements ?? []).map((entry) => ({ entry, point: implementedEntry(ctx, intf.id, entry) }));
       // Steps 2-3: two entries asking one method name to be two things.
-      type Asked = { entry: string; point: ExtensionPoint; method: Pick<MethodSignature, 'name' | 'params' | 'returns'> & { effect?: string } };
+      type Asked = { entry: string; point: ExtensionPoint; method: Pick<MethodSignature, 'name' | 'params' | 'returns'> & { effect?: string; signatureFrom?: string } };
       const asked = new Map<string, Asked>();
       const conflicted = new Set<string>();
       for (const { entry, point } of entries) {
@@ -36,7 +36,7 @@ export const implementsConsistencyRule: SddRule = {
             asked.set(method.name, { entry, point, method });
             continue;
           }
-          const differs = differences(earlier, { point, method });
+          const differs = differences(ctx, earlier, { point, method });
           if (differs === undefined || conflicted.has(method.name)) continue;
           conflicted.add(method.name);
           ctx.addIssue(
@@ -79,16 +79,21 @@ export const implementsConsistencyRule: SddRule = {
   },
 };
 
-/** How two entries' declarations of one method name differ in params, returns or effect (effect only where both state one); undefined when they agree. Types compare as implements-contracts compares them. */
-function differences(
-  a: { point: ExtensionPoint; method: Pick<MethodSignature, 'params' | 'returns'> & { effect?: string } },
-  b: { point: ExtensionPoint; method: Pick<MethodSignature, 'params' | 'returns'> & { effect?: string } },
-): string | undefined {
+/** One entry's declaration of a method name. */
+type Declared = { point: ExtensionPoint; method: Pick<MethodSignature, 'name' | 'params' | 'returns'> & { effect?: string; signatureFrom?: string } };
+
+/**
+ * How two entries' declarations of one method name differ in params, returns or effect (effect only where both
+ * state one); undefined when they agree. Types compare as implements-contracts compares them, and not at all
+ * where that rule holds one side unread.
+ */
+function differences(ctx: RuleContext, a: Declared, b: Declared): string | undefined {
   const typeOf = { a: entryTypeText(a.point), b: entryTypeText(b.point) };
   const shape = (m: Pick<MethodSignature, 'params'>, as: (t: string) => string): string => (m.params ?? []).map((p) => `${as(p.type)}${p.optional ? '?' : ''}`).join(', ');
   const parts: string[] = [];
-  if (shape(a.method, typeOf.a) !== shape(b.method, typeOf.b)) parts.push('params');
-  if (typeOf.a(a.method.returns) !== typeOf.b(b.method.returns)) parts.push('returns');
+  const unread = [a, b].some((side) => entryMethodUnread(ctx, side.point, side.method));
+  if (!unread && shape(a.method, typeOf.a) !== shape(b.method, typeOf.b)) parts.push('params');
+  if (!unread && typeOf.a(a.method.returns) !== typeOf.b(b.method.returns)) parts.push('returns');
   if (a.method.effect !== undefined && b.method.effect !== undefined && a.method.effect !== b.method.effect) parts.push('effect');
   return parts.length > 0 ? parts.join(', ') : undefined;
 }

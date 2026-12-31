@@ -863,7 +863,7 @@ function verbSecurityFrom(guards: readonly SurfaceGuard[], names: readonly strin
 /** The schemes that secure one verb: the entry's verbSecurity for it, else the entry's auth. */
 function verbSchemes(entry: SurfaceContractEntry, verb: string): PortalAuth[] {
   const security = entry.verbSecurity ?? verbSecurityFrom(entry.guards ?? [], entry.methods.map(m => m.name));
-  const listed = security[verb];
+  const listed = Object.prototype.hasOwnProperty.call(security, verb) ? security[verb] : undefined;
   if (listed) return listed.filter(a => a.scheme !== 'none');
   return entry.auth && entry.auth.scheme !== 'none' ? [entry.auth] : [];
 }
@@ -1176,7 +1176,7 @@ function renderDoc(
   for (let more = true; more;) {
     more = false;
     for (const [key, { alias, def }] of [...registry.reached]) {
-      if (key in schemas) continue;
+      if (Object.prototype.hasOwnProperty.call(schemas, key)) continue;
       more = true;
       const inScope = alias !== undefined ? scope.within(alias) : scope;
       schemas[key] = typeComponent(def, inScope, key);

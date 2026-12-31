@@ -29,7 +29,8 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
     const hostedStub = (): CallToolResult =>
       errText('This hosted tool is dispatched by the hosting data plane before reaching the MCP server; it is unavailable outside a hosted request.');
 
-    reg<Record<string, never>>(server, 'sdd_host_lock_project', {
+    // The local development server refuses the remote CLI's lock, so it does not list it.
+    if (!options.localDev) reg<Record<string, never>>(server, 'sdd_host_lock_project', {
       description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). The lock is an action, never a request: when your approval:decide over the project is yes, your lock is your approval and returns the completed outcome; when you may write the project but not approve it, it locks once the design is approved as the project\'s approval settings require (an approver approves it on the project\'s Review tab), and until then it is refused, naming what is missing and writing nothing.',
       inputSchema: {},
     }, hostedStub);

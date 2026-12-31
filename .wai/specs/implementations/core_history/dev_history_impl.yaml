@@ -448,10 +448,11 @@ methods:
           placement) a hosted record, (under a record placement) a `../` member, which a hosting
           server neither reads nor writes (its family reaches another root only by a `hosted:`
           source), a hosted member the record lookup could not open, a member cannot be opened, a
-          project declares a part stored outside its root (a `../` or git part), or two projects of
-          the family share an effective project id (its id, else its key in the family: a checkpoint
-          records each project by it and a reset matches by it, so one would take the other's
-          design)
+          project declares a part stored outside its root (a `../` or git part), a project keeps its
+          specs outside its .wai (paths.specsDir), which no checkpoint or released version holds and
+          which a reset would leave as they are, or two projects of the family share an effective
+          project id (its id, else its key in the family: a checkpoint records each project by it
+          and a reset matches by it, so one would take the other's design)
         onFalseStep: 17
       - stepNumber: 16
         description: >-
@@ -850,7 +851,7 @@ methods:
         endStep: 12
         catches:
           - error: any failure, a CommitFailure included
-            step: 17
+            step: 18
       - stepNumber: 9
         description: For each staging, the members by their depth, deepest first, then the bound project last
         type: loop
@@ -877,7 +878,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the projects reset
-        endStep: 15
+        endStep: 16
       - stepNumber: 14
         description: Renew the family's locks before this project's log entry (keep-alive)
         type: call
@@ -885,19 +886,30 @@ methods:
         targetMethod: renewFamily
       - stepNumber: 15
         description: >-
+          At the project's own root, read the lock record that came back and compare its identity
+          with the request's identity reader's answer there — design and policy, as lock-check
+          compares them — so the receipt reports the approval each project now holds instead of
+          assuming one: none is absent, an unreadable or another identity is stale, the same is
+          current
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+      - stepNumber: 16
+        description: >-
           Log a reset entry at the project's own root (bound for the call, then restored): the
           source, whether the design as it stood was discarded, now, by and via (best effort: a
           failed append never fails the reset)
         type: call
         targetComponent: dev_history
         targetMethod: log
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Answer what each project was reset to, whether the design as it stood was discarded, wrote
-          true
+          true, and what the reset says of each project's approval (reset_outcome.approvalLines),
+          the one wording every client prints
         type: return
         outcome: reset
-      - stepNumber: 17
+      - stepNumber: 18
         label: undo
         description: >-
           Put back every project already swapped, the last first (the one whose swap failed was
@@ -905,12 +917,12 @@ methods:
         type: call
         targetComponent: dev_history
         targetMethod: undo
-      - stepNumber: 18
+      - stepNumber: 19
         description: Throw away every staging not committed
         type: call
         targetComponent: dev_history
         targetMethod: discard
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Raise the failure naming the project whose swap failed and its cause, and every path the
           undo and the discard left behind (none: dev is as it was)
@@ -1016,4 +1028,4 @@ methods:
         outcome: renewed
 status: complete
 createdAt: '2026-12-19T23:55:55.909Z'
-updatedAt: '2026-12-21T19:14:49.254Z'
+updatedAt: '2026-12-25T09:53:12.269Z'

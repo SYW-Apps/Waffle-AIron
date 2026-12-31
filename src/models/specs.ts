@@ -5,6 +5,7 @@ import { canonicalize } from '../utils/canonical-json.js';
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
 import { readReach, type ExternalReach } from './external-systems.js';
+import { DesignDepthSchema } from './project.js';
 import { fieldTypeRefs, methodTypeRefs, qualifiedTypeId, resolveTypeRef, signatureTypeRefs } from './type-references.js';
 import { writtenTypeRefs } from './type-grammar.js';
 
@@ -537,14 +538,14 @@ export const SubsystemSpecSchema = z.object({
   trustedLinks: z.array(TrustedLinkSchema).default([]),
   /**
    * Per-subsystem design-depth override (components | interfaces |
-   * implementations | narratives): how deep THIS subsystem commits to
-   * designing. Overrides the project rules.designDepth — a black-box or
-   * externally-owned subsystem can stop at interfaces while siblings go to
-   * L5, or one flagship subsystem can go deeper than the project default.
+   * implementations): where the design of THIS subsystem is held to stop.
+   * Overrides the project rules.designDepth — a black-box or externally-owned
+   * subsystem can stop at interfaces while its siblings go to implementations,
+   * or one flagship subsystem can go deeper than the project default.
    * Expectation checks below the depth are gated; soundness of authored
    * content never is.
    */
-  designDepth: z.enum(['components', 'interfaces', 'implementations']).optional(),
+  designDepth: DesignDepthSchema.optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
@@ -1325,6 +1326,13 @@ export const StoredMethodSignatureSchema = MethodSignatureSchema.superRefine(req
 export const ResolvedMethodSignatureSchema = MethodSignatureSchema.extend({
   signature: z.string(),
   returns: z.string(),
+  /**
+   * On the loaded model only: the effect in force came from the source and the
+   * method states none. Set by signature_resolver.resolveTree alone, read by
+   * storedForm, which drops the effect by it. No key of the stored schema, and
+   * no answer, design view, export, snapshot or identity shows it.
+   */
+  effectInherited: z.boolean().optional(),
 });
 export type MethodSignature = z.infer<typeof ResolvedMethodSignatureSchema>;
 
@@ -1373,17 +1381,29 @@ export function deriveMethodSignature(
 /**
  * method_signature.storedForm — the method as a spec file holds it: a method
  * naming a signatureFrom keeps the source and drops params, returns and
- * signature, which the source supplies on every load; a method with params has
- * its signature replaced by derivedSignature(); a prose method is returned as
- * it is. What every save writes, whoever saves.
+ * signature, which the source supplies on every load, and with them an effect
+ * the loader inherited, so a file holds only an effect its author stated; the
+ * mark itself is dropped on every save. A method with params has its signature
+ * replaced by derivedSignature(); a prose method is returned as it is. What
+ * every save writes, whoever saves.
  */
 export function storedMethodSignature<M extends StoredMethodSignature>(method: M): StoredMethodSignature {
   if (method.signatureFrom !== undefined) {
-    const { params: _params, returns: _returns, signature: _signature, ...rest } = method;
+    const { params: _params, returns: _returns, signature: _signature, effectInherited, ...rest } = method as M & { effectInherited?: boolean };
+    if (effectInherited) delete rest.effect;
     return rest;
   }
-  const derived = deriveMethodSignature(method);
-  return derived === undefined ? method : { ...method, signature: derived };
+  // The mark is dropped on every save; a method without it is answered as it is.
+  const own = 'effectInherited' in method ? withoutFields(method, ['effectInherited']) as M : method;
+  const derived = deriveMethodSignature(own);
+  return derived === undefined ? own : { ...own, signature: derived };
+}
+
+/** A loaded contract without the mark on an inherited effect: the effect in force stays, the mark is no content. */
+export function withoutInheritedMarks<T extends object>(contract: T): T {
+  const methods = (contract as { methods?: unknown }).methods;
+  if (!Array.isArray(methods) || !methods.some((m) => m && typeof m === 'object' && 'effectInherited' in m)) return contract;
+  return { ...contract, methods: methods.map((m) => withoutFields(m, ['effectInherited'])) };
 }
 
 // The intent floor: prose short enough to be a placeholder cannot specify
@@ -2484,14 +2504,15 @@ export function asSchemaReads(kind: keyof typeof SCHEMA_OF_KIND, doc: Record<str
  * signatureFrom is read as authored: the params, returns and signature text
  * its source supplies are left out (the source's design, digested where the
  * source is), so a producer read live never moves this approval through them;
- * its signatureFrom and its effect stay. Its implements is read in one
+ * its signatureFrom stays, and so does the effect in force, an inherited one
+ * included (its callers are judged by it), without the loader's mark. Its implements is read in one
  * canonical form, so a re-save that writes the same entries differently never
  * moves the approval: a one-entry list reads as that entry's plain string and an
  * empty list as absent (the form an approval recorded over a string survives a
  * save in). Pure, and reads a stored (raw) spec as readily as a loaded one.
  */
 export function interfaceDesignView<T extends object>(contract: T): T {
-  let view = withLintDesignView(withoutFields(contract, outOfApproval('interface'))) as T & { methods?: unknown; implements?: unknown };
+  let view = withLintDesignView(withoutFields(withoutInheritedMarks(contract), outOfApproval('interface'))) as T & { methods?: unknown; implements?: unknown };
   if (Array.isArray(view.implements)) {
     const entries = view.implements;
     const { implements: _stated, ...rest } = view;

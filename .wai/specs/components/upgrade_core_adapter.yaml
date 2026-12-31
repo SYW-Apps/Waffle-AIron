@@ -1,10 +1,13 @@
 id: upgrade_core_adapter
 name: Upgrade Core Adapter
 description: >-
-  The client adapter to sdd_core and sdd_validator for the v6-to-v7 step: the project family, the
-  loader's diagnostics and legacy spec file names (where a wairon 5 tree shows), the project
-  configuration, the per-spec design digests and the approval identity an old record is compared
-  with, the packs as they resolve, and the format-4 lock record write.
+  The client adapter to sdd_core and sdd_validator for the upgrade: the project family, the loader's
+  diagnostics and legacy spec file names (where a wairon 5 tree shows), the project configuration,
+  the per-spec design digests and the approval identity an old record is compared with, the packs as
+  they load and resolve, the format-4 lock record write, the spec form retirements, and the
+  validation the plan foretells with. The core reads only the running major's configuration, so
+  every call goes in with the reading of the older one bound for it: this adapter is the one place
+  that says what a wairon 6 project.yaml holds that wairon 7's schema refuses.
 subsystem: sdd_upgrade
 componentType: Adapter
 owns: []
@@ -14,7 +17,8 @@ dependsOn:
   - project_config_portal
   - approval_portal
   - validator_portal
+  - extension_portal
 transport: InProcess
 status: complete
 createdAt: '2026-10-18T13:02:24.736Z'
-updatedAt: '2026-11-20T01:30:28.408Z'
+updatedAt: '2026-12-26T16:48:53.380Z'

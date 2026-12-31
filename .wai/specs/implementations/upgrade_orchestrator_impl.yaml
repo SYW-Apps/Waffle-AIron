@@ -4,8 +4,9 @@ description: >-
   src/upgrade/orchestrator.ts. Every step is written onto one rehearsal of the family and the stamps
   with them, so the commit moves the family to the running major all or nothing. A tree that is
   already in the running major's forms but was never stamped (made by 6.0.0) plans no rewrite: its
-  upgrade only stamps it. A part holds no project.yaml and carries no stamp: it stands with the
-  family and goes along with its upgrade.
+  upgrade only stamps it. A part inside its project's folder holds no project.yaml and carries no
+  stamp; one kept in its own folder holds a project.yaml that names its project (`partOf`) and is
+  stamped like a project. Either stands with the family and goes along with its upgrade.
 contract: iupgrade_orchestrator
 sourcePath: src/upgrade/orchestrator.ts
 methods:
@@ -52,7 +53,8 @@ methods:
       - stepNumber: 2
         description: >-
           List the family under the root with the kept step's reader (the core reads wairon 6 spec
-          forms, which wairon 7 kept)
+          forms, which wairon 7 kept, and the core adapter reads an older configuration in the form
+          the core knows, so no root's members are missed for it)
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: familyRoots
@@ -64,13 +66,15 @@ methods:
         endStep: 5
       - stepNumber: 4
         label: sorted
-        description: Tell a project (its root holds a project.yaml) from a part (it holds none)
+        description: >-
+          Tell a root that can carry a stamp (it holds a project.yaml) from a part inside its
+          project's folder (it holds none)
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
       - stepNumber: 5
         label: stood
-        description: When it is a project, read where it stands
+        description: When it holds one, read where it stands
         type: call
         targetComponent: upgrade_orchestrator
         targetMethod: standing
@@ -123,7 +127,7 @@ methods:
         endStep: 19
         catches:
           - error: StepRefused
-            step: 30
+            step: 32
       - stepNumber: 14
         description: >-
           Resolve, for each older root, the chain of steps from the major it was written at to the
@@ -141,8 +145,9 @@ methods:
         endStep: 18
       - stepNumber: 16
         description: >-
-          Plan the v6 to v7 step for the root, bound on the root's rehearsal copy; a tree still in
-          wairon 5 forms is refused here, naming `npx wairon@6 upgrade`
+          Run its plan with the root's copy bound, handing over that root's own live path, never the
+          family top's; a tree it refuses (wairon 5 forms, a configuration wairon 7 cannot read, or
+          packs whose load failed as a whole) ends the region
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: plan
@@ -153,7 +158,7 @@ methods:
         targetMethod: write
       - stepNumber: 18
         label: recorded
-        description: Record the step plan under the root's live path
+        description: Record the step plan, which names the root's live path as its project
         type: local
       - stepNumber: 19
         label: written
@@ -166,7 +171,7 @@ methods:
         over: the older roots
         endStep: 22
       - stepNumber: 21
-        description: Does its rehearsal copy hold a project.yaml? A part holds none
+        description: Does its rehearsal copy hold a project.yaml? A part inside its project's folder holds none
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: holdsConfig
@@ -174,34 +179,55 @@ methods:
         label: stamped
         description: >-
           When it does, stamp the copy with the running major, so the commit carries the stamps with
-          the rewrites; a part is left unstamped
+          the rewrites; a root without one is left unstamped
         type: call
         targetComponent: project_stamp_adapter
         targetMethod: write
       - stepNumber: 23
         label: foretell
         description: >-
-          Read the rules the validator runs, to tell those that judge code (the rehearsal copy holds
-          none, so they cannot judge it) from those that judge the design
-        type: call
-        targetComponent: upgrade_core_adapter
-        targetMethod: listRules
-      - stepNumber: 24
-        description: >-
-          For each older root whose rehearsal copy holds a project.yaml (a part is judged with its
-          project)
+          For each older project: each older root whose rehearsal copy holds a project.yaml that
+          names no `partOf`. A part, whether it holds none or one naming its project, is judged with
+          that project, never by itself
         type: loop
         loopKind: forEach
         over: the older project roots
-        endStep: 26
+        endStep: 28
+      - stepNumber: 24
+        description: >-
+          Load the packs governing it, bound at its live root, to judge its copy with: the copy
+          holds .wai alone, so a pack outside it, or an installed module, would not load there. The
+          configuration the old major left selects the packs the upgraded one will, since the
+          upgrade changes no pack entry; the practice it selects is read from the copy's
+          configuration
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectExtensions
       - stepNumber: 25
         description: >-
-          Validate its rehearsal copy, bound as its root, with the running major's rules: the tree
-          exactly as the commit would leave it, stamps included
+          Read the rules the validator runs at that root too, its packs' among them, to tell those
+          that judge code (the copy holds none, so they cannot judge it) from those that judge the
+          design
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: listRules
+      - stepNumber: 26
+        description: >-
+          Read the configuration of its rehearsal copy, bound as its root: the rule severities and
+          project type to judge it with. One that cannot be read leaves the defaults
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 27
+        description: >-
+          Validate the copy with the running major's rules under those settings and with those
+          packs, as `wairon validate` will judge it after the upgrade, marked a rehearsal
+          (validation_options.rehearsal): the tree exactly as the commit would leave it, stamps
+          included. No pack is loaded from the copy
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: validateProject
-      - stepNumber: 26
+      - stepNumber: 28
         description: >-
           Keep the errors and warnings a design rule reports (a code-judging rule's set aside), and
           the notices naming a lint.allow of a code the new major retired (the allow can go), each
@@ -209,27 +235,27 @@ methods:
           a project with none is left out. The errors and warnings are what `wairon validate --ci`
           fails on once the plan is applied, so the plan says it before anything is written
         type: local
-      - stepNumber: 27
+      - stepNumber: 29
         description: 'Diff the copy against the live family: the plan''s file changes'
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: diff
-      - stepNumber: 28
+      - stepNumber: 30
         description: Take the user-facing summary of the step the plan runs
         type: call
         targetComponent: v6_to_v7_tree_step
         targetMethod: whatChanged
-      - stepNumber: 29
+      - stepNumber: 31
         description: Answer the plan
         type: return
         outcome: UpgradePlan
-      - stepNumber: 30
+      - stepNumber: 32
         label: refused
         description: Restore the caller's binding and drop the rehearsal
         type: call
         targetComponent: upgrade_migration_adapter
         targetMethod: drop
-      - stepNumber: 31
+      - stepNumber: 33
         description: Answer the plan refused, naming the root, the step and why; nothing is written
         type: return
         outcome: refused plan
@@ -324,11 +350,12 @@ lint:
         the foretelling behind another call would only split one copy-bound workflow in two.
       evidence:
         - >-
-          plan narrative: 31 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
-          StepRefused at 30 drops the copy), stamps at 20-22
+          plan narrative: 33 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
+          StepRefused at 32 drops the copy), stamps at 20-22
         - >-
-          foretelling at 23-26 (listRules, then validateProject on each older project's copy) sits
-          between the stamps and the diff at 27; the answer at 29
+          foretelling at 23-28 (the packs and the rules at each older project's live root, then the
+          configuration and validateProject on its copy) sits between the stamps and the diff at 29;
+          the answer at 31
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-11T12:05:54.079Z'
+updatedAt: '2026-12-26T18:58:12.655Z'

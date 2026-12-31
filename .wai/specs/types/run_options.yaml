@@ -30,7 +30,14 @@ fields:
       UTF-8 text written to the program's standard input (a batch of object names for git cat-file
       --batch)
     optional: true
+  - name: readsNoted
+    type: bool
+    description: >-
+      The caller has noted, in every open read trace, each file the program's answer depends on (git
+      reading a checkout's history notes its refs first), so the run leaves those traces traceable;
+      unset, a run marks them untraceable
+    optional: true
 methods: []
 sourcePath: src/io/process.ts
 createdAt: '2026-10-31T23:14:48.618Z'
-updatedAt: '2026-12-18T16:17:28.545Z'
+updatedAt: '2026-12-24T19:37:09.662Z'

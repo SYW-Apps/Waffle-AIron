@@ -22,8 +22,14 @@ fields:
     type: string
     description: Bearer credential presented on every call; the same credential an agent's MCP client uses
     optional: false
+  - name: via
+    type: RemoteTargetSource
+    description: >-
+      What chose the target: flags (or their environment variables), the recorded binding, or the
+      project's own MCP configuration; absent on a target built by its caller
+    optional: true
 methods: []
 componentClass: cli_remote_adapter
 sourcePath: src/commands/remote.ts
 createdAt: '2026-08-12T18:31:11.240Z'
-updatedAt: '2026-09-27T11:00:28.972Z'
+updatedAt: '2026-12-24T20:23:18.721Z'

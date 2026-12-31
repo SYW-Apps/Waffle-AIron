@@ -196,6 +196,7 @@ export function buildProgram(): Command {
     .description('Record human approval of the design: validate the spec tree, judging draft specs as strictly as finished ones (a design error refuses the lock; warnings, DRAFT_* ones included, and code findings do not), write the approval to .wai/lock.json (one digest per spec; spec files are not rewritten), and refresh this project\'s generated outputs — only if the design validates. Commit .wai/lock.json; `wairon lock-check` gates on it. In an attached checkout, locks the hosted project instead.')
     .option('-y, --yes', 'skip the confirmation prompt (for scripts / CI)')
     .option('--all', 'list every changed spec in the summary instead of summarizing a long list')
+    .option('--state <id>', 'lock only the design of the review you read (the identity `wairon review` prints); refused, writing no record, when the design moved since')
     .addOption(new Option('--via <agent>', 'the agent running this lock on the approver\'s behalf (sdd_lock passes it): the lock carries out an approval instead of being one').hideHelp())
     .addOption(new Option('--session <id>', 'with --via: the MCP session running the lock').hideHelp())
     .action(async (opts) => {
@@ -1298,10 +1299,11 @@ export function buildProgram(): Command {
   program
     .command('review [action] [findings...]')
     .description('Review the design: without an action, show what changed since you last approved or locked it, the numbered findings of the agent review and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it; `ignore <n...> --review <at>` ignores findings of the agent review recorded at <at> (`--undo` restores them)')
+    .option('--state <id>', 'approve: the identity `wairon review` printed with the review you read; the approval is refused, recording nothing, when the design moved since')
     .option('--review <at>', 'ignore: the recorded time of the agent review the numbers refer to, exactly as `wairon review` prints it')
     .option('--reason <text>', 'ignore: why the findings are ignored (for example: a false positive); recorded on each ruling')
     .option('--undo', 'ignore: clear the rulings of the findings named, so they are open again')
-    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean }) => {
+    .action(async (action: string | undefined, findings: string[], opts: { review?: string; reason?: string; undo?: boolean; state?: string }) => {
       await runReview(action, findings, opts);
     });
 
@@ -1449,7 +1451,7 @@ export function buildProgram(): Command {
 
   program
     .command('reset <source>')
-    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's, and no new approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass --discard; a --dry-run is not refused for it and says the reset would discard them). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
+    .description("Reset dev's design to a checkpoint (its name) or a released version (<stage>@<number>), for a family root every project member's too, all or nothing: the specs, catalogue, lock record, inputs and the policy of project.yaml come from the source, every other setting stays dev's; its lock record comes back with it, and each project answers whether that record certifies the design restored (approval current), certifies another identity (stale: a new approval is owed) or is absent (never approved). Refused while dev holds changes no checkpoint holds (take one, or pass --discard; a --dry-run is not refused for it and says the reset would discard them). With git it refuses: cut a hotfix branch from the released version's stage-branch commit")
     .option('--discard', 'reset even when dev holds changes no checkpoint holds, discarding them')
     .option('--dry-run', 'judge and answer the reset, write nothing')
     .addOption(new Option('--via <agent>', 'the agent running it (sdd_reset_dev passes it)').hideHelp())

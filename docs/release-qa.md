@@ -131,12 +131,14 @@ requests into main only) fails unless some verdict in `qa/verdicts/` has all of:
 2. the release it names ships its notes: `release-notes/<version>.md` exists and holds at least one
    highlight (a `- ` line), which `wairon whatsnew` and the first command after an update show;
 3. its `rc` commit is an ancestor of the pull request head;
-4. no change under `src/`, `web/`, `sdk/`, `schemas/`, a `templates` folder, `package.json` or
-   `package-lock.json` between `rc` and the head.
+4. no change under `src/`, `web/`, `sdk/`, `schemas/`, a `templates` folder, `packs/`,
+   `plugins/wairon/`, `.claude-plugin/`, `package.json` or `package-lock.json` between `rc` and the head.
 
 Lock records, docs, the CHANGELOG, the release notes, `qa/` and regenerated `.wai/` context may change after the RC, and
 so may the release bot's version stamp (`chore: release v…` commits that change only
-`src/config/defaults.ts`), which every merge into dev produces. Anything else means the QA has to run again on a new RC. To make the job a hard gate, add it to the
+`src/config/defaults.ts`), which every merge into dev produces, and the plugin manifests' version
+stamp (`scripts/plugin/stamp-version.mjs`): a manifest whose only change is its version fields and
+CLI pin set to one version does not count. Anything else means the QA has to run again on a new RC. To make the job a hard gate, add it to the
 required checks of the main branch protection (a repository setting, not something this repository can
 change for itself).
 

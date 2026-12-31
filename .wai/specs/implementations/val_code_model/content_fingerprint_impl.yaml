@@ -1,8 +1,8 @@
 id: content_fingerprint_impl
 name: Content Fingerprint Implementation
 description: >-
-  src/core/content-fingerprint.ts: a stat per file, a read and a sha256 only for a file whose size
-  or modification time moved since its digest was taken.
+  src/core/content-fingerprint.ts: a stat per file, a read and a sha256 only for a file whose
+  identity (inode, size, modification and change times) moved since its digest was taken.
 contract: icontent_fingerprint
 sourcePath: src/core/content-fingerprint.ts
 simPath: tests/core/content-fingerprint.test.ts
@@ -25,7 +25,9 @@ methods:
         type: jump
         toStep: 1
       - stepNumber: 4
-        description: Read its size and modification time; absent or no file is folded as missing
+        description: >-
+          Read its identity: inode, size, modification and change times; absent or no file is folded
+          as missing
         type: call
         targetComponent: files_adapter
         targetMethod: statOrNull
@@ -37,7 +39,7 @@ methods:
       - stepNumber: 6
         description: Does the held digest still describe it?
         type: branch
-        condition: a digest is held and its size and modification time equal the file's
+        condition: a digest is held and its inode, size, modification and change times all equal the file's
         onTrueStep: 9
         onFalseStep: 7
       - stepNumber: 7
@@ -46,7 +48,7 @@ methods:
         targetComponent: files_adapter
         targetMethod: readBytes
       - stepNumber: 8
-        description: Hold the digest with the size and modification time it was taken at
+        description: Hold the digest with the identity it was taken at
         type: call
         targetComponent: file_digest_cache
         targetMethod: put
@@ -57,6 +59,48 @@ methods:
         description: Answer the sha256 of the folded lines in path order
         type: return
         outcome: the fingerprint
+  - name: digestReads
+    narrative:
+      - stepNumber: 1
+        description: For each path, deduplicated and sorted
+        type: loop
+        loopKind: forEach
+        over: the read set's paths
+        endStep: 4
+      - stepNumber: 2
+        description: 'Stat the path: absent, a folder, or a file'
+        type: call
+        targetComponent: files_adapter
+        targetMethod: statOrNull
+      - stepNumber: 3
+        description: >-
+          For a file, take its digest held at this identity (inode, size, modification and change
+          times)
+        type: call
+        targetComponent: file_digest_cache
+        targetMethod: get
+      - stepNumber: 4
+        description: Otherwise read and hash it, hold the new digest, and fold the path with its state
+        type: call
+        targetComponent: file_digest_cache
+        targetMethod: put
+      - stepNumber: 5
+        description: For each listed folder, deduplicated and sorted
+        type: loop
+        loopKind: forEach
+        over: the read set's listed folders
+        endStep: 6
+      - stepNumber: 6
+        description: >-
+          List it and fold its sorted entry names, a folder marked as one, or absent when it cannot
+          be listed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: listEntries
+      - stepNumber: 7
+        description: Return the sha256 of the folded lines
+        type: return
+        outcome: the fingerprint
 status: complete
 createdAt: '2026-11-10T19:02:19.228Z'
-updatedAt: '2026-11-10T22:29:44.503Z'
+updatedAt: '2026-12-25T07:18:20.134Z'

@@ -37,13 +37,13 @@ describe('upgrade_chain', () => {
     expect(old.steps).toEqual([]);
     expect(old.advice).toContain('5');
     expect(old.advice).toContain('wairon upgrade');
-    expect(old.advice).not.toContain('npx wairon@6');
+    expect(old.advice).not.toContain('npx @wairon/cli@6');
   });
 
-  it('names npx wairon@6 upgrade for a wairon 5 tree', () => {
+  it('names npx @wairon/cli@6 upgrade for a wairon 5 tree', () => {
     const five = between(5, 7);
     expect(five.state).toBe('out_of_window');
-    expect(five.advice).toContain('npx wairon@6 upgrade');
+    expect(five.advice).toContain('npx @wairon/cli@6 upgrade');
   });
 
   it('keeps a table that is contiguous and ends at the running major', () => {

@@ -45,7 +45,7 @@ describe('the approval carried by the per-spec digests', () => {
     }
     const lock = readLockJson(root);
     expect(Object.keys(lock.parts as object).length).toBeGreaterThan(0);
-    expect(lock.upgraded).toMatchObject({ carried: true, compared: ['specs', 'rules', 'composition', 'network'] });
+    expect(lock.upgraded).toMatchObject({ carried: true, compared: ['specs', 'rules', 'composition', 'network', 'packs'] });
   });
 
   it('names the part and what it covers when a shared part differs', () => {

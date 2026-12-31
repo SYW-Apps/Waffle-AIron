@@ -2,11 +2,14 @@ id: process_adapter
 name: Process Adapter
 description: >-
   wairon's one place to run another program: a program with arguments, a command line a shell reads,
-  or a program started and left running.
+  or a program started and left running. A program run while a read trace is open marks it
+  untraceable (what the program reads, no trace sees) unless the caller says it noted those reads
+  itself.
 subsystem: sdd_io
 componentType: Adapter
 owns: []
-dependsOn: []
+dependsOn:
+  - files_adapter
 status: complete
 createdAt: '2026-10-31T23:15:05.985Z'
-updatedAt: '2026-10-31T23:50:43.165Z'
+updatedAt: '2026-12-24T19:37:13.259Z'

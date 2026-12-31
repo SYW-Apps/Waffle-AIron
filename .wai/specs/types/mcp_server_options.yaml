@@ -20,7 +20,15 @@ fields:
       this process's own entry file as stamped when the module loaded; none opts out, with nothing
       to compare against
     optional: true
+  - name: localDev
+    type: bool
+    description: >-
+      The server answers the local development server's /mcp: the hosted data-plane tools are
+      advertised without sdd_host_lock_project (the remote CLI's lock, which the dev server
+      refuses), and the answers keep their local wording (`wairon lock`, the dev page), never the
+      hosted one that recommends sdd_host_lock_project
+    optional: true
 methods: []
 sourcePath: src/mcp/server.ts
 createdAt: '2026-10-08T19:33:17.981Z'
-updatedAt: '2026-10-08T19:33:19.533Z'
+updatedAt: '2026-12-25T02:46:02.002Z'

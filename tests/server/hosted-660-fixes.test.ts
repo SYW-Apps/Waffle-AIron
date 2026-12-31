@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { seedSubsystem } from './helpers.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -59,6 +60,9 @@ function seedProject(): string {
     createdBy: { userId: 'u-admin', kind: 'human', issuer: 'local' },
   });
   createProject(cfg, MASTER, PROJECT, unit.id);
+  // A design below the L0, so the lock has something to approve.
+  seedSubsystem(existingProjectRoot(dataDir, PROJECT)!, 'core');
+  invalidateSpecCache();
   return unit.id;
 }
 

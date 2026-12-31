@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { onlyHumanMissing, seriesStoppedOnChanges } from '../../src/mcp/orchestrator.js';
+import { onlyHumanMissing } from '../../src/mcp/orchestrator.js';
+import { seriesStoppedOnChanges } from '../../src/models/lock.js';
 import type { DesignReview, LockReadiness } from '../../src/core/index.js';
 
 // When sdd_await_review tells the human they hold the next step: only their approval is missing (an

@@ -1,0 +1,17 @@
+kind: enum
+id: lock_route
+name: LockRoute
+description: 'Where a lock run went: this checkout''s own tree, or the hosted project it is bound to.'
+status: draft
+fields: []
+methods: []
+sourcePath: src/models/lock.ts
+values:
+  - name: local
+    description: The checkout's own tree
+  - name: hosted
+    description: >-
+      The hosted project the checkout is bound to (its binding, or WAIRON_REMOTE_URL and
+      WAIRON_REMOTE_PROJECT, with a credential for that instance)
+createdAt: '2026-12-25T05:26:39.323Z'
+updatedAt: '2026-12-25T05:26:39.895Z'

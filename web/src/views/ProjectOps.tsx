@@ -24,7 +24,7 @@ import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCar
 import { SharingTab } from './Sharing';
 import { CopyRef, FieldChanges, ReviewFindings } from './DevCockpit';
 import { SeverityCounts, useFindingRuling, type RuleFindings } from './ReviewCards';
-import { approveBlockLine, blockingCount, findingTarget, gateOf, REVIEW_GATES } from './reviewLogic';
+import { approveBlockLine, blockingCount, findingTarget, gateOf, lockAnswerText, REVIEW_GATES, type LockAnswer } from './reviewLogic';
 import {
   agentReviewLine,
   baselineLine,
@@ -37,6 +37,8 @@ import {
   parseMoved,
   refComponent,
   reviewMoved,
+  reviewStateMoved,
+  REVIEW_STATE_MOVED_LINE,
   toggled,
   type MovedSpec,
   type ScopeNode,
@@ -1199,14 +1201,33 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
     reload: () => review.reload(),
   });
 
+  // Approve and Lock name the identity of the review shown: a design that moved since is refused, and the review is read again.
+  async function refusedMoved(err: unknown): Promise<void> {
+    if (!reviewStateMoved(err)) throw err;
+    toast.bad(REVIEW_STATE_MOVED_LINE);
+    review.reload();
+  }
   async function approve() {
-    await post<DesignReview>('/web/projects/review/approve', { projectId });
+    const shown = review.data?.readiness.stateId;
+    if (!shown) return;
+    try {
+      await post<DesignReview>('/web/projects/review/approve', { projectId, expectedStateId: shown });
+    } catch (err) {
+      return refusedMoved(err);
+    }
     toast.ok('Approved');
     review.reload();
   }
   async function lock() {
-    await post('/web/projects/lock', { projectId });
-    toast.ok(`Locked ${projectId}`);
+    const shown = review.data?.readiness.stateId;
+    let answer: LockAnswer;
+    try {
+      answer = await post<LockAnswer>('/web/projects/lock', shown ? { projectId, expectedStateId: shown } : { projectId });
+    } catch (err) {
+      return refusedMoved(err);
+    }
+    // What the lock did: written, the record kept, or nothing to approve.
+    toast.ok(lockAnswerText(projectId, answer));
     review.reload();
   }
 

@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../utils/own.js';
 import type { ExportUsage, ExportUse } from './exports.js';
 import type { DeclaredExternal, MemberDeclarationFault } from './project.js';
 import type { ProducerStageVersion } from './stages.js';
@@ -357,7 +358,7 @@ export function narrowedToMember(consumer: ExternalConsumer, publicNames: readon
     .filter((u) => publicNames.includes(u.publicName) && u.members.includes(member))
     .map((u) => {
       // The specs that reach THIS member, when the use records them per member.
-      const reaching = u.memberSpecs?.[member];
+      const reaching = ownGet(u.memberSpecs, member);
       const { memberSpecs: _perMember, ...rest } = u;
       return { ...rest, members: [member], ...(reaching !== undefined ? { specs: [...reaching] } : {}) };
     });
@@ -383,7 +384,7 @@ export function narrowedToUses(consumer: ExternalConsumer, published: readonly E
     const names = [use.publicName, ...(use.formerNames ?? [])];
     for (const member of use.members) {
       // The member under its name now and every former one: a call an earlier rename left unresolved still breaks.
-      for (const spelled of [member, ...(use.formerMembers?.[member] ?? [])]) {
+      for (const spelled of [member, ...(ownGet(use.formerMembers, member) ?? [])]) {
         for (const name of names) {
           if (!consumerReaches(consumer, [name], spelled)) continue;
           for (const u of narrowedToMember(consumer, [name], spelled).uses ?? []) add(u);

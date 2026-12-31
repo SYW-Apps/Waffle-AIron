@@ -1,0 +1,21 @@
+kind: value-object
+id: reset_approval_line
+name: ResetApprovalLine
+description: >-
+  One line a written reset says of the approval of the projects it restored, and whether that line
+  says an approval is owed (never approved, stale, or not reported), so a client warns on it.
+status: draft
+subsystem: sdd_core
+fields:
+  - name: text
+    type: string
+    description: The line, worded once by the reset
+    optional: false
+  - name: owed
+    type: bool
+    description: The line says an approval is owed
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-25T09:53:05.951Z'
+updatedAt: '2026-12-25T09:53:06.488Z'

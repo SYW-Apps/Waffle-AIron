@@ -27,7 +27,14 @@ fields:
       against the design it would be reset to (the specs it would add, change, remove and move).
       Absent once the reset is written
     optional: true
+  - name: approval
+    type: RestoredApproval
+    description: >-
+      Once the reset is written: whether the lock record that came back certifies the approval
+      identity restored, design and policy (current), another one (stale: the design or the policy
+      moved after it), or none came back (absent). Absent in a dry run
+    optional: true
 methods: []
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:57.835Z'
-updatedAt: '2026-12-21T19:12:19.621Z'
+updatedAt: '2026-12-25T00:37:15.244Z'

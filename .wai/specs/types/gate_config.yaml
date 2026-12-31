@@ -36,8 +36,11 @@ fields:
     type: list<PackSelection>
     description: >-
       The packs the project selects, by name, declared version and scope, as .wai/project.yaml
-      states them — what the project CHOSE. What a selection resolves to (the pack's content) is a
-      build input, recorded in .wai/inputs.lock.yaml, never part of the approval.
+      states them — what the project CHOSE. The name is the one the entry writes, a path entry's its
+      file's stem, and never the name of the pack it loads, on purpose: recorded approvals hold it,
+      and naming it otherwise would move every one that still holds. What a selection resolves to
+      (the pack's content) is a build input, recorded in .wai/inputs.lock.yaml, never part of the
+      approval.
     optional: true
   - name: catalogueFolder
     type: string
@@ -64,4 +67,4 @@ fields:
 methods: []
 sourcePath: src/core/rules/approval-identity.ts
 createdAt: '2026-09-15T10:51:01.644Z'
-updatedAt: '2026-12-12T19:18:54.300Z'
+updatedAt: '2026-12-26T18:09:50.789Z'

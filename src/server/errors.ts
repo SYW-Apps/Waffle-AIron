@@ -1,3 +1,5 @@
+import { shortIdentity } from '../models/lock.js';
+
 // Shared control-plane error classes. They live outside identity.ts so planes
 // that identity itself imports from (e.g. policy's IdP-config storage) can use
 // them without forming a module-level import cycle.
@@ -28,6 +30,30 @@ export class LockValidationError extends Error {
     super(`Cannot lock: the spec tree does not validate as-complete (${errors.length} error(s): ${[...new Set(errors.map((e) => e.code))].join(', ')}).`);
     this.name = 'LockValidationError';
   }
+}
+
+
+/**
+ * Raised when an approval (or a lock that is one) names the identity of the review
+ * its reviewer was shown, and the design moved since (maps to 409, carrying the
+ * identity as it now stands): an approval is only ever of the design its reviewer
+ * saw. Named ReviewError, as the core's review refusals are, so the planes answer
+ * both alike.
+ */
+export class ReviewStateMovedError extends Error {
+  readonly code = 'REVIEW_STATE_MOVED';
+  constructor(readonly expected: string, readonly stateId: string) {
+    super(
+      `REVIEW_STATE_MOVED: the design changed since the review was shown (shown ${shortIdentity(expected)}, now ${shortIdentity(stateId)}). `
+        + 'Nothing was recorded: read the review again, look at the new changes, and approve what it shows.',
+    );
+    this.name = 'ReviewError';
+  }
+}
+
+/** Refuse, recording nothing, when the identity as it stands is not the one the reviewer was shown. */
+export function assertReviewedState(expected: string, current: string): void {
+  if (expected !== current) throw new ReviewStateMovedError(expected, current);
 }
 
 /** Raised on the admin plane for a missing/insufficient admin credential (maps to 403). */

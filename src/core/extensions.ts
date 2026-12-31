@@ -261,6 +261,47 @@ export interface LoadedExtensions {
    * instead of one undifferentiated load error. Every code is error severity.
    */
   selectionFailures: PackSelectionFailure[];
+  /**
+   * Every entry of the configuration's extensions.packs in declared order, with
+   * the pack it loaded or why it loaded none. A built-in or a machine-wide pack
+   * is loaded for no entry and is not here; two entries that give one pack are
+   * both here, the later standing for it.
+   */
+  entries: PackEntryLoad[];
+  /**
+   * Every pack that did not load, a machine-wide one included: the one place to
+   * read which did not and why. A pack that loaded is never here, one that
+   * repeats a practice id included.
+   */
+  failures: PackLoadFailure[];
+}
+
+/**
+ * pack_load_failure: one pack the loader could not load, with why. When the load
+ * failed as a whole, before any pack was tried, the one failure that names no
+ * pack.
+ */
+export interface PackLoadFailure {
+  /** The pack as it was asked for: a selection's name, a path or module as written, a machine-wide pack's path. */
+  pack?: string;
+  /** Which layer asked for it. */
+  scope?: PackScope;
+  reason: string;
+}
+
+/**
+ * pack_entry_load: what one entry of extensions.packs loaded, as the loader
+ * recorded it while loading. The one answer to "which pack did this entry
+ * load": a pack answers to the name its own manifest gives, which neither a
+ * selection's name, a path's file name nor a module's name has to equal.
+ */
+export interface PackEntryLoad {
+  /** The configured entry as written. */
+  entry: PackSelection | string;
+  /** The pack it loaded, the same record LoadedExtensions.packs holds; absent when it loaded none. */
+  pack?: LoadedExtensions['packs'][number];
+  /** Why it loaded none, as the load error or the selection failure reports it. */
+  failure?: string;
 }
 
 /** What one pack contributed to the merged doctrine by itself. */
@@ -277,7 +318,7 @@ function contributionOf(out: LoadedExtensions, pack: string): PackContribution {
 }
 
 export function emptyExtensions(): LoadedExtensions {
-  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [] };
+  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [], entries: [], failures: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -292,13 +333,14 @@ export function findPackDeclaring(packsDir: string, name: string, except: string
   return packSources.findPackDeclaring(packsDir, name, except);
 }
 
-function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: LoadedPackScope, packDir: string): void {
+function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: LoadedPackScope, packDir: string): LoadedExtensions['packs'][number] {
   // The built-in pack's name is reserved: a project or global pack never takes it.
   if (scope !== 'builtin' && pack.name === BUILTIN_PACK_NAME) {
     throw new Error(`the pack name "${BUILTIN_PACK_NAME}" is reserved for the packs wairon ships; rename this pack`);
   }
   out.packNames.push(pack.name);
-  out.packs.push({ name: pack.name, ref, scope, version: pack.version });
+  const record = { name: pack.name, ref, scope, version: pack.version };
+  out.packs.push(record);
   // Later packs win on collision — pack order in project.yaml is precedence.
   const own = contributionOf(out, pack.name);
   Object.assign(out.profiles, pack.profiles);
@@ -337,6 +379,7 @@ function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, sc
   // field, order is meaning here (it is append order in the composed
   // instructions), so blocks are never deduped or overwritten on collision.
   for (const b of pack.instructions) out.instructions.push({ ...b, pack: pack.name });
+  return record;
 }
 
 export function loadExtensionPacks(refs: PackRef[], projectRoot: string): LoadedExtensions {
@@ -348,6 +391,8 @@ export function loadExtensionPacks(refs: PackRef[], projectRoot: string): Loaded
 /** One ref to load, or — for a candidate whose manifest is supplied — the manifest to merge in its place. */
 interface LoadItem extends PackRef {
   manifest?: ExtensionPack;
+  /** The configured entry this ref is loaded for; none for a built-in or a machine-wide pack. */
+  entry?: PackSelection | string;
 }
 
 /** A programmatic rule, merged and recorded with the pack it came from. */
@@ -356,21 +401,36 @@ function pushRule(out: LoadedExtensions, pack: string, rule: SddRule): void {
   contributionOf(out, pack).rules.push(rule);
 }
 
-/** Load one ref into the accumulated result; a failure is recorded as a load error, never thrown. */
-function loadRefInto(out: LoadedExtensions, { ref, scope, manifest: supplied }: LoadItem, projectRoot: string): void {
+/**
+ * Load one ref into the accumulated result and answer the pack it gave; a
+ * failure is recorded as a load error naming the entry, never thrown.
+ */
+function loadRefInto(
+  out: LoadedExtensions, { ref, scope, manifest: supplied, entry }: LoadItem, projectRoot: string,
+): Omit<PackEntryLoad, 'entry'> {
   try {
     if (supplied) {
       // A manifest supplied with a candidate (not on disk yet) is merged at its entry's position.
-      mergePack(out, supplied, ref, scope, path.resolve(projectRoot, ref));
+      const pack = mergePack(out, supplied, ref, scope, path.resolve(projectRoot, ref));
       for (const r of supplied.rules) pushRule(out, supplied.name, r);
-      return;
+      return { pack };
     }
     const target = resolvePackRef(ref, projectRoot);
     const manifest = readManifest(target, projectRoot);
-    mergePack(out, manifest, ref, scope, path.dirname(target));
+    const pack = mergePack(out, manifest, ref, scope, path.dirname(target));
     for (const r of manifest.rules) pushRule(out, manifest.name, r);
+    return { pack };
   } catch (e) {
-    out.errors.push(`Extension pack "${ref}" failed to load: ${e instanceof Error ? e.message : String(e)}`);
+    // A selection is named as written, beside where it resolved to.
+    const named = entry !== undefined && typeof entry !== 'string' ? `"${packEntryLabel(entry)}" (${ref})` : `"${ref}"`;
+    const failure = `Extension pack ${named} failed to load: ${e instanceof Error ? e.message : String(e)}`;
+    out.errors.push(failure);
+    out.failures.push({
+      pack: entry !== undefined && typeof entry !== 'string' ? entry.name : ref,
+      ...(scope !== 'builtin' ? { scope } : {}),
+      reason: failure,
+    });
+    return { failure };
   }
 }
 
@@ -419,13 +479,17 @@ function isCandidateEntry(entry: string | PackSelection, candidate: PackCandidat
  * store), project packs winning on collision, an unresolvable selection
  * recorded under its own code. With a candidate whose manifest is supplied,
  * that manifest is merged at the candidate entry's position instead of
- * resolving the entry. Writes nothing. Never throws.
+ * resolving the entry. Every configured entry is recorded with the pack it
+ * loaded or why it loaded none. Writes nothing. Never throws: a load that fails
+ * as a whole answers no pack, one load error, and every entry failed with it.
  */
 export function loadFor(config: ProjectConfig, candidate?: PackCandidate): LoadedExtensions {
   try {
     const projectRoot = getProjectRoot();
     const refs: LoadItem[] = [];
     const unresolved: PackSelectionFailure[] = [];
+    // The configured entries that resolve to nothing to load, by their position.
+    const unloaded = new Map<PackSelection | string, string>();
     const supplied = candidate?.manifest && !candidate.remove ? candidate.manifest : undefined;
 
     // Steps 3-5: the packs wairon ships come first, for every project; they apply nowhere
@@ -440,33 +504,50 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
     for (const entry of config.extensions?.packs ?? []) {
       // Step 5 (candidate half): a supplied manifest stands in for its entry.
       if (supplied && isCandidateEntry(entry, candidate)) {
-        refs.push({ ref: packEntryLabel(entry), scope: 'project', manifest: supplied });
+        refs.push({ ref: packEntryLabel(entry), scope: 'project', manifest: supplied, entry });
         continue;
       }
       // Legacy path/module ref — resolved as it always was.
       if (typeof entry === 'string') {
-        refs.push({ ref: entry, scope: 'project' });
+        refs.push({ ref: entry, scope: 'project', entry });
         continue;
       }
       // Step 1: a SELECTION resolved to a concrete pack, or why it could not be.
       const resolution = resolveSelection(entry, projectRoot);
       // A ref and a finding are not exclusive: drift resolves AND reports.
-      if (resolution.ref) refs.push({ ref: resolution.ref, scope: 'project' });
+      if (resolution.ref) refs.push({ ref: resolution.ref, scope: 'project', entry });
+      else unloaded.set(entry, resolution.failure?.message ?? `Pack "${packEntryLabel(entry)}" did not resolve.`);
       if (resolution.failure) unresolved.push(resolution.failure);
     }
 
     // Steps 4-5: each ref resolved, read, parsed and merged.
     const loaded = emptyExtensions();
-    for (const item of refs) loadRefInto(loaded, item, projectRoot);
+    const outcomes = new Map<PackSelection | string, Omit<PackEntryLoad, 'entry'>>();
+    for (const item of refs) {
+      const outcome = loadRefInto(loaded, item, projectRoot);
+      if (item.entry !== undefined) outcomes.set(item.entry, outcome);
+    }
+    // Step 7: every configured entry, in declared order, with what it loaded.
+    loaded.entries = (config.extensions?.packs ?? []).map((entry) => ({
+      entry, ...(outcomes.get(entry) ?? { failure: unloaded.get(entry) }),
+    }));
     // A declared-but-unresolvable pack is reported under its OWN code (absent /
     // wrong version / wrong content) rather than as a generic load error, because
     // the remedies differ. Never a silent skip: validation must not appear clean
     // while the declared doctrine is absent.
     loaded.selectionFailures.push(...unresolved);
+    for (const [entry, reason] of unloaded) loaded.failures.push({ pack: typeof entry === 'string' ? entry : entry.name, scope: 'project', reason });
     // Step 6.
     return loaded;
-  } catch {
-    return emptyExtensions();
+  } catch (e) {
+    // Step 8: never as a project without packs.
+    const failure = `Extension packs failed to load: ${e instanceof Error ? e.message : String(e)}`;
+    return {
+      ...emptyExtensions(),
+      errors: [failure],
+      failures: [{ reason: failure }],
+      entries: (config.extensions?.packs ?? []).map((entry) => ({ entry, failure })),
+    };
   }
 }
 
@@ -575,10 +656,8 @@ export function diagnoseProjectPacks(): PackDiagnosis {
 
     // Selections that do not resolve — reported with the same message the gate uses.
     const unresolved: PackDiagnosis['unresolved'] = [];
-    const selectedNames = new Set<string>();
     for (const entry of entries) {
       if (typeof entry === 'string') continue;
-      selectedNames.add(entry.name);
       const resolution = resolveSelection(entry, projectRoot);
       if (resolution.failure) {
         unresolved.push({ label: packEntryLabel(entry), message: `[${resolution.failure.code}] ${resolution.failure.message}` });
@@ -598,7 +677,11 @@ export function diagnoseProjectPacks(): PackDiagnosis {
       }
     }
 
-    const applying = new Set([...selectedNames, ...globalsApplied.map((p) => p.name)]);
+    // Step 10: which pack each configured entry loaded, by the pack's own name —
+    // a selection that loaded none counts under the name it gives (it is unresolved already).
+    const loadedByEntries = loadFor(config).entries.flatMap((e) =>
+      (e.pack ? [e.pack.name] : typeof e.entry === 'string' ? [] : [e.entry.name]));
+    const applying = new Set([...loadedByEntries, ...globalsApplied.map((p) => p.name)]);
     const notApplied = installed
       .filter((p) => !applying.has(p.name))
       .map((p) => ({ name: p.name, version: p.version, origin: p.origin }));

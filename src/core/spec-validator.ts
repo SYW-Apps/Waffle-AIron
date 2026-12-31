@@ -71,6 +71,7 @@ import {
   type TestsToRevisit,
 } from './source-analysis.js';
 import { getProjectRoot, pathExists } from '../utils/fs.js';
+import { PacksNotLoaded } from '../utils/errors.js';
 import { aiPathsAt } from '../config/paths.js';
 import { approvalKeyIn } from '../models/project-family.js';
 import {
@@ -559,7 +560,7 @@ function runOwnersGate(
   let treatAllAsComplete = false;
   let packSelections: PackSelection[] | undefined;
 
-  if (rulesOrOptions && ('scopeSubsystem' in rulesOrOptions || 'memberDepth' in rulesOrOptions || 'rules' in rulesOrOptions || 'projectType' in rulesOrOptions || 'extensions' in rulesOrOptions || 'treatAllAsComplete' in rulesOrOptions || 'family' in rulesOrOptions || 'packSelections' in rulesOrOptions)) {
+  if (rulesOrOptions && ('scopeSubsystem' in rulesOrOptions || 'memberDepth' in rulesOrOptions || 'rules' in rulesOrOptions || 'projectType' in rulesOrOptions || 'extensions' in rulesOrOptions || 'treatAllAsComplete' in rulesOrOptions || 'family' in rulesOrOptions || 'packSelections' in rulesOrOptions || 'rehearsal' in rulesOrOptions)) {
     const opts = rulesOrOptions as ValidationOptions;
     rules = opts.rules;
     projectType = opts.projectType ?? 'backend';
@@ -1383,26 +1384,37 @@ function packSelectionsOf(config: NonNullable<ReturnType<typeof loadProjectConfi
  * recorded pack). Writes nothing.
  */
 export function resolvedPacks(): Record<string, LockedPack> {
-  // Step 1: the project's own pack selections.
-  const config = loadProjectConfig();
-  const selected = (config?.extensions?.packs ?? []).map((entry) => (typeof entry === 'object' ? entry : undefined));
-  // Step 2: the packs those selections name, as loaded.
+  // Step 1: the project's own pack entries, in configured order.
+  const configured = loadProjectConfig()?.extensions?.packs ?? [];
+  // Step 2: the packs those entries name, as loaded.
   const extensions = loadProjectExtensions();
+  // A load that failed as a whole is never a project without packs.
+  const whole = extensions.failures.find((f) => f.pack === undefined);
+  if (whole) throw new PacksNotLoaded(whole.reason);
   // Step 3: each loaded pack's doctrine digest.
   const digests = packContents(extensions);
-  // Step 4: one LockedPack per selection that loaded.
+  // Step 4: one LockedPack per pack that loaded, by the pack's own name; a
+  // later entry that gives the same pack stands for it.
   const out: Record<string, LockedPack> = {};
+  const root = getProjectRoot();
   for (const pack of extensions.packs) {
     // The packs wairon ships are its own content, never a project's input.
     if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
-    const selection = selected.find((s) => s?.name === pack.name);
+    // Read against the entry the loader recorded the pack for, never a selection of the
+    // pack's name: the loader answers one record per configured entry, in their order.
+    const entry = configured[extensions.entries.findIndex((e) => e.pack === pack)];
+    const selection = typeof entry === 'object' ? entry : undefined;
+    // The bundled path relative to the project root: the record is committed,
+    // and an absolute path (or one inside an upgrade's rehearsal copy) would
+    // differ per checkout. A bundle ref is absolute, a path ref as written.
+    const relative = path.relative(root, path.resolve(root, pack.ref)).split(path.sep).join('/');
     out[pack.name] = {
       ...(selection?.version !== undefined ? { declared: selection.version } : {}),
       ...(pack.version !== undefined ? { resolved: pack.version } : {}),
       // The selection's recorded source, else the bundled path, else the install location's kind.
-      source: selection?.source ?? (pack.ref.replace(/\\/g, '/').includes('/.wai/packs/') ? pack.ref : 'installed'),
+      source: selection?.source ?? (`/${relative}`.includes('/.wai/packs/') ? relative : 'installed'),
       digest,
     };
   }

@@ -13,7 +13,7 @@ import * as hostCore from '../../src/server/adapters/core.js';
 import * as hostValidator from '../../src/server/adapters/validator.js';
 import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type StagePlacement } from '../../src/utils/fs.js';
 import { invalidateSpecCache, loadSystemSpec, saveSystemSpec } from '../../src/core/specs.js';
-import { mintUserToken, allow } from './helpers.js';
+import { mintUserToken, allow, seedSubsystem } from './helpers.js';
 import { runHostPermission } from '../../src/commands/host.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { PromotionOutcome, StageConsumerImpact } from '../../src/models/stages.js';
@@ -79,6 +79,8 @@ describe('hosted promotion over the request dispatch', () => {
     // The producer, with a ladder; two consumers pinning its staging stage by their hosted source.
     demoRoot = createProjectRecord(dataDir, 'demo').rootPath;
     runWithProjectRoot(demoRoot, () => hostCore.provisionProject('demo'));
+    // A design below the L0, so the lock has something to approve.
+    seedSubsystem(demoRoot, 'core');
     amendConfig(demoRoot, { stages: [{ name: 'dev' }, { name: 'staging' }, { name: 'prod' }] });
     for (const id of ['web', 'secret']) {
       const root = createProjectRecord(dataDir, id).rootPath;

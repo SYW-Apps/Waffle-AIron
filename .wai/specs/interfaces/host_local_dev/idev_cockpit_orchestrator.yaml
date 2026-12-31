@@ -8,8 +8,13 @@ methods:
   - name: run
     description: >-
       Run one human command the CLI handed the server (`lock`, `generate`, or `doctor`) and answer
-      what it printed. One command runs at a time: a second one while another runs is refused.
-    signature: 'run(sessionId: string, command: string, member?: string): async DevCommandResult'
+      what it printed. A lock is the human's approval, so it names the approval identity of the
+      review the page showed and locks only that design: a lock without one is refused, and a design
+      that moved since is refused by the lock itself (REVIEW_STATE_MOVED), nothing written. One
+      command runs at a time: a second one while another runs is refused.
+    signature: >-
+      run(sessionId: string, command: string, member?: string, expectedStateId?: string): async
+      DevCommandResult
     returns: async DevCommandResult
     params:
       - name: sessionId
@@ -23,6 +28,12 @@ methods:
         description: >-
           With lock only: the alias of a direct member project, locked at its own root as `wairon
           lock` run in its folder would
+        optional: true
+      - name: expectedStateId
+        type: string
+        description: >-
+          With lock, and required there: the approval identity of the review the page showed (the
+          served project's, or the member's at its own root)
         optional: true
     effect: write
   - name: approval
@@ -138,18 +149,28 @@ methods:
     effect: read
   - name: approve
     description: >-
-      The human's Approve: record their approval of the design as it stands (of a direct member
-      project's at its own root when one is named), so the agent can lock it. Refused, naming each
-      blocking finding, while agent review is on and the agent review of the design as it stands
-      names an open finding at or above the review gate: the page disables its Approve then. Nothing
-      is validated or locked here: the agent's lock does that, and refuses a design that moved after
-      this approval. Refused outside the local development server.
-    signature: 'approve(sessionId: string, member?: string): DesignReview'
+      The human's Approve: record their approval of the design the review showed them (of a direct
+      member project's at its own root when one is named), so the agent can lock it. The identity is
+      computed, compared with the one the review showed and recorded in one uninterrupted operation.
+      Refused with REVIEW_STATE_MOVED, recording nothing and naming the identity as it now stands,
+      when the design moved since that review was shown (another tab, an agent or an editor changed
+      it), so the page shows the new changes and asks again: an approval is only ever of the design
+      its reviewer saw. Refused, naming each blocking finding, while agent review is on and the
+      agent review of the design as it stands names an open finding at or above the review gate: the
+      page disables its Approve then. Nothing is validated or locked here: the agent's lock does
+      that, and refuses a design that moved after this approval. Refused outside the local
+      development server.
+    signature: 'approve(sessionId: string, expectedStateId: string, member?: string): DesignReview'
     returns: DesignReview
     params:
       - name: sessionId
         type: string
         description: The dev session
+      - name: expectedStateId
+        type: string
+        description: >-
+          The approval identity (<algorithm>:<digest>) of the review the human was shown: its
+          readiness.stateId at the root approved (the member's when one is named)
       - name: member
         type: string
         description: The alias of a direct member project, approved at its own root
@@ -256,4 +277,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-21T21:25:34.994Z'
+updatedAt: '2026-12-24T22:12:10.664Z'

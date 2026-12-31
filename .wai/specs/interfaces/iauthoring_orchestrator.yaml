@@ -3,7 +3,29 @@ name: Authoring Orchestrator Interface
 description: >-
   The gated write workflows behind the authoring portal. A write that violates an intrinsic rule
   throws with the rule codes and nothing reaches disk; a write that changes nothing writes nothing
-  and reports that it did not.
+  and reports that it did not. A write rehearsed on a private copy is judged there, before and
+  after, under the project's own rules, project type and extension packs, handed to the gate as
+  `wairon validate` hands them: no write is refused, and no finding named, for a rule the project
+  turned off. The packs are loaded at the project's real root, never from the copy, which may lack
+  what their code requires. One limit: in a part opened alone (its parent pinned) the rehearsal can
+  miss the parent's packs and never holds the parent's catalogue (core_orchestrator.rehearsalCopy),
+  so it can name false findings, leave out what those packs would report, and refuse a move for a
+  false error, dry and real; the same write made from the project that holds the part is judged
+  right. Each of these runs is marked a rehearsal (validation_options.rehearsal), so its result is
+  remembered nowhere once the copy is discarded.
+
+
+  One rule names the effects a write of a contract moves, in updateSpecGated and writeSpec alike, a
+  dry run and a real write alike. The answer compares, for every method the contract held before the
+  write and still holds, the effect in force before it with the one after it, both as the loader
+  resolves them, and names in a notice each one that differs while the write gives that method no
+  `effect`: the method, the effect before, the effect after, and that stating `effect` keeps it.
+  Where no effect is in force it says so in words, never as `none`, which is an effect. So a method
+  left without a source, on a signature type, on another source, on one that does not resolve or on
+  one in another project, and an effect the write unsets, are all this one comparison. The contract
+  after the write is read back where the write was made: from the rehearsal copy in a dry run, from
+  the tree in a real write. A dry run whose rehearsal failed says that the effects were not
+  compared.
 component: authoring_orchestrator
 methods:
   - name: updateSpecGated
@@ -66,9 +88,10 @@ methods:
       owns behaviour, which is exactly what the stereotype and dependency rules judge. The move is
       rehearsed on a private copy of the tree, judged before and after, as a spec move is: a dry run
       names the design findings the result will have, and a move that would leave a new error is
-      refused — the dry run with it — naming each one. On a refusal nothing is written and the
-      report names the rule plus where the methods could live instead, because a refusal that only
-      names the rule leaves the caller to search for a legal home by hand.
+      refused — the dry run with it — naming each one; a move whose rehearsal could not run is
+      refused too, by throwing that failure. On a refusal nothing is written and the report names
+      the rule plus where the methods could live instead, because a refusal that only names the rule
+      leaves the caller to search for a legal home by hand.
     signature: 'moveMethods(from: string, to: string, methods: list<string>, dryRun?: bool): MethodMoveReport'
     returns: MethodMoveReport
     params:
@@ -130,17 +153,20 @@ methods:
       it, so the deletion takes its subtree (spec_index.subtreeOf): a contract its implementations,
       a component its contracts and the members it owns, a subsystem its components and types. A
       group is the exception: it takes no member with it, and it is refused while any member of any
-      kind (a type, a component or a subsystem) or any child group names it. When another spec still
-      references what would go (spec_index.referencesTo: a dependsOn or owns, a contract's local
-      implements entry naming an abstraction, a call, register or dispatch step, a type position and
-      the rest), the deletion is refused, naming each reference, because those are the error
-      findings (invalid references) the write itself would introduce — the same stance the gate
-      takes on every other write; `force` deletes anyway and answers the references it left
-      dangling, for a staged teardown. Every public name a consumer reaches what goes through is
-      read before anything goes (published), so the door can name the consumers the deletion breaks,
-      exactly as a rename does. The deletion is rehearsed on a private copy of the tree, judged
-      before and after, so the plan and the result name the design findings it brings (errors,
-      warnings and notices: an abstraction left with one implementer, say). `dryRun` answers the
+      kind (a type, a component or a subsystem) or any child group names it. When a spec the
+      deletion would remove or change lies in a part read from git (read-only here), or is one a
+      hosted request may not change, it is refused before anything is rehearsed or removed, the dry
+      run included. When another spec still references what would go (spec_index.referencesTo: a
+      dependsOn or owns, a contract's local implements entry naming an abstraction, a call, register
+      or dispatch step, a type position and the rest), the deletion is refused, naming each
+      reference, because those are the error findings (invalid references) the write itself would
+      introduce — the same stance the gate takes on every other write; `force` deletes anyway and
+      answers the references it left dangling, for a staged teardown. Every public name a consumer
+      reaches what goes through is read before anything goes (published), so the door can name the
+      consumers the deletion breaks, exactly as a rename does. The deletion is rehearsed on a
+      private copy of the tree, judged before and after, so the plan and the result name the design
+      findings it brings (errors, warnings and notices: an abstraction left with one implementer,
+      say), or say that they were not checked when the rehearsal could not run. `dryRun` answers the
       same plan — what would be removed, what references it, what it publishes, the tests to
       revisit, the findings it brings — and removes nothing. The tests that encode a removed method
       are found before anything goes, while the implementations that place them still exist.
@@ -219,4 +245,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-08T18:02:57.824Z'
+updatedAt: '2026-12-26T18:57:08.761Z'

@@ -1,9 +1,10 @@
 import { logger } from '../utils/logger.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
+import { computeApprovalId } from './validate.js';
 import { resolveTarget, checkpointAttached, checkpointsAttached, removeCheckpointAttached, resetAttached } from './remote.js';
 import { localApprover, takeCheckpoint, listCheckpoints, removeCheckpoint, resetDev } from './adapters/core.js';
-import { specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
+import { resetApprovalLines, specChangeLines, type Checkpoint, type ResetOutcome } from '../models/history.js';
 
 // ---------------------------------------------------------------------------
 // `wairon checkpoint [name] [--keep] | list | remove <name>` and
@@ -127,7 +128,8 @@ function printReset(outcome: ResetOutcome): void {
   else logger.info(`Dry run: dev would be reset to ${outcome.source}. Nothing was written.`);
   for (const project of outcome.projects) {
     const who = project.alias !== undefined ? `${project.alias} (${project.projectId})` : project.projectId;
-    console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}`);
+    const approval = project.approval !== undefined ? ` — approval ${project.approval}` : '';
+    console.log(`  ${who}: ${project.from}${project.key !== undefined ? ` (release key ${project.key.slice(0, 12)})` : ''}${approval}`);
     // A dry run: what the reset would change in its design (+ added, ~ changed, - removed, > moved).
     if (project.changes !== undefined) for (const line of specChangeLines(project.changes)) console.log(line);
   }
@@ -136,8 +138,9 @@ function printReset(outcome: ResetOutcome): void {
       ? 'Dev held changes no checkpoint held: they were discarded (--discard).'
       : 'Dev holds changes no checkpoint holds: the reset would discard them (--discard).');
   }
-  if (outcome.wrote) logger.info('The lock record came with the design: no new approval is owed.');
+  if (outcome.wrote) for (const line of resetApprovalLines(outcome)) (line.owed ? logger.warn : logger.info)(line.text);
 }
+
 
 /**
  * cli_runner.runReset — replace dev's design, for a family root its project
@@ -157,12 +160,14 @@ export async function runReset(source: string, discard?: boolean, dryRun?: boole
   assertProjectInitialized();
   // Step 5: who resets: the git author identity, else user@host.
   const by = localApprover().id;
-  // Step 6: reset dev (every refusal names its fix and exits non-zero).
+  // Steps 6-7: reset dev (every refusal names its fix and exits non-zero), the validator's
+  // approval identity handed over so a written reset judges each restored record as lock-check does.
   const outcome = resetDev({
     source,
     discard: discard === true,
     dryRun: dryRun === true,
     by,
+    identity: computeApprovalId,
     ...(via !== undefined ? { via } : {}),
   });
   // Step 7: what each project was, or would be, reset to.

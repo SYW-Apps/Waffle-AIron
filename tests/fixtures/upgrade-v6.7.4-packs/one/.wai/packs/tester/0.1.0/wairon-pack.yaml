@@ -1,0 +1,5 @@
+formatVersion: 1
+name: tester
+version: 0.1.0
+kind: declarative
+entry: pack.yaml

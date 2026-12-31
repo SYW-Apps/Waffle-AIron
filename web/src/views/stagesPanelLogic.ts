@@ -225,7 +225,18 @@ export function resetLines(outcome: ResetOutcome): string[] {
   if (outcome.discarded) {
     lines.push(outcome.wrote ? "Dev's unsaved changes were discarded." : 'Dev holds changes no checkpoint holds: resetting loses them.');
   }
+  if (outcome.wrote) lines.push(...restoredApprovalLines(outcome));
   return lines;
+}
+
+/**
+ * What a written reset says of each project's approval: the lines the reset itself worded
+ * (reset_outcome.approvalLines, the one wording the CLI prints too), never a copy of that wording here.
+ * A reset that answered none is never read as no approval owed.
+ */
+export function restoredApprovalLines(outcome: ResetOutcome): string[] {
+  if (outcome.approvalLines && outcome.approvalLines.length > 0) return outcome.approvalLines.map((l) => l.text);
+  return ['The reset did not report the approval of the projects it restored: check it before code follows the design.'];
 }
 
 /** The arguments of an sdd_checkpoint take: the name when one is typed, keep when asked. */

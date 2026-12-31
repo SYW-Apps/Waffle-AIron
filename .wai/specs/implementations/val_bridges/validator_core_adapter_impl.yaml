@@ -298,6 +298,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: memberSource
+  - name: scanInputs
+    narrative:
+      - stepNumber: 1
+        description: Call scanInputs on the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: scanInputs
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T17:02:31.465Z'
+updatedAt: '2026-12-24T19:38:52.278Z'

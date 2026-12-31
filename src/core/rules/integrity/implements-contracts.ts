@@ -1,5 +1,5 @@
 import { SddRule, type RuleContext } from '../types.js';
-import { isLocalEntry } from '../read-model.js';
+import { isLocalEntry, signatureSourceUnread } from '../read-model.js';
 import { canonicalTypeText, isTypeVocabulary, parseTypeExpression, type ComponentSpec, type MethodSignature, type TypeExpression } from '../../../models/index.js';
 
 /**
@@ -18,7 +18,7 @@ export const implementsContractsRule: SddRule = {
   name: 'implements-contracts',
   judges: 'design',
   description:
-    "A contract's `implements` lists what it realizes, each entry either a local abstract component or another project's extension point (`alias::name`). A local entry resolves to that abstract component's contract; an `alias::name` entry resolves to the export it names (a contained member's live table, or a declared external's pin). The contract must declare every method of each with the same params and returns, types compared semantically, never by spelling: the producer's own bare name and the consumer's `alias::name` (or the bare name its `use` imports) are one type. This holds at every level of a chain of abstractions: an abstraction's own contract that implements abstractions is exploded, declaring every method of each of them itself, so each abstraction is one complete contract and nothing inherits, and a manual edit that renames a method on an abstraction and not on what implements it is the mismatch reported here. A Portal that implements a Portal abstraction may leave a verb out by listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an `alias::name` reference resolves and names an entry exported with role implement is project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it resolves. A method whose abstraction side or implementer side states only a prose signature (no structured params) has no params to compare: its params are left uncompared and reported as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests sdd_derive_params, while its returns are still compared and a returns mismatch is still IMPLEMENTS_MISMATCH. The deadline policy is part of the shape: an implementer's method whose deadline policy differs from its abstraction's (an absent deadline read as none, on either side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an implementer that takes its signature from the abstraction with signatureFrom still states its own deadline, since signatureFrom never carries one. A method's scopes are part of the shape too: an implementer restating a method must carry the same scopes as its abstraction's (compared as sets of names, order and repeats ignored, an absent list read as empty on either side; an extension point's read from its pinned or live contract entry), else IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes reach every implementer Portal, where verb-scopes judges them against that Portal's schemes. Extra methods are the implementer's own and are not reported. Effects and dependency class are implements-compatibility's; conflicts between entries and where omits may stand are implements-consistency's.",
+    "A contract's `implements` lists what it realizes, each entry either a local abstract component or another project's extension point (`alias::name`). A local entry resolves to that abstract component's contract; an `alias::name` entry resolves to the export it names (a contained member's live table, or a declared external's pin). The contract must declare every method of each with the same params and returns, types compared semantically, never by spelling: the producer's own bare name and the consumer's `alias::name` (or the bare name its `use` imports) are one type. This holds at every level of a chain of abstractions: an abstraction's own contract that implements abstractions is exploded, declaring every method of each of them itself, so each abstraction is one complete contract and nothing inherits, and a manual edit that renames a method on an abstraction and not on what implements it is the mismatch reported here. A Portal that implements a Portal abstraction may leave a verb out by listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an `alias::name` reference resolves and names an entry exported with role implement is project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it resolves. A method whose abstraction side or implementer side states only a prose signature (no structured params) has no params to compare: its params are left uncompared and reported as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests sdd_derive_params, while its returns are still compared and a returns mismatch is still IMPLEMENTS_MISMATCH. A method whose signature source, on either side, signature-sources leaves unjudged (it reaches a project this run could not read) has neither params nor returns here: neither is compared and nothing is reported for them, while its deadline policy and scopes, which no source carries, still are. The deadline policy is part of the shape: an implementer's method whose deadline policy differs from its abstraction's (an absent deadline read as none, on either side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an implementer that takes its signature from the abstraction with signatureFrom still states its own deadline, since signatureFrom never carries one. A method's scopes are part of the shape too: an implementer restating a method must carry the same scopes as its abstraction's (compared as sets of names, order and repeats ignored, an absent list read as empty on either side; an extension point's read from its pinned or live contract entry), else IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes reach every implementer Portal, where verb-scopes judges them against that Portal's schemes. Extra methods are the implementer's own and are not reported. Effects and dependency class are implements-compatibility's; conflicts between entries and where omits may stand are implements-consistency's.",
   codes: [
     { code: 'IMPLEMENTS_MISMATCH', defaultSeverity: 'error', summary: "An interface implementing an abstraction or extension point lacks one of its methods (and does not list it in omits, where a Portal may), or declares one with different params, returns, deadline policy or scopes" },
     { code: 'IMPLEMENTS_PARAMS_UNCOMPARED', defaultSeverity: 'notice', summary: "An implemented method whose params could not be compared because the abstraction's or the implementer's side states only a prose signature; derive params with sdd_derive_params (returns are still compared)" },
@@ -45,12 +45,17 @@ export const implementsContractsRule: SddRule = {
         const ownType = foreign
           ? (t: string): string => respelled(t, (n) => (n.startsWith(`${alias}::`) ? lastName(n.slice(alias.length + 2)) : n))
           : expectedType;
-        // Steps 6-10: each method of the abstraction or extension point, declared alike.
+        // Steps 6-11: each method of the abstraction or extension point, declared alike.
         for (const expected of contract) {
           const own = intf.methods.find((m) => m.name === expected.name);
-          // Steps 7-8: a side that states only a prose signature has no params to compare. Its
+          // Step 7: a side whose signature comes from a project this run could not read has no
+          // params and no returns here, so neither is compared: the unread project is already
+          // reported. The scopes and the deadline policy are each side's own, and still are.
+          const expectedUnread = entryMethodUnread(ctx, point, expected);
+          const unread = expectedUnread || (own !== undefined && signatureSourceUnread(ctx, intf.id, own.signatureFrom));
+          // Step 8: a side that states only a prose signature has no params to compare. Its
           // params are left uncompared and reported once as a notice, the returns still compared.
-          const abstractionId = (ctx.interfacesByComponent.get(entry) ?? []).find((i) => i.methods.some((m) => m.name === expected.name))?.id ?? entry;
+          const abstractionId = contractDeclaring(ctx, entry, expected.name) ?? entry;
           const proseSide = own ? proseOnlySides(expected, own, abstractionId, intf.id) : [];
           if (own && proseSide.length > 0) {
             ctx.addIssue(
@@ -63,9 +68,10 @@ export const implementsContractsRule: SddRule = {
               { at: expected.name },
             );
           }
-          const differs = own ? difference(expected, own, expectedType, ownType, proseSide.length > 0) : 'is not declared';
+          // Step 9: whether it is declared alike.
+          const differs = own ? difference(expected, own, expectedType, ownType, { params: !unread && proseSide.length === 0, returns: !unread }) : 'is not declared';
           if (!differs) continue;
-          // Step 8: a verb this transport deliberately does not serve, between two Portals.
+          // Step 10: a verb this transport deliberately does not serve, between two Portals.
           const betweenPortals = point.abstraction?.componentType === 'Portal' && implementer?.componentType === 'Portal';
           if (!own && betweenPortals && (intf.omits ?? []).some((o) => o.method === expected.name)) continue;
           // The producer's rename trace: a former name this interface still declares is a rename to follow.
@@ -74,10 +80,14 @@ export const implementsContractsRule: SddRule = {
           const portalHint = !own && betweenPortals
             ? ' A Portal serves every verb of the Portal abstraction it implements, or lists the ones its transport deliberately does not serve in omits, each with a reason.'
             : '';
+          const signature = expectedUnread
+            ? `${expected.name}, taken from "${expected.signatureFrom}"`
+            : `${expected.name}(${(expected.params ?? []).map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${expected.returns}`;
+          // Step 11.
           ctx.addIssue(
             'error',
             'IMPLEMENTS_MISMATCH',
-            `Interface "${intf.id}" implements "${entry}", whose method "${expected.name}" ${differs === 'is not declared' ? 'it does not declare' : `it declares with ${differs}`}.${renamedFrom}${portalHint} An implementation of ${foreign ? 'an extension point' : 'an abstraction'} declares every method of it with the same signature: ${expected.name}(${(expected.params ?? []).map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${expected.returns}.`,
+            `Interface "${intf.id}" implements "${entry}", whose method "${expected.name}" ${differs === 'is not declared' ? 'it does not declare' : `it declares with ${differs}`}.${renamedFrom}${portalHint} An implementation of ${foreign ? 'an extension point' : 'an abstraction'} declares every method of it with the same signature: ${signature}.`,
             intf.id,
             draft,
             undefined,
@@ -123,6 +133,23 @@ function respelled(text: string, rename: (name: string) => string): string {
   return text.replace(/[A-Za-z_][A-Za-z0-9_-]*(?:(?:::|\.)[A-Za-z_][A-Za-z0-9_-]*)*/g, keep);
 }
 
+/** The contract of a component that declares a method, by id; undefined when none does. */
+function contractDeclaring(ctx: RuleContext, component: string, method: string): string | undefined {
+  return ctx.interfacesByComponent.get(component)?.find((i) => i.methods.some((m) => m.name === method))?.id;
+}
+
+/**
+ * Whether an entry's method takes its signature from a source this run could not
+ * read (signatureSourceUnread), asked for the abstraction's contract that stores
+ * it. An extension point's method comes with its signature from the pin or the
+ * live table, so it never is. implements-contracts and implements-consistency
+ * both leave the params and returns of such a method uncompared.
+ */
+export function entryMethodUnread(ctx: RuleContext, point: ExtensionPoint, method: { name: string; signatureFrom?: string }): boolean {
+  const contract = point.abstraction ? contractDeclaring(ctx, point.abstraction.id, method.name) : undefined;
+  return contract !== undefined && signatureSourceUnread(ctx, contract, method.signatureFrom);
+}
+
 /** Which sides of a method pair state only a prose signature (no structured params, no signatureFrom), each named by its contract id: the abstraction's (or the extension point's reference), the implementer's, or both. */
 function proseOnlySides(
   expected: Pick<MethodSignature, 'params'> & { signature?: string; signatureFrom?: string },
@@ -134,18 +161,18 @@ function proseOnlySides(
   return [...(prose(expected) ? [expectedId] : []), ...(prose(own) ? [ownId] : [])];
 }
 
-/** How an implementer's method differs from the extension point's; undefined when it does not. Types compare semantically. */
+/** How an implementer's method differs from the extension point's; undefined when it does not. Types compare semantically; `compared` says whether the params and the returns are there to compare. */
 function difference(
   expected: Pick<MethodSignature, 'params' | 'returns'>,
   own: Pick<MethodSignature, 'params' | 'returns'>,
   expectedType: (t: string) => string,
   ownType: (t: string) => string,
-  skipParams = false,
+  compared: { params: boolean; returns: boolean },
 ): string | undefined {
   const shape = (m: Pick<MethodSignature, 'params'>, as: (t: string) => string): string => (m.params ?? []).map((p) => `${as(p.type)}${p.optional ? '?' : ''}`).join(', ');
   const written = (m: Pick<MethodSignature, 'params'>): string => (m.params ?? []).map((p) => `${p.type}${p.optional ? '?' : ''}`).join(', ');
-  if (!skipParams && shape(expected, expectedType) !== shape(own, ownType)) return `params (${written(own)}) instead of (${written(expected)})`;
-  if (expectedType(expected.returns) !== ownType(own.returns)) return `returns ${own.returns} instead of ${expected.returns}`;
+  if (compared.params && shape(expected, expectedType) !== shape(own, ownType)) return `params (${written(own)}) instead of (${written(expected)})`;
+  if (compared.returns && expectedType(expected.returns) !== ownType(own.returns)) return `returns ${own.returns} instead of ${expected.returns}`;
   // The scopes are part of the shape, compared as sets of names, an absent list read as empty on either side.
   const scopeDiffers = scopesDiffer(expected as { scopes?: string[] }, own as { scopes?: string[] });
   if (scopeDiffers) return scopeDiffers;

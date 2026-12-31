@@ -61,6 +61,7 @@ import {
   crossProjectWriteRefusal,
   foreignSpecRefusal,
   missingSpecSentence,
+  listProjectRoots,
 } from './specs.js';
 import { extensionPointMethods } from './reference-reader.js';
 import { aiPathsAt } from '../config/paths.js';
@@ -75,7 +76,7 @@ import { WaironError } from '../utils/errors.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
 import { castingVoters, methodCodeNames, ownContractMethodNames, ownTypeMethodNames, siblingNamesOf, type VotingContract } from '../models/method-names.js';
 import { languageOfSourcePath } from '../models/code-model.js';
-import { aliasGrammarProblem, admits, declaredMembers, DesignDepthSchema, methodCasingFor, readExternalSource, type ExternalDeclaration, type ExternalSource, effectiveProjectId, memberLocationOf, parseMemberSource, requiredPolicies, EXTERNAL_ALIAS_RE, type InternalizeDestination, type MemberDeclaration, type MemberKind, type MemberStorage, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
+import { aliasGrammarProblem, admits, catalogueFolder, declaredMembers, DesignDepthSchema, methodCasingFor, readExternalSource, type ExternalDeclaration, type ExternalSource, effectiveProjectId, memberLocationOf, parseMemberSource, requiredPolicies, EXTERNAL_ALIAS_RE, type InternalizeDestination, type MemberDeclaration, type MemberKind, type MemberStorage, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 // extension_orchestrator: the installed packs a member's required packs are pinned from.
 import { listInstalledPacks, loadProjectExtensions } from './extensions.js';
 // The built-in subsystem profiles, so internalize stamps only a profile a subsystem can hold.
@@ -115,6 +116,7 @@ import {
   type Transport,
 } from '../models/index.js';
 import { ownGet } from '../utils/own.js';
+import * as YAML from 'yaml';
 
 // ---------------------------------------------------------------------------
 // Project provisioning (sdd_core, used by sdd_host)
@@ -4066,64 +4068,198 @@ function moveComponentSpec(id: string, target: string | undefined, subsystems: S
   return { ...report, files: [...new Set(files)], references };
 }
 
-/** What a rehearsal copy never carries: generated outputs, derived context, an unfinished transaction, the write lock. */
-const REHEARSAL_SKIPS: ReadonlySet<string> = new Set(['generated', 'docs', 'context', 'transactions']);
-
 /**
- * core_orchestrator.rehearsalCopy — a private copy of the bound project's
- * tree in a temporary folder, for a write to be rehearsed on and judged: its
- * .wai without what no judgement reads, a specs folder configured
- * outside .wai at the same place relative to the copy, and the folder of each
- * local part the project declares (contained, or a sibling beside it) with the
- * same leaves left out of its own .wai - so a write rehearsed into or out of a
- * part's subsystem reads the part as the real tree does. A part read from a
- * git checkout is never copied: nothing writes to it.
+ * What of a .wai a rehearsal copy does not carry: what no judgement reads (generated
+ * outputs, derived context, local state) and what a copy must never carry (an
+ * unfinished transaction, the write lock).
  */
-export function rehearsalCopy(): string {
-  const root = getProjectRoot();
-  const paths = aiPathsAt(root);
-  // The local parts the copy must carry, each at its place relative to the root.
-  const parts = (graph().nodes.find((n) => n.namespace === '')?.parts ?? [])
-    .filter((p) => p.storage !== 'git' && p.directory !== undefined)
-    .map((p) => ({ dir: p.directory!, rel: path.relative(root, p.directory!) }))
-    .filter((p) => p.rel !== '' && !path.isAbsolute(p.rel));
-  // A sibling part lies above the root (`../x`): the copy's root is nested as deep as the climb, so the declared source still resolves inside the temporary folder.
-  const climb = Math.max(0, ...parts.map((p) => { const segs = p.rel.split(path.sep); const stop = segs.findIndex((s) => s !== '..'); return stop < 0 ? segs.length : stop; }));
-  // Step 1.
-  const holder = ioFiles.makeTempDir(path.join(os.tmpdir(), 'wairon-rehearsal-'));
-  const dir = climb === 0 ? holder : path.join(holder, ...Array.from({ length: climb }, () => 'up'), 'root');
-  ioFiles.ensureDir(dir);
-  const copyWai = (from: string, to: string): void => {
-    ioFiles.copy(from, to, {
-      recursive: true,
-      filter: (src) => {
-        const top = path.relative(from, src).split(path.sep)[0];
-        return !REHEARSAL_SKIPS.has(top) && !top.startsWith('.spec-write.lock');
-      },
-    });
-  };
-  const wai = paths.root();
-  copyWai(wai, path.join(dir, path.relative(root, wai)));
-  for (const part of parts) {
-    const partWai = aiPathsAt(part.dir).root();
-    if (ioFiles.exists(partWai)) copyWai(partWai, path.join(dir, path.relative(root, partWai)));
-  }
-  const specs = paths.specsDir();
-  const rel = path.relative(root, specs);
-  if (!isWithinDir(wai, specs) && rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) && ioFiles.exists(specs)) {
-    ioFiles.copy(specs, path.join(dir, rel), { recursive: true });
-  }
-  // Step 2.
-  return dir;
+const REHEARSAL_SKIPS: ReadonlySet<string> = new Set(['generated', 'docs', 'context', '.local', 'transactions']);
+
+const skippedInWai = (entry: string): boolean => REHEARSAL_SKIPS.has(entry) || entry.startsWith('.spec-write.lock');
+
+/** A path's real location; of one that does not exist yet, its nearest existing folder's with the rest. */
+function realLocation(target: string): string {
+  const resolved = path.resolve(target);
+  if (ioFiles.exists(resolved)) return ioFiles.realPathNative(resolved);
+  const above = path.dirname(resolved);
+  return above === resolved ? resolved : path.join(realLocation(above), path.basename(resolved));
 }
 
-/** core_orchestrator.discardRehearsal — remove a copy rehearsalCopy made. */
+/** Where a rehearsal holds a real folder: one folder per drive (or network share), then its path below that root. */
+function rehearsalPlace(holder: string, real: string): string {
+  const drive = path.parse(real).root;
+  return path.join(holder, drive.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'root', path.relative(drive, real));
+}
+
+/** A folder a rehearsal copy carries for one project or part. */
+interface CarriedFolder {
+  from: string;
+  /** Its real location, which decides where in the copy it lies. */
+  real: string;
+  /** Whether the .wai skips apply to it. */
+  wai: boolean;
+}
+
+/**
+ * The folders a rehearsal carries of one project or part: its .wai, the specs
+ * folder it configures outside it and, of the bound project, its catalogue
+ * folder outside .wai.
+ */
+function carriedFoldersOf(directory: string, catalogue: string | undefined): CarriedFolder[] {
+  const paths = aiPathsAt(directory);
+  const wai = paths.root();
+  const outside = [paths.specsDir(), ...(catalogue === undefined ? [] : [path.resolve(directory, catalogue)])]
+    .filter((folder) => !isWithinDir(wai, folder));
+  return [wai, ...outside]
+    // Step 5.
+    .filter((folder) => ioFiles.exists(folder))
+    // A folder of the .wai keeps its place below it, however the .wai itself is reached.
+    .map((from) => ({ from, real: from === wai ? path.join(realLocation(directory), '.wai') : realLocation(from), wai: from === wai }));
+}
+
+/**
+ * Which paths of one carried folder are copied. A link is followed, but for one
+ * inside a specs folder (the spec scan follows none there), one that leads to a
+ * folder it lies in, however far above, or to one already being copied on the
+ * way to it, and one whose target is gone. `wanted` are the specs folders and
+ * the bound project's catalogue folder: one inside a skipped entry of the .wai
+ * is carried after all.
+ */
+function rehearsalFilter(folder: CarriedFolder, specsFolders: string[], wanted: string[] = specsFolders): (source: string) => boolean {
+  return (source) => {
+    const below = path.relative(folder.from, source);
+    if (below === '') return true;
+    if (folder.wai) {
+      const entry = below.split(path.sep)[0];
+      // Carried after all when a configured specs or catalogue folder lies in it.
+      if (skippedInWai(entry) && !wanted.some((s) => isWithinDir(path.join(folder.from, entry), s))) return false;
+    }
+    if (!ioFiles.lstat(source).isSymbolicLink()) return true;
+    if (specsFolders.some((s) => s !== source && isWithinDir(s, source))) return false;
+    let target: string;
+    try {
+      target = ioFiles.realPathNative(source);
+      if (!ioFiles.stat(target).isDirectory()) return true;
+    } catch {
+      return false;
+    }
+    for (let way = path.dirname(source); isWithinDir(folder.from, way); way = path.dirname(way)) {
+      if (isWithinDir(target, ioFiles.realPathNative(way))) return false;
+      if (way === folder.from) break;
+    }
+    return true;
+  };
+}
+
+/**
+ * The values of a configuration document that name a folder: the specs path, the
+ * bound project's catalogue path and each member's and external's source.
+ */
+function configuredPaths(document: YAML.Document, bound: boolean): YAML.Scalar[] {
+  const found: YAML.Scalar[] = [];
+  const take = (...keys: unknown[]): boolean => {
+    const node = document.getIn(keys, true);
+    const is = YAML.isScalar(node) && typeof node.value === 'string';
+    if (is) found.push(node as YAML.Scalar);
+    return is;
+  };
+  take('paths', 'specsDir');
+  if (bound) take('catalogue');
+  for (const section of ['members', 'externals']) {
+    const declarations = document.get(section);
+    if (!YAML.isMap(declarations)) continue;
+    for (const pair of declarations.items) {
+      const alias = YAML.isScalar(pair.key) ? pair.key.value : pair.key;
+      if (take(section, alias)) continue;
+      if (!take(section, alias, 'source') && !take(section, alias, 'source', 'path')) take(section, alias, 'path');
+    }
+  }
+  return found;
+}
+
+/**
+ * Step 7: name the carried folder wherever a configuration in the copy, read as
+ * written, would not lead to it. Only the value is replaced in the file's text.
+ * The specs path, and the bound project's catalogue path, are replaced even when
+ * they name no folder yet, so that a write never leaves the copy.
+ */
+function repointConfiguration(directory: string, holder: string, carried: ReadonlySet<string>, bound: boolean): void {
+  const file = aiPathsAt(rehearsalPlace(holder, realLocation(directory))).projectConfig();
+  if (!ioFiles.exists(file)) return;
+  const text = ioFiles.readText(file);
+  const document = YAML.parseDocument(text);
+  if (document.errors.length > 0) return;
+  const inCopy = rehearsalPlace(holder, realLocation(directory));
+  const written = [document.getIn(['paths', 'specsDir'], true), ...(bound ? [document.getIn(['catalogue'], true)] : [])];
+  let edited = text;
+  // Last first, so an earlier value's range still holds.
+  for (const node of configuredPaths(document, bound).sort((a, b) => b.range![0] - a.range![0])) {
+    const value = node.value as string;
+    const real = realLocation(path.resolve(directory, value));
+    if (!written.includes(node) && !carried.has(real)) continue;
+    const place = rehearsalPlace(holder, real);
+    if (path.resolve(inCopy, value) === place) continue;
+    const named = path.relative(inCopy, place).split(path.sep).join('/') || '.';
+    const [start, end] = node.range!;
+    // A block scalar's range takes its line end with it.
+    const tail = /\r?\n$/.exec(edited.slice(start, end))?.[0] ?? '';
+    edited = edited.slice(0, start) + JSON.stringify(named) + tail + edited.slice(end);
+  }
+  if (edited !== text) ioFiles.writeText(file, edited);
+}
+
+/**
+ * core_orchestrator.rehearsalCopy — a private copy, in a temporary folder, for a
+ * write to be rehearsed on and judged. It carries every project the scan reads
+ * live, each with its local parts, each in a folder of its drive as deep as it
+ * lies there, so that they find one another as the real trees do. Extension
+ * packs stay as written and are never loaded from it. No write on the copy, and
+ * no discarding of it, reaches a real file. Answers the bound project's root in
+ * the copy.
+ */
+export function rehearsalCopy(): string {
+  // Step 1: the bound project first; a part read from a git checkout is read there, never copied.
+  const roots = listProjectRoots();
+  const projects = roots.flatMap((root, index) => [
+    { directory: root.directory, catalogue: index === 0 && root.config ? catalogueFolder(root.config) : undefined },
+    ...root.parts.flatMap((p) => (p.storage !== 'git' && p.directory !== undefined ? [{ directory: p.directory, catalogue: undefined }] : [])),
+  ]);
+  // Step 2.
+  const holder = ioFiles.makeTempDir(path.join(os.tmpdir(), 'wairon-rehearsal-'));
+  // Step 3.
+  try {
+    // Step 4.
+    const existing = projects.filter((p) => ioFiles.exists(p.directory));
+    for (const project of existing) ioFiles.ensureDir(rehearsalPlace(holder, realLocation(project.directory)));
+    const folders = existing.flatMap((p) => carriedFoldersOf(p.directory, p.catalogue));
+    const specsFolders = existing.map((p) => aiPathsAt(p.directory).specsDir());
+    const wanted = [...specsFolders, ...existing.flatMap((p) => (p.catalogue === undefined ? [] : [path.resolve(p.directory, p.catalogue)]))];
+    // Step 6.
+    for (const folder of folders) {
+      const to = rehearsalPlace(holder, folder.real);
+      ioFiles.ensureDir(path.dirname(to));
+      ioFiles.copy(folder.from, to, { recursive: true, dereference: true, filter: rehearsalFilter(folder, specsFolders, wanted) });
+    }
+    // Step 7.
+    const carried = new Set([...existing.map((p) => realLocation(p.directory)), ...folders.map((f) => f.real)]);
+    for (const project of existing) repointConfiguration(project.directory, holder, carried, project.directory === roots[0].directory);
+    // Step 8.
+    return rehearsalPlace(holder, realLocation(roots[0].directory));
+  } catch (error) {
+    // Steps 9-10.
+    ioFiles.remove(holder);
+    throw error;
+  }
+}
+
+/**
+ * core_orchestrator.discardRehearsal — remove a copy rehearsalCopy made: the
+ * folder directly in the system's temporary folder that the root lies in.
+ */
 export function discardRehearsal(directory: string): void {
-  // Step 1: the copy, and the temporary folder that holds it (and the sibling parts beside it).
-  let holder = path.resolve(directory);
-  for (let up = 0; up < 8 && !path.basename(holder).startsWith('wairon-rehearsal-') && path.dirname(holder) !== holder; up++) holder = path.dirname(holder);
-  const own = path.basename(holder).startsWith('wairon-rehearsal-') ? holder : directory;
-  ioFiles.remove(own);
+  // Step 1.
+  const holder = path.relative(os.tmpdir(), path.resolve(directory)).split(path.sep)[0];
+  if (holder.startsWith('wairon-rehearsal-')) ioFiles.remove(path.join(os.tmpdir(), holder));
 }
 
 /** Steps 14-24 of moveSpec: a type, its export entries and every reference qualified by its subsystem. */

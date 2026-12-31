@@ -121,4 +121,16 @@ export interface CachedCodeModel {
   model: CodeModel;
   /** ISO 8601. */
   builtAt: string;
+  /**
+   * What the fingerprint and the build looked at, by absolute path: each path
+   * read or found absent, and each folder listed — the files the compiler reads
+   * itself among them through the fingerprint's stat of each.
+   */
+  reads?: { paths: string[]; listed: string[] };
+  /**
+   * The content fingerprint of those reads, taken after the build and kept only
+   * when none of them moved during it (so it names what the build read). The
+   * entry answers again only while they still fingerprint the same.
+   */
+  readsDigest?: string;
 }

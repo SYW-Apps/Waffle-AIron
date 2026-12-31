@@ -10,8 +10,8 @@ description: >-
 subsystem: sdd_host
 fields:
   - name: lock
-    type: DevCommand
-    description: '`wairon lock`, unattended.'
+    type: DevLockCommand
+    description: '`wairon lock --yes --state <id>`: the human''s lock of exactly the design the page showed.'
     optional: false
   - name: generate
     type: DevCommand
@@ -43,4 +43,4 @@ fields:
 methods: []
 sourcePath: src/server/dev-commands.ts
 createdAt: '2026-11-07T02:41:16.714Z'
-updatedAt: '2026-12-03T17:08:34.064Z'
+updatedAt: '2026-12-24T22:12:04.913Z'

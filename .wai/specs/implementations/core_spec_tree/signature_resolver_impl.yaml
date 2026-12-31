@@ -56,10 +56,11 @@ methods:
         description: >-
           Put the source's params and returns on the method — the source's are in force whatever the
           method stated — and, when the method declares no effect of its own and the source is a
-          contract method (this project's, or another project's export), the source's effect too: a
-          verb forwarding a pure method is itself pure, so a pure consumer may call it, and exports
-          and pins carry it. A signature type carries no effect. Record a resolved fact naming the
-          bound target
+          contract method (this project's, or another project's export), the source's effect too,
+          marked as inherited (method_signature.effectInherited), so no save writes it down as the
+          method's own: a verb forwarding a pure method is itself pure, so a pure consumer may call
+          it, and exports and pins carry it. A signature type carries no effect. Record a resolved
+          fact naming the bound target
         type: local
       - stepNumber: 8
         description: Done with this method
@@ -100,4 +101,4 @@ methods:
         outcome: SignatureResolution
 status: complete
 createdAt: '2026-10-03T19:32:24.468Z'
-updatedAt: '2026-12-07T18:28:50.154Z'
+updatedAt: '2026-12-26T17:34:07.082Z'

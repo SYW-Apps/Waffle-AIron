@@ -124,7 +124,8 @@ methods:
       Gather the project's OWN design identity (code linkage, readiness and timestamps left out) and
       its policy (project type, rule tuning, composition, network, pack selections), and compute the
       approval identity from them, with its parts. Every input is the bound project's own: never an
-      ancestor's state, never a member's, never anything it consumes.
+      ancestor's state, never a member's, never anything it consumes but an effect its contracts
+      inherit (interface_spec.designView).
     signature: 'computeApprovalId(): StateId'
     returns: StateId
     params: []
@@ -233,11 +234,13 @@ methods:
         optional: true
   - name: resolvedPacks
     description: >-
-      The bound project's selected extension packs as they resolve now, keyed by pack name: each
-      selection's declared version, the version its manifest resolved to, where it resolved from,
-      and its doctrine digest (approval_identity.packContents). What `wairon lock` and `wairon pack
-      sync` record in the inputs lock; a selection that does not load is left out (it is an input
-      debt, never a recorded pack). Writes nothing.
+      The extension packs that apply to the bound project as they resolve now, wairon's own left out
+      and machine-wide ones included, keyed by pack name: the version its selection declares, the
+      version its manifest resolved to, where it resolved from, and its doctrine digest
+      (approval_identity.packContents). What `wairon lock` and `wairon pack sync` record in the
+      inputs lock; a pack that does not load is left out (a selected one is an input debt, never a
+      recorded pack). Throws the reason when the load failed as a whole, so the recorded packs stay
+      as they are. Writes nothing.
     signature: 'resolvedPacks(): map<string, LockedPack>'
     returns: map<string, LockedPack>
     params: []
@@ -265,4 +268,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T10:38:10.865Z'
+updatedAt: '2026-12-26T18:32:29.348Z'

@@ -286,7 +286,7 @@ describe('the authoring tools say what they accepted', () => {
       kind: 'component', id: 'shop-orch',
       delta: { description: 'Runs the checkout workflow, restated', unset: ['basePath'] },
     });
-    expect(out).toContain('basePath — unset named a field the stored spec did not have');
+    expect(out).toContain('basePath — the stored spec, as wairon reads it, has no such field to unset');
   }, 60_000);
 
   // -------------------------------------------------------------------------

@@ -63,11 +63,19 @@ methods:
       the target project (the admin plane's lock is the approver's; a writer locks through the
       project lifecycle). The tree is validated as the lock would validate it (errors refuse). The
       admin plane's lock is a human approver's, so it approves the design as it stands as it locks,
-      as a local `wairon lock` does: no review is required. It locks through the same pre-authorized
-      workflow the lifecycle's lock runs (hosted_lock.execute), with the caller as approver. The
-      spec tree itself is never rewritten, and nothing is written below the project.
-    signature: 'lockProject(credential: string, project: string): LockRecord'
-    returns: LockRecord
+      as a local `wairon lock` does: no review is required, and the same rules hold — it takes the
+      approval through hosted_lock.requireApproval with the caller passed as the human approver (the
+      instance master credential when no subject was resolved), so a tree holding the L0 and nothing
+      below it, never approved, is not approved and nothing is written, and a published record that
+      already certifies this design and names this approver is kept byte for byte, nothing executed
+      and no review notice settled. Otherwise it locks through the same pre-authorized workflow the
+      lifecycle's lock runs (hosted_lock.execute), with the caller as approver, and settles the
+      project's review notices. It answers a ProjectActionOutcome (action project:lock):
+      nothingToApprove when the tree holds only its L0 (no record), kept with the record on file
+      when it already holds this approval and is published, else the record written. The spec tree
+      itself is never rewritten, and nothing is written below the project.
+    signature: 'lockProject(credential: string, project: string): ProjectActionOutcome'
+    returns: ProjectActionOutcome
   - name: generateDiagram
     description: >-
       Authenticate, bind the project scope, and return the rendered diagram artifact for the format;
@@ -358,4 +366,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-14T19:32:42.630Z'
+updatedAt: '2026-12-25T09:47:56.794Z'

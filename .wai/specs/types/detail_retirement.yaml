@@ -15,7 +15,8 @@ fields:
     type: list<string>
     description: >-
       The implementations whose `detail` was removed (at the implementation, on a method, or both),
-      by id. Each is a design change: its approval re-opens and the human re-locks
+      by id. None of them re-opens an approval for it: the approved digest reads only the keys the
+      schema knows, and `detail` is none of them
     optional: false
   - name: nowBinding
     type: list<string>
@@ -27,16 +28,18 @@ fields:
     optional: false
   - name: depthsMoved
     type: list<string>
-    description: Each subsystem, by id, whose designDepth of `narratives` became `implementations`
+    description: >-
+      Each subsystem, by id, whose designDepth of `narratives` became `implementations`. The depth
+      is a design field, so each re-opens its approval and the human re-locks
     optional: false
   - name: rulesDepthNarratives
     type: bool
     description: >-
-      True when project.yaml's rules.designDepth still says `narratives`. Reported, never written
-      here: project.yaml is the project's own configuration, so its author sets `implementations`
-      (sdd_update_rules, or the human's edit)
+      True when project.yaml's rules.designDepth was `narratives` and became `implementations` (for
+      a plan, would become it). The project's rules are part of the policy its approval covers, so
+      it re-opens the project's approval and the human re-locks
     optional: false
 methods: []
 sourcePath: src/core/narrative-repair.ts
 createdAt: '2026-12-07T07:11:42.347Z'
-updatedAt: '2026-12-07T07:15:44.343Z'
+updatedAt: '2026-12-26T16:48:31.819Z'

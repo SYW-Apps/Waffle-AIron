@@ -11,7 +11,7 @@ import { tempRoot, writeProject, writeV6Lock } from '../helpers/v6-project.js';
 // ---------------------------------------------------------------------------
 // v6_to_v7_tree_step plan step 21 and write step 19: the narrative `detail`
 // dial leaves the implementations, designDepth `narratives` becomes
-// `implementations`, both design changes, after the lock files.
+// `implementations`, the second a design change, after the lock files.
 // ---------------------------------------------------------------------------
 
 const now = '2026-12-07T00:00:00.000Z';
@@ -51,7 +51,7 @@ const subFile = (root: string): string => path.join(root, '.wai', 'specs', 'shop
 const stored = (file: string): Record<string, unknown> => parseYaml(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
 
 describe('the narrative detail retirement in the v6 to v7 upgrade', () => {
-  it('plans each rewrite as a design change, reporting the methods now binding, and writes nothing', () => {
+  it('plans each rewrite, only the moved depth as a design change, reporting the methods now binding, and writes nothing', () => {
     const root = projectWithDetail();
     writeV6Lock(root);
     const plan = upgrade.plan(root);
@@ -59,7 +59,8 @@ describe('the narrative detail retirement in the v6 to v7 upgrade', () => {
       const step = plan.steps[0];
       const detail = step.changes.filter((c) => c.description.startsWith('detail:') || c.description.startsWith('designDepth:'));
       expect(detail.map((c) => c.spec).sort()).toEqual(['shop-core', 'shop-db-impl']);
-      expect(detail.every((c) => c.design)).toBe(true);
+      // Removing `detail` moves no approved digest; a moved designDepth is design.
+      expect(detail.map((c) => [c.spec, c.design]).sort()).toEqual([['shop-core', true], ['shop-db-impl', false]]);
       expect(step.reported.join('\n')).toMatch(/shop-db-impl\.load: its written steps are now binding/);
     } finally {
       upgrade.discard(plan);

@@ -36,7 +36,14 @@ fields:
       On a hosting server: the project ids of the family's members the caller was authorized for;
       the family must be exactly these. Absent locally
     optional: true
+  - name: identity
+    type: ApprovalIdentityReader
+    description: >-
+      The approval identity of the project bound when called (the caller's validator
+      computeApprovalId): a written reset compares each project's restored lock record with it,
+      design and policy, as lock-check does
+    optional: false
 methods: []
 sourcePath: src/models/history.ts
 createdAt: '2026-12-19T23:51:55.038Z'
-updatedAt: '2026-12-19T23:51:55.648Z'
+updatedAt: '2026-12-24T22:20:58.415Z'

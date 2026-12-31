@@ -995,7 +995,9 @@ methods:
         condition: the project selects no packs
         onFalseStep: 9
       - stepNumber: 8
-        description: 'Nothing to fetch: report that nothing is selected, then record the (empty) packs'
+        description: >-
+          Nothing to fetch: report that nothing is selected, then record the packs that apply, none
+          or the machine-wide ones
         type: jump
         toStep: 18
       - stepNumber: 9
@@ -1065,8 +1067,9 @@ methods:
       - stepNumber: 18
         label: record
         description: >-
-          Resolve the selected packs as they load now: declared and resolved versions, source and
-          doctrine digest
+          Resolve the packs the project applies as they load now: declared and resolved versions,
+          source and doctrine digest. A load that failed as a whole ends the sync here with its
+          reason and a non-zero exit, the recorded packs left as they are
         type: call
         targetComponent: validator_portal
         targetMethod: resolvedPacks
@@ -1245,4 +1248,4 @@ lint:
           it as a plain exported function in src/utils, not behind any server portal.
 status: complete
 createdAt: '2026-07-14T20:10:02.916Z'
-updatedAt: '2026-12-11T12:03:10.701Z'
+updatedAt: '2026-12-26T18:32:43.101Z'

@@ -101,8 +101,9 @@ methods:
       (not ready, the series names why it stopped, and the latest agent review's verdict is not
       approved): only a human can say how to go on then, so a wait answers at once, and a hosted
       wait that ends there did not run out (its answer carries no next)
+    sourcePath: src/models/lock.ts
     symbol: seriesStoppedOnChanges
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-24T02:14:55.384Z'
+updatedAt: '2026-12-25T02:45:34.650Z'

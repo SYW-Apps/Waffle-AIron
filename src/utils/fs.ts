@@ -432,7 +432,20 @@ interface RequestScope {
    * Kept by every rebinding inside it; bound only under a stage placement.
    */
   hostedRecords?: HostedRecordRoot[];
+  /**
+   * The reading of older configurations a caller bound for its run: every
+   * parse of a stored .wai/project.yaml goes through it first. Only the upgrade
+   * binds one (upgrade_core_adapter); every rebinding inside it keeps it.
+   */
+  olderConfigReading?: OlderConfigReading;
 }
+
+/**
+ * A reading of older configurations: a stored configuration document answered
+ * in the form the running major's schema knows. It answers a new document and
+ * never changes the one it is given, which the file store may keep.
+ */
+export type OlderConfigReading = (document: unknown) => unknown;
 
 /** One hosting-server record a hosted promotion's impact reads as a possible consumer. */
 export interface HostedRecordRoot {
@@ -595,8 +608,8 @@ export function runWithProjectRoot<T>(dir: string, fn: () => T): T {
 
 /**
  * Bind a hosted request's root together with its reach (see RequestScope).
- * A hosted promotion's record listing is kept from the binding this one runs
- * in. Where the root's stages live is no part of the binding: the process's
+ * A hosted promotion's record listing, and a bound reading of older
+ * configurations, are kept from the binding this one runs in. Where the root's stages live is no part of the binding: the process's
  * stage placements answer it.
  */
 export function runWithProjectBinding<T>(
@@ -604,7 +617,7 @@ export function runWithProjectBinding<T>(
   reach: { topRoot: string; parentReach: boolean; narrowed?: boolean; unwritableRoots?: string[]; hostedLookup?: HostedRecordLookup; writeReach?: WriteReach },
   fn: () => T,
 ): T {
-  const hostedRecords = requestRootStore.getStore()?.hostedRecords;
+  const { hostedRecords, olderConfigReading } = requestRootStore.getStore() ?? {};
   return requestRootStore.run(
     {
       root: path.resolve(dir), topRoot: path.resolve(reach.topRoot), parentReach: reach.parentReach,
@@ -613,9 +626,43 @@ export function runWithProjectBinding<T>(
       ...(reach.hostedLookup ? { hostedLookup: reach.hostedLookup } : {}),
       ...(reach.writeReach ? { writeReach: reach.writeReach } : {}),
       ...(hostedRecords ? { hostedRecords } : {}),
+      ...(olderConfigReading ? { olderConfigReading } : {}),
     },
     fn,
   );
+}
+
+/** Each binding's twin with a reading of older configurations bound over it. */
+const readingBindings = new WeakMap<RequestScope, RequestScope>();
+
+/**
+ * Run `fn` with a reading of older configurations bound over the current
+ * binding (outside one, over the resolved project root). Every run over one
+ * binding with one reading shares ONE inner binding, so the spec index, which
+ * re-checks a tree on the first read of each binding, scans a tree once for all
+ * of them.
+ */
+export function runWithOlderConfigReading<T>(reading: OlderConfigReading, fn: () => T): T {
+  const outer = requestRootStore.getStore();
+  if (!outer) return requestRootStore.run({ root: getProjectRoot(), olderConfigReading: reading }, fn);
+  if (outer.olderConfigReading === reading) return fn();
+  let inner = readingBindings.get(outer);
+  if (inner?.olderConfigReading !== reading) {
+    inner = { ...outer, olderConfigReading: reading };
+    readingBindings.set(outer, inner);
+  }
+  return requestRootStore.run(inner, fn);
+}
+
+/** The reading of older configurations bound now, or null when none is: what a spec scan is kept with. */
+export function boundOlderConfigReading(): OlderConfigReading | null {
+  return requestRootStore.getStore()?.olderConfigReading ?? null;
+}
+
+/** A stored configuration document as it is to be parsed: through the bound reading of older configurations, or as it is. */
+export function configDocumentAsRead(document: unknown): unknown {
+  const reading = boundOlderConfigReading();
+  return reading ? reading(document) : document;
 }
 
 /** The records the host bound for a hosted promotion's consumer impact, or null when none was bound. */

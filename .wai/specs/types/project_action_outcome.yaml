@@ -32,7 +32,9 @@ fields:
     optional: true
   - name: lock
     type: LockRecord
-    description: The lock record, present when a project:lock completed.
+    description: >-
+      The lock record of a project:lock that completed with one: the one written, or the one kept
+      (kept). Absent when the lock found nothing to approve (nothingToApprove)
     optional: true
   - name: creation
     type: GovernedProjectCreation
@@ -47,7 +49,20 @@ fields:
       A project:clone executed in this call only: the new record, the plan applied and the packs the
       policy installed. Absent for a pending approval and for every other action.
     optional: true
+  - name: kept
+    type: bool
+    description: >-
+      A project:lock that kept the record on file, nothing written: the record already certified the
+      design and is published, and either it already names the approver this lock would record (the
+      same approval) or it stands as its own approval while the settings are not satisfied
+    optional: true
+  - name: nothingToApprove
+    type: bool
+    description: >-
+      A project:lock of a tree holding the L0 and nothing below it, never approved: there was
+      nothing to approve and nothing was written (no lock record)
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-12-14T07:29:15.159Z'
+updatedAt: '2026-12-25T09:52:36.565Z'

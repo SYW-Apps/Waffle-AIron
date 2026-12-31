@@ -14,13 +14,13 @@ description: >-
   or an ignored finding changes it without a new review. Agent reviews converge as a series since
   the last lock: each is a numbered round of a kind (full, delta or sweep), its findings carry
   stable series ids across rounds (the ledger), an approving delta round leaves a sweep owed, and a
-  series that reaches the round cap or whose blocking findings stop falling for two rounds stops,
-  handing the decision to the human. Rulings that ignore findings (ruleFindings) are the human's
-  alone, made from the CLI or a review page; a reviewer only carries one forward unchanged.
-  Readiness says whether the reviews the settings require exist and approve for the design as it
-  stands, naming each blocking finding, the round owed and whether the series stopped, and what
-  changed since the human last approved or locked. Approving is never locking: the lock is the
-  mechanical run an agent performs once readiness says it may.
+  series that reaches the round cap, or whose last three rounds all had blocking findings that did
+  not fall in number, stops, handing the decision to the human. Rulings that ignore findings
+  (ruleFindings) are the human's alone, made from the CLI or a review page; a reviewer only carries
+  one forward unchanged. Readiness says whether the reviews the settings require exist and approve
+  for the design as it stands, naming each blocking finding, the round owed and whether the series
+  stopped, and what changed since the human last approved or locked. Approving is never locking: the
+  lock is the mechanical run an agent performs once readiness says it may.
 subsystem: sdd_core
 group: core_approval
 componentType: Orchestrator
@@ -33,4 +33,4 @@ dependsOn:
   - spec_loader
 status: complete
 createdAt: '2026-11-07T02:37:25.763Z'
-updatedAt: '2026-12-22T01:40:28.204Z'
+updatedAt: '2026-12-26T11:36:17.468Z'

@@ -17,9 +17,15 @@ fields:
   - name: via
     type: string
     description: >-
-      The agent running this lock on the approver's behalf, by its own label: sdd_lock passes it.
-      The lock then carries out an approval instead of being one: it is refused unless the approval
-      settings in force are satisfied for the design as it stands, and never asks for confirmation.
+      The agent running this lock on the approver's behalf, by its own label (sdd_lock passes it).
+      The lock then carries out an approval instead of being one: it is refused, before anything is
+      written, unless the approval settings in force are satisfied for the design as it stands —
+      unless the record on file already certifies the captured identity: it then stands as its own
+      approval (its approver carried, so the record is kept as it is, outcome current, the owed
+      inputs still refreshed) while the settings would now ask for more — and never asks for
+      confirmation. The run reports itself as a LockRunReport written to the file
+      WAIRON_LOCK_REPORT_FILE names, never to its output; its summary names the approver it carries,
+      never the checkout's human
     optional: true
   - name: session
     type: string
@@ -27,7 +33,14 @@ fields:
       With --via: the MCP session running the lock, recorded so the lock reads whether its agent
       review came from that same session.
     optional: true
+  - name: state
+    type: string
+    description: >-
+      --state <id>: the approval identity of the review the human read (`wairon review` prints it);
+      the lock is refused, writing no record, when the design moved since (REVIEW_STATE_MOVED).
+      Local locks only
+    optional: true
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-07-24T18:06:34.277Z'
-updatedAt: '2026-12-03T20:01:53.338Z'
+updatedAt: '2026-12-25T07:49:30.929Z'

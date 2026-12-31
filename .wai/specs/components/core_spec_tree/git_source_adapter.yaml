@@ -20,6 +20,7 @@ owns: []
 dependsOn:
   - files_adapter
   - process_adapter
+  - git_head_adapter
 status: complete
 createdAt: '2026-10-02T20:19:23.835Z'
-updatedAt: '2026-12-22T02:01:40.593Z'
+updatedAt: '2026-12-24T19:37:49.704Z'

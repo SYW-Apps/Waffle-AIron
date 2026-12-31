@@ -148,12 +148,20 @@ methods:
         targetComponent: git_history_adapter
         targetMethod: readObjects
       - stepNumber: 5
-        description: No readable lock?
+        description: >-
+          No lock record that can hold? One `wairon upgrade` rewrote without carrying the approval
+          (upgraded.carried false) never holds: the upgrade could not prove the approved design
+          unchanged, and the bytes unchanged since its own commit would prove nothing about that
+          approval either
         type: branch
-        condition: there is no writer, or no readable format-4 lock record
+        condition: >-
+          there is no writer, no readable format-4 lock record, or the record's `upgraded` says the
+          approval was not carried
         onFalseStep: 7
       - stepNumber: 6
-        description: Answer not held, naming the missing or unreadable record
+        description: >-
+          Answer not held, naming the missing or unreadable record, or the approval the upgrade
+          could not carry, which one `wairon lock` gives again
         type: return
         outcome: 'not held: no lock'
       - stepNumber: 7
@@ -199,12 +207,15 @@ methods:
         description: >-
           Compare blob ids: every spec key with an equal blob holds by the allowance unread (the
           unchanged set); the others, added ones included, are the changed specs; every policy part
-          is unchanged when project.yaml's and each catalogue file's blob is equal
+          is unchanged when project.yaml's and each catalogue file's blob is equal. A record
+          carrying `upgraded` is given none of this: the writer may hold specs the upgrade itself
+          rewrote, so bytes unchanged since it prove nothing about the approval, and every spec file
+          and every policy file of the commit counts as changed
         type: local
       - stepNumber: 13
         description: Nothing to read?
         type: branch
-        condition: no spec and no policy file changed since the writer
+        condition: no spec and no policy file counts as changed
         onFalseStep: 15
       - stepNumber: 14
         description: Judge on the blob comparison alone
@@ -226,13 +237,14 @@ methods:
       - stepNumber: 17
         description: Policy to compute?
         type: branch
-        condition: a policy file changed
+        condition: a policy file counts as changed
         onFalseStep: 19
       - stepNumber: 18
         description: >-
           Compute the policy parts at the commit; a part whose parsed fields (rules: projectType and
           rules; composition; network; selections: extensions; catalogue: its files) equal the
-          writer's joins policyUnchanged; other fields (stages, history, externals) may move
+          writer's joins policyUnchanged, except under a record carrying `upgraded`, where none
+          does; other fields (stages, history, externals) may move
         type: call
         targetComponent: spec_validator
         targetMethod: policyPartsOf
@@ -640,4 +652,4 @@ methods:
         outcome: ProducerStageVersion
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-19T21:56:37.873Z'
+updatedAt: '2026-12-26T12:47:43.389Z'

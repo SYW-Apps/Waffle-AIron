@@ -120,7 +120,9 @@ methods:
       is no root here: the declaring project judges it against its pin. Served from the same cached
       scan as every other read, so it is never stale with it; the scan's freshness signature also
       covers each root's .wai/project.yaml and each part's directory (a git part by its pinned
-      commit), so an edit to a root's members, externals or parts re-scans.
+      commit), so an edit to a root's members, externals or parts re-scans. A scan is served only to
+      the reading of older configurations it was made under: one made without a reading, or under
+      another, is never handed to a caller that bound one, nor the other way round.
     signature: 'listProjectRoots(): list<ScannedProjectRoot>'
     returns: list<ScannedProjectRoot>
     params: []
@@ -255,4 +257,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-12T01:21:51.946Z'
+updatedAt: '2026-12-26T17:25:15.692Z'

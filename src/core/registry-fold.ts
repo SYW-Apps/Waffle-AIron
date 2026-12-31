@@ -85,6 +85,57 @@ function byOwner(byId: Map<string, ComponentSpec>, memberId: string): string | u
   return [...byId.values()].find((c) => c.owns.includes(memberId))?.id;
 }
 
+/** The implementation realizing the Store's receiving contract (`i<store>`, else its first), or undefined. */
+function storeImplementation(storeId: string, contracts: InterfaceSpec[], implementations: ImplementationSpec[]): ImplementationSpec | undefined {
+  const receiving = contracts.find((c) => c.component === storeId && c.id === `i${storeId}`) ?? contracts.find((c) => c.component === storeId);
+  return receiving ? implementations.find((i) => i.contract === receiving.id) : undefined;
+}
+
+/**
+ * Why the Registry's implementation-level linkage cannot all be kept on the
+ * Store's implementation, or undefined when it can. The Store's implementation
+ * holds one integration harness (simPath), one default conformance tier and
+ * one opaque `ext`, and each applies to every method it realizes:
+ *  - simPath: the Registry's is carried where the Store's names none (a
+ *    harness may cover several components); two distinct ones are refused;
+ *  - conformance and ext: never carried, since that would change what applies
+ *    to the Store's own methods, so they must already agree (unset counts).
+ * Joined lists (reaches, injectedParams) never conflict.
+ */
+function linkageConflict(
+  store: ComponentSpec,
+  contracts: InterfaceSpec[],
+  implementations: ImplementationSpec[],
+  leaving: ImplementationSpec[],
+): string | undefined {
+  if (leaving.length === 0) return undefined;
+  const target = storeImplementation(store.id, contracts, implementations);
+  const targetName = target ? `"${target.id}"` : `"${store.id}" (no implementation yet)`;
+  const conflicts: string[] = [];
+  const differ = (field: 'simPath' | 'conformance' | 'ext', label: string, unsetCounts: boolean): void => {
+    // Each distinct value, with the implementations naming it.
+    const values = new Map<string, string[]>();
+    const add = (value: unknown, who: string): void => {
+      if (!holds(value) && !unsetCounts) return;
+      const key = holds(value) ? JSON.stringify(value) : '';
+      values.set(key, [...(values.get(key) ?? []), who]);
+    };
+    add(target ? (target as Record<string, unknown>)[field] : undefined, targetName);
+    for (const impl of leaving) add((impl as Record<string, unknown>)[field], `"${impl.id}"`);
+    if (values.size <= 1) return;
+    const named = [...values].map(([v, who]) => {
+      const what = v === '' ? 'none' : field === 'ext' ? 'its own' : JSON.parse(v);
+      return `${who.join(', ')}: ${what}`;
+    });
+    conflicts.push(`${label} differ (${named.join('; ')})`);
+  };
+  differ('simPath', 'the integration harnesses (simPath)', false);
+  differ('conformance', 'the default conformance tiers', true);
+  differ('ext', 'the ext data', true);
+  if (conflicts.length === 0) return undefined;
+  return `its implementation's linkage cannot all be kept on its Store's, which holds one of each: ${conflicts.join(', and ')} — folding would drop one unnamed, so reconcile them by hand (one harness covering both, one tier, one ext) and fold again`;
+}
+
 /** Why the Registry cannot be folded into `store`, or undefined when it can. */
 function refusal(
   registry: ComponentSpec,
@@ -127,6 +178,11 @@ function refusal(
     const linked = (['bindings', 'router', 'settingBindings'] as const).filter((k) => holds((impl as Record<string, unknown>)[k]));
     if (linked.length > 0) return `its implementation "${impl.id}" carries ${linked.join(', ')}, which the fold does not merge onto the Store's implementation`;
   }
+  // Implementation-level linkage the Store's implementation holds one of: two
+  // distinct values cannot both be kept, so the fold is refused for the author
+  // to reconcile rather than keeping one and dropping the other unnamed.
+  const linkage = linkageConflict(store, contracts, implementations, implementations.filter((i) => own.some((c) => c.id === i.contract)));
+  if (linkage) return linkage;
   const methods = own.flatMap((c) => c.methods.map((m) => m.name));
   const twice = methods.filter((m, i) => methods.indexOf(m) !== i);
   if (twice.length > 0) return `two of its contracts declare ${[...new Set(twice)].join(', ')}`;
@@ -149,7 +205,22 @@ function refusal(
  * receiving contract the Registry's methods. So a plan refuses exactly what
  * the write, reading the tree the earlier folds left, refuses.
  */
-function planFold(view: { components: ComponentSpec[]; contracts: InterfaceSpec[] }, registry: ComponentSpec, store: string, joined: string[]): void {
+function planFold(view: { components: ComponentSpec[]; contracts: InterfaceSpec[]; implementations: ImplementationSpec[] }, registry: ComponentSpec, store: string, joined: string[]): void {
+  // The implementations first, while the contracts still say which are the
+  // Registry's: they go, and the Store's receiving one takes the harness the
+  // write carries onto it (so the next Registry's harness is judged against it).
+  const leavingContracts = new Set(view.contracts.filter((c) => c.component === registry.id).map((c) => c.id));
+  const leaving = view.implementations.filter((i) => leavingContracts.has(i.contract));
+  const harness = leaving.find((i) => i.simPath)?.simPath;
+  const target = storeImplementation(store, view.contracts, view.implementations);
+  view.implementations = view.implementations.filter((i) => !leavingContracts.has(i.contract));
+  if (harness && target && !target.simPath) {
+    view.implementations = view.implementations.map((i) => (i === target ? { ...i, simPath: harness } : i));
+  } else if (!target && leaving.length > 0) {
+    // The method move creates the Store's implementation; it carries the harness.
+    const receiving = view.contracts.find((c) => c.component === store && c.id === `i${store}`) ?? view.contracts.find((c) => c.component === store);
+    view.implementations.push({ id: `${store}_impl`, contract: receiving?.id ?? `i${store}`, methods: [], ...(harness ? { simPath: harness } : {}) } as unknown as ImplementationSpec);
+  }
   const retarget = (ids: string[], self: string): string[] => unique(ids.map((d) => (d === registry.id ? store : d))).filter((d) => d !== self);
   view.components = view.components.filter((c) => c.id !== registry.id).map((c) => {
     const next = { ...c, dependsOn: retarget(c.dependsOn, c.id), owns: retarget(c.owns, c.id) };
@@ -240,7 +311,8 @@ function retargetAllows(allows: LintAllow[] | undefined, from: string, to: strin
  * those specs go: the lint allows keyed on no moved method, and the
  * implementation-level code linkage its moved methods are realized under —
  * the injected parameters and the reaches (each joined), and the integration
- * harness (simPath) when the Store's implementation names none.
+ * harness (simPath) when the Store's implementation names none (two distinct
+ * ones are refused before the fold starts).
  */
 function carryLeftovers(gone: ReadonlySet<string>, storeId: string): void {
   const contracts = loadInterfaceSpecs();
@@ -266,6 +338,9 @@ function carryLeftovers(gone: ReadonlySet<string>, storeId: string): void {
     const joined = unique([...((next[key] as string[] | undefined) ?? []), ...left.flatMap((i) => ((i as Record<string, unknown>)[key] as string[] | undefined) ?? [])]);
     if (joined.length > ((next[key] as string[] | undefined) ?? []).length) { next[key] = joined as never; changed = true; }
   }
+  // One harness: the refusal saw to it that the Registry's and the Store's never
+  // differ, so the Registry's is carried only where the Store names none. (The
+  // default conformance tier and ext are refused unless they already agree.)
   const harness = left.find((i) => i.simPath)?.simPath;
   if (harness && !next.simPath) { next.simPath = harness; changed = true; }
   if (changed) saveSpec('implementation', next);
@@ -358,7 +433,7 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
 
   // Step 5: the tree a plan reads — the stored one, with each planned fold
   // applied as the write would apply it, so a plan refuses what the write refuses.
-  const view = { components, contracts };
+  const view = { components, contracts, implementations };
   const folded: FoldedRegistry[] = [];
   const refused: string[] = [];
 
@@ -366,7 +441,7 @@ export function foldWriteRegistries(apply: boolean): RegistryFold {
   for (const candidate of candidates) {
     const liveComponents = apply ? loadComponentSpecs() : view.components;
     const liveContracts = apply ? loadInterfaceSpecs() : view.contracts;
-    const liveImplementations = apply ? loadImplementationSpecs() : implementations;
+    const liveImplementations = apply ? loadImplementationSpecs() : view.implementations;
     const live = new Map(liveComponents.map((c) => [c.id, c]));
     const registry = live.get(candidate.id) ?? candidate;
 

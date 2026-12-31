@@ -1,3 +1,4 @@
+import { identity as shownIdentity } from '../../src/server/hosted-lock.js';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -24,7 +25,8 @@ import { approveDesign } from '../../src/server/projectlifecycle.js';
 import { AdminAuthError } from '../../src/server/errors.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import { resolveSecret } from '../../src/utils/secrets.js';
-import { seedChainedMember } from './helpers.js';
+import { seedChainedMember, seedSubsystem } from './helpers.js';
+import { lockProject as lifecycleLock } from '../../src/server/projectlifecycle.js';
 import { upgradeMembers as upgradeMemberRecords } from '../../src/server/members.js';
 import * as memberRegistration from '../../src/server/members.js';
 import type { HostConfig } from '../../src/server/types.js';
@@ -220,6 +222,33 @@ describe('git-backed projects (sdd_git)', () => {
 
   const projectRoot = () => path.join(dataDir, 'projects', 'demo');
 
+  it('a lock whose push failed is never kept: the same approver\'s retry publishes it, and only a published record is kept (R6.1)', { timeout: 60_000 }, () => {
+    admin.enableGit(cfg, ADMIN, 'demo', remote, 'main');
+    const root = projectRoot();
+    seedSubsystem(root, 'core');
+    invalidateSpecCache();
+    // The remote takes fetches and refuses pushes.
+    const hook = path.join(remote, 'hooks', 'pre-receive');
+    fs.writeFileSync(hook, '#!/bin/sh\necho refused >&2\nexit 1\n');
+    fs.chmodSync(hook, 0o755);
+    for (const lock of [() => lifecycleLock(cfg, ADMIN, 'demo'), () => admin.lockProject(cfg, ADMIN, 'demo')]) {
+      expect(lock).toThrow(/push/);
+      const onFile = runWithProjectRoot(root, () => hostCore.approvalRecord(root));
+      expect(onFile).not.toBeNull();
+      expect(onFile!.commitSha).toBeUndefined();
+    }
+    expect(git(['branch'], remote)).not.toContain('wairon/work');
+    // The remote takes pushes again: the same approver's retry publishes, never "kept".
+    fs.rmSync(hook);
+    const retry = lifecycleLock(cfg, ADMIN, 'demo');
+    expect(retry.kept).toBeUndefined();
+    expect(retry.lock?.commitSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(git(['branch'], remote)).toContain('wairon/work');
+    // Published, the same approver's next lock keeps it, on both doors.
+    expect(lifecycleLock(cfg, ADMIN, 'demo').kept).toBe(true);
+    expect(admin.lockProject(cfg, ADMIN, 'demo').kept).toBe(true);
+  });
+
   it('enable clones the repo onto the isolated working branch and writes git.json', () => {
     admin.enableGit(cfg, ADMIN, 'demo', remote, 'main');
     const root = projectRoot();
@@ -272,14 +301,15 @@ describe('git-backed projects (sdd_git)', () => {
   it('lock commits + pushes the working branch and records the commit + compare URL', { timeout: 30_000 }, () => {
     admin.enableGit(cfg, ADMIN, 'demo', remote, 'main');
     const root = projectRoot();
+    seedSubsystem(root, 'core'); // a design below the L0 to lock
 
     // Simulate an in-container edit to the spec tree.
     const idx = path.join(root, '.wai', 'specs', '.index.yaml');
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: edited in the container'));
     invalidateSpecCache();
 
-    approveDesign(cfg, ADMIN, 'demo');
-    const rec = admin.lockProject(cfg, ADMIN, 'demo');
+    approveDesign(cfg, ADMIN, 'demo', shownIdentity(cfg, 'demo'));
+    const rec = admin.lockProject(cfg, ADMIN, 'demo').lock!;
     expect(rec.status).toBe('ready');
     expect(rec.commitSha).toMatch(/^[0-9a-f]{40}$/);
     expect(rec.compareUrl).toContain('/compare/main...wairon');
@@ -511,12 +541,13 @@ describe('git-backed projects (sdd_git)', () => {
   it("the lock's auto-publish message references the validated StateId", () => {
     admin.enableGit(cfg, ADMIN, 'demo', remote, 'main');
     const root = projectRoot();
+    seedSubsystem(root, 'core'); // a design below the L0 to lock
     const idx = path.join(root, '.wai', 'specs', '.index.yaml');
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: stateid message test'));
     invalidateSpecCache();
 
-    approveDesign(cfg, ADMIN, 'demo');
-    const rec = admin.lockProject(cfg, ADMIN, 'demo');
+    approveDesign(cfg, ADMIN, 'demo', shownIdentity(cfg, 'demo'));
+    const rec = admin.lockProject(cfg, ADMIN, 'demo').lock!;
     const subject = git(['log', '-1', '--pretty=%s', 'wairon/work'], root);
     expect(subject).toContain('wairon lock: demo @');
     // The identity rendered `<algorithm>:<digest>`. The message used to

@@ -325,11 +325,11 @@ describe('a move between two homes writes the destination before removing the so
     const { root } = clinic('sibling');
     bind(root);
     const copy = rehearsalCopy();
-    const holder = path.dirname(copy);
-    expect(path.basename(holder)).toBe('up');
-    expect(fs.existsSync(path.join(path.dirname(holder), 'up', 'scheduling', '.wai'))).toBe(true);
+    // The part lies beside the copied root, as it lies beside the real one, in one folder of the temporary folder.
+    expect(path.relative(os.tmpdir(), copy).startsWith('wairon-rehearsal-')).toBe(true);
+    expect(fs.existsSync(path.join(path.dirname(copy), 'scheduling', '.wai'))).toBe(true);
     discardRehearsal(copy);
-    expect(fs.existsSync(path.dirname(holder))).toBe(false);
+    expect(fs.existsSync(path.join(os.tmpdir(), path.relative(os.tmpdir(), copy).split(path.sep)[0]))).toBe(false);
   });
 });
 

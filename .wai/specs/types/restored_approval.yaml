@@ -1,0 +1,30 @@
+kind: enum
+id: restored_approval
+name: RestoredApproval
+description: >-
+  What a written reset left of a project's approval, read from the lock record that came back with
+  its design: whether that record certifies the approval identity as it stands now — the project's
+  own design and its policy (rule tuning, composition, network, pack selections), compared whole as
+  lock-check compares it. A checkpoint may hold work in progress, so a reset never promises an
+  approval it did not bring.
+status: draft
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/history.ts
+values:
+  - name: current
+    description: >-
+      The lock record that came back certifies the approval identity restored, design and policy: no
+      new approval is owed
+  - name: absent
+    description: >-
+      No lock record came back (the source was never approved): approve and lock it before code
+      follows it
+  - name: stale
+    description: >-
+      The lock record that came back certifies another approval identity than the one restored — the
+      design or the policy moved after it was taken — or cannot be read, so it certifies nothing: a
+      new approval is owed
+createdAt: '2026-12-24T19:53:52.072Z'
+updatedAt: '2026-12-25T00:37:12.754Z'

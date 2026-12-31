@@ -12,9 +12,11 @@ description: >-
   history being the instance audit), and a hosted caller hands in the family members it authorized,
   which the family must equal. With git it refuses and names git's way (a checkpoint is a commit; a
   reset is a hotfix branch cut from the released version's stage branch commit). A reset restores an
-  approved state as it was recorded, its lock record with it, so no new approval is owed and it
-  never locks. It trusts its caller's authorization as the stage recorder does: a hosted caller
-  authorized the project and every member first.
+  approved state as it was recorded, its lock record with it, and answers per project whether that
+  record certifies the identity restored (current), another one (stale: a new approval is owed, the
+  design or the policy moved after it) or none came back (absent: never approved); it never locks.
+  It trusts its caller's authorization as the stage recorder does: a hosted caller authorized the
+  project and every member first.
 subsystem: sdd_core
 group: core_history
 componentType: Orchestrator
@@ -31,4 +33,4 @@ dependsOn:
   - approval_comparison
 status: complete
 createdAt: '2026-12-19T23:54:58.055Z'
-updatedAt: '2026-12-22T01:40:34.056Z'
+updatedAt: '2026-12-25T07:49:53.734Z'

@@ -151,7 +151,7 @@ methods:
       - stepNumber: 2
         description: Take them verbatim — an explicit flag always wins over any recorded or derived binding.
         type: jump
-        toStep: 7
+        toStep: 8
       - stepNumber: 3
         description: Read this checkout's recorded binding.
         type: call
@@ -161,40 +161,58 @@ methods:
         description: Was a binding recorded?
         type: branch
         condition: read returned a binding
-        onTrueStep: 7
+        onTrueStep: 8
         onFalseStep: 5
       - stepNumber: 5
         description: >-
-          Fall back to the agent's own MCP configuration — the point of the fallback: a developer
-          whose agent already works against a hosted project never types the connection twice, and
-          the two cannot drift onto different projects.
+          Does the root hold its own spec tree? Then nothing it did not choose explicitly routes it:
+          it stays local
+        type: branch
+        condition: the root holds an L0 of its own
+        onTrueStep: 12
+        onFalseStep: 6
+      - stepNumber: 6
+        label: projectConfig
+        description: >-
+          Fall back to the MCP configuration — for a checkout with no tree of its own, so a
+          developer whose agent already works against a hosted project never types the connection
+          twice; only an entry read from the project's own configuration (its .mcp.json or
+          .gemini/settings.json) counts, never a machine-wide one
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: detectHostedMcpSource
-      - stepNumber: 6
+      - stepNumber: 7
         description: Is there no hosted source anywhere?
         type: branch
-        condition: no hosted MCP entry was detected
-        onTrueStep: 10
-        onFalseStep: 7
-      - stepNumber: 7
+        condition: >-
+          no hosted MCP entry was detected, or the one detected was read from a machine-wide
+          configuration outside the root
+        onTrueStep: 12
+        onFalseStep: 8
+      - stepNumber: 8
         label: credential
         description: >-
           Resolve the credential for the chosen instance: the explicit flag, else the environment,
           else the token carried on the agent's MCP entry.
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Fall back to the machine's stored credential for that instance.
         type: call
         targetComponent: remote_binding_store
         targetMethod: readCredential
-      - stepNumber: 9
+      - stepNumber: 10
+        description: >-
+          Announce on stderr, before the caller acts, the hosted instance and project the command
+          acts on and what chose them (flags, the binding or the project's MCP configuration), so it
+          never acts on a hosted project unseen
+        type: local
+      - stepNumber: 11
         description: >-
           Return the resolved target, or null when no credential can be found for an
           otherwise-resolved instance — the caller reports how to obtain one.
         type: return
         outcome: resolved
-      - stepNumber: 10
+      - stepNumber: 12
         label: unattached
         description: >-
           Nothing resolves — this checkout is purely local, which is a normal state and not an error
@@ -248,21 +266,29 @@ methods:
         description: Was one recorded?
         type: branch
         condition: a binding was recorded
-        onTrueStep: 5
+        onTrueStep: 6
         onFalseStep: 3
       - stepNumber: 3
+        description: Does the root hold its own spec tree? Then only a recorded binding attaches it
+        type: branch
+        condition: the root holds an L0 of its own
+        onTrueStep: 6
+        onFalseStep: 4
+      - stepNumber: 4
+        label: projectConfig
         description: >-
           Report what the agent's MCP configuration points at instead, so an unattached checkout
           still explains where its agent is working.
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: detectHostedMcpSource
-      - stepNumber: 4
-        description: >-
-          Project a derived binding (source 'mcp-config') from the detected hosted entry, or null
-          when there is none.
-        type: local
       - stepNumber: 5
+        description: >-
+          Project a derived binding (source 'mcp-config') from the detected hosted entry when it was
+          read from the project's own configuration, or null when there is none (a machine-wide
+          configuration never attaches a project)
+        type: local
+      - stepNumber: 6
         label: report
         description: Return the binding and its provenance — never the credential.
         type: return
@@ -287,9 +313,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Lock the attached project on the instance, carrying a refusal back as such: the instance
-          refuses until the design is approved on the project's review page, and the refusal names
-          what is missing.
+          Lock the attached project on the instance, carrying a refusal back as such — as the agent
+          when one runs it, so the agent's lock is recorded as the agent's: the instance refuses
+          until the design is approved on the project's review page, and the refusal names what is
+          missing.
         type: call
         targetComponent: cli_remote_adapter
         targetMethod: lockRemoteProject
@@ -422,4 +449,4 @@ methods:
         targetMethod: resetRemoteDev
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-20T20:02:13.728Z'
+updatedAt: '2026-12-24T22:19:00.788Z'

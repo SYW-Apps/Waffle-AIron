@@ -7,7 +7,7 @@ import { isNewerVersion } from '../utils/version.js';
 import { compareOrdinal } from '../utils/canonical-json.js';
 import type { SddRule } from './rules/types.js';
 import { DeclarativePackSchema, packDirEntry, packDirEntryNames } from './packs-shared.js';
-import type { ExtensionPack, PackScope } from './extensions.js';
+import type { DeclarativePack, ExtensionPack, PackScope } from './extensions.js';
 
 // ---------------------------------------------------------------------------
 // pack_source_adapter — filesystem/module reads for extension packs. Pure I/O
@@ -144,6 +144,17 @@ export function resolvePackRef(ref: string, projectRoot: string): string {
 }
 
 /**
+ * A manifest read through its schema. One it refuses is propagated as each
+ * refused field's path and reason on one line, so the pack's author knows what
+ * to change; never the schema's issue list.
+ */
+function parseManifest(raw: unknown): DeclarativePack {
+  const result = DeclarativePackSchema.safeParse(raw);
+  if (result.success) return result.data;
+  throw new Error(result.error.issues.map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; '));
+}
+
+/**
  * Read a resolved target's pack manifest, deserializing it into a DeclarativePack
  * (with any programmatic rules attached): a *.yaml/*.yml target is parsed as YAML
  * (throwing on a missing/empty file); any other target is required as a CommonJS
@@ -155,12 +166,12 @@ export function readManifest(target: string, resolveFrom: string): ExtensionPack
   if (isYamlPath(target)) {
     const raw = readYamlFile(target);
     if (raw == null) throw new Error('file not found or empty');
-    return { ...DeclarativePackSchema.parse(raw), rules: [] };
+    return { ...parseManifest(raw), rules: [] };
   }
   const req = createRequire(path.join(resolveFrom, 'package.json'));
   const modRaw: unknown = req(target);
   const mod = ((modRaw as { default?: unknown })?.default ?? modRaw) as Record<string, unknown>;
-  const parsed = DeclarativePackSchema.parse({
+  const parsed = parseManifest({
     name: mod.name ?? target,
     version: mod.version,
     description: mod.description,

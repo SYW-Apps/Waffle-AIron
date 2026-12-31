@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../utils/own.js';
 import { files as ioFiles } from '../io/index.js';
 import { pathKey, type CallSiteFact, type FunctionBodyFact, type ImportBindingFact, type SourceFileFacts } from '../models/index.js';
 import { tokenizeRust, unionCallSites } from './rust-reader.js';
@@ -496,7 +497,7 @@ export function resolveRustBindings(projectRoot: string, files: SourceFileFacts[
   }
 
   const settle = (facts: SourceFileFacts, file: string, body: FunctionBodyFact, site: CallSiteFact): void => {
-    const bound = (name: string): ImportBindingFact | undefined => body.importBindings?.[name] ?? facts.importBindings?.[name];
+    const bound = (name: string): ImportBindingFact | undefined => ownGet(body.importBindings, name) ?? ownGet(facts.importBindings, name);
     const landed = (binding: ImportBindingFact | undefined): string | undefined => (binding && byPath.has(binding.from) ? binding.from : undefined);
     /** The file a path whose last segment is an item (or a module) lands in. */
     const landPath = (segments: string[]): string | undefined => {
@@ -526,13 +527,13 @@ export function resolveRustBindings(projectRoot: string, files: SourceFileFacts[
       if (site.inferredBy) {
         const { fn, unwrap } = site.inferredBy;
         const name = type[type.length - 1];
-        const settled = through.some(at => (byPath.get(at)?.functionBodies?.[fn] ?? []).some(b => b.container === name
+        const settled = through.some(at => (ownGet(byPath.get(at)?.functionBodies, fn) ?? []).some(b => b.container === name
           && (unwrap ? b.returnsSelf === 'result' || b.returnsSelf === 'option' : b.returnsSelf === 'plain')));
         if (!settled) { delete site.receiverType; delete site.inferredBy; return; }
       }
       site.lands = through;
     } else if (!site.member || (site.via !== undefined && /^[A-Z]/.test(site.via))) {
-      const binding = body.importBindings?.[site.member ? site.via! : site.name];
+      const binding = ownGet(body.importBindings, site.member ? site.via! : site.name);
       if (binding) { const through = landed(binding); site.lands = through ? [through] : []; }
     }
   };

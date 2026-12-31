@@ -34,6 +34,7 @@ function agentReview(list: ReviewFinding[], verdict: 'approved' | 'changes' = 'c
 const state = vi.hoisted(() => ({
   readiness: null as unknown as LockReadiness,
   ruled: [] as { stateId: string; reviewedAt: string; rulings: FindingRulingRequest[]; undo?: boolean }[],
+  approvals: 0,
   ruleResult: null as unknown,
   approveError: null as Error | null,
   configured: [] as unknown[],
@@ -57,6 +58,7 @@ vi.mock('../../src/commands/adapters/core.js', async (importOriginal) => {
     },
     approveDesign: () => {
       if (state.approveError) throw state.approveError;
+      state.approvals += 1;
       return { stateId: STATE, specs: {}, by: 'human', reviewer: { id: 'me', source: 'git' }, verdict: 'approved', at: AT };
     },
     ruleFindings: (stateId: string, reviewedAt: string, rulings: FindingRulingRequest[], undo?: boolean) => {
@@ -78,6 +80,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { out.push(args.join(' ')); });
   vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => { out.push(args.join(' ')); });
   state.ruled = [];
+  state.approvals = 0;
   state.configured = [];
   state.approveError = null;
   state.readiness = {
@@ -249,5 +252,23 @@ describe('wairon review — the review series', () => {
     state.readiness = { ...state.readiness, series: undefined };
     await runReview();
     expect(printed()).not.toContain('review series');
+  });
+});
+
+describe('wairon review approve --state (R1)', () => {
+  it('shows the command that approves exactly the design shown', async () => {
+    await runReview();
+    expect(printed()).toContain(`wairon review approve --state ${STATE}`);
+  });
+
+  it('refuses, recording nothing, when the design moved since the review the human read', async () => {
+    await expect(runReview('approve', [], { state: 'sha256:earlier' })).rejects.toThrow(/REVIEW_STATE_MOVED/);
+    expect(state.approvals).toBe(0);
+  });
+
+  it('approves when the design is still the one shown, and without --state approves it as it stands', async () => {
+    await runReview('approve', [], { state: STATE });
+    await runReview('approve', [], {});
+    expect(state.approvals).toBe(2);
   });
 });

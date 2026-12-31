@@ -140,6 +140,24 @@ methods:
       fs.watch on the directory without recursive; a watch that cannot start answers a stop function
       that does nothing, and an error after start closes it quietly. Each event calls onChange with
       the entry's name (an event without one passes the empty string).
+  - name: openReadTrace
+    narrative: []
+    intent: >-
+      Push a new trace with empty path and folder maps on the open traces and answer it. While open,
+      a reading call notes its path with its identity (absent, or its inode, size, modification and
+      change times, a folder marked), and a listing its folder with its entries (the names sorted, a
+      folder's marked), both taken before the call acts and only the first time.
+  - name: closeReadTrace
+    narrative: []
+    intent: Remove the trace from the open traces when it is there.
+  - name: markUntraceable
+    narrative: []
+    intent: Set the reason on every open trace that has none yet.
+  - name: movedSince
+    narrative: []
+    intent: >-
+      Take each noted path's identity and each listed folder's entries again, as the reading calls
+      took them, and answer the first that differs from what the trace noted.
 status: draft
 createdAt: '2026-10-31T23:15:19.163Z'
-updatedAt: '2026-12-07T18:27:09.587Z'
+updatedAt: '2026-12-24T22:31:58.252Z'

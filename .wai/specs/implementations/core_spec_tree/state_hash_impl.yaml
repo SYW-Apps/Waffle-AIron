@@ -47,7 +47,10 @@ methods:
           would hide a real design change from the digest.
         type: local
       - stepNumber: 8
-        description: Canonicalize the ordered specs (stable key ordering, normalized serialization)
+        description: >-
+          Canonicalize the ordered specs (stable key ordering, normalized serialization), without
+          the loader's mark on an inherited effect (method_signature.effectInherited), which is no
+          content of the tree
         type: local
       - stepNumber: 9
         description: Digest the canonical form into a StateId (algorithm and hex digest)
@@ -121,4 +124,4 @@ methods:
     symbol: computeOwnDesignStateId
 status: complete
 createdAt: '2026-07-04T12:54:31.981Z'
-updatedAt: '2026-11-19T21:55:42.297Z'
+updatedAt: '2026-12-26T17:34:17.435Z'

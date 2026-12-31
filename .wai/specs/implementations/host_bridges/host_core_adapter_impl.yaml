@@ -403,6 +403,13 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: hostedRoutes
+  - name: holdsDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: holdsDesign
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-24T01:29:34.712Z'
+updatedAt: '2026-12-25T07:50:13.836Z'

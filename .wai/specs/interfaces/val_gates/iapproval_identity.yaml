@@ -15,13 +15,14 @@ methods:
       built-in rule declares), the `composition` block, the `network` declaration when it makes one,
       the pack selections by name, declared version and scope, and the catalogue when there is one
       to state — the shared folder project.yaml names, and the tokens of the own catalogue's entries
-      the project reaches, by entry id. Nothing the project consumes enters it: wairon's built-in
+      the project reaches, by entry id. Nothing the project consumes enters it but an effect a
+      contract inherits from another project's method (interface_spec.designView): wairon's built-in
       rules (the release), a pack's resolved content, a consumed contract, a member's approval and a
-      shared catalogue's entries are build inputs, so a new release, a re-pin, a pack update, a
-      member's re-lock or an edit of a shared catalogue never re-opens an approval. The built-in
-      rules are read only to tell which severity overrides tune code findings; they are not
-      digested. Algorithm marker `sha256+design+policy`. Pure: the same inputs always give the same
-      identity.
+      shared catalogue's entries are build inputs, so, a change of such an effect aside, a new
+      release, a re-pin, a pack update, a member's re-lock or an edit of a shared catalogue never
+      re-opens an approval. The built-in rules are read only to tell which severity overrides tune
+      code findings; they are not digested. Algorithm marker `sha256+design+policy`. Pure: the same
+      inputs always give the same identity.
     signature: 'compute(design: StateId, builtinRules: list<SddRule>, gate: GateConfig): StateId'
     returns: StateId
     params:
@@ -103,4 +104,4 @@ previousIds:
   - igate_identity
 status: complete
 createdAt: '2026-09-15T10:53:01.174Z'
-updatedAt: '2026-12-02T21:08:21.842Z'
+updatedAt: '2026-12-26T18:32:24.963Z'

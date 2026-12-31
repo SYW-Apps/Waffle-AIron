@@ -1,0 +1,20 @@
+name: tester
+version: 0.1.0
+
+# Custom architectural profiles this pack contributes (example, commented):
+# profiles:
+#   my-profile:
+#     family: backend-like
+#     forbiddenStereotypes:
+#       - types: [Adapter]
+#         reason: "Domain components must not touch adapters directly."
+profiles: {}
+
+# Target language / platform tables (example, commented):
+# languages:
+#   rust:
+#     unsupportedFlow: {}
+languages: {}
+
+# Reusable, versioned architecture patterns:
+patterns: []

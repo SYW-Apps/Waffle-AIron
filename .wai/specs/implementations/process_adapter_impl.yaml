@@ -12,11 +12,15 @@ methods:
     intent: >-
       Run a program with arguments and answer its standard output as UTF-8 text. Throws as
       execFileSync does (a non-zero exit, a timeout, a missing program).
+    calls:
+      - files_adapter.markUntraceable
   - name: runShell
     narrative: []
     intent: >-
       Run a command line through the shell and answer its standard output as UTF-8 text. Throws as
       execSync does.
+    calls:
+      - files_adapter.markUntraceable
   - name: start
     narrative: []
     intent: >-
@@ -34,6 +38,8 @@ methods:
       options.input to its standard input when given, and answer its standard output as the raw
       bytes it wrote, never decoded. Throws as execFileSync does: a non-zero exit, a timeout, a
       missing program.
+    calls:
+      - files_adapter.markUntraceable
 status: draft
 createdAt: '2026-10-31T23:15:28.703Z'
-updatedAt: '2026-12-19T21:39:40.285Z'
+updatedAt: '2026-12-24T19:37:52.832Z'

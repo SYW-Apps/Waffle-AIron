@@ -29,7 +29,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, boundOlderConfigReading, configDocumentAsRead, type OlderConfigReading, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -607,15 +607,16 @@ interface MemberDeclarationRead {
 }
 
 /**
- * A root's configuration: its .wai/project.yaml read through the file store and
- * read as a configuration (the schema with its defaults); null when it has none
- * or it fails its schema.
+ * A root's configuration: its .wai/project.yaml read through the file store, put
+ * through the reading of older configurations a caller bound for its run when
+ * one is (as the configuration store puts it), and read as a configuration (the
+ * schema with its defaults); null when it has none or it fails its schema.
  */
 function configAt(dir: string): ProjectConfig | null {
   try {
     const file = specPathsAt(dir).projectConfig();
     if (!specPathExists(file)) return null;
-    return parseProjectConfigDocument(readTreeDocument(file));
+    return parseProjectConfigDocument(configDocumentAsRead(readTreeDocument(file)));
   } catch {
     return null;
   }
@@ -1528,7 +1529,7 @@ function referrerSpelling(text: string | undefined, rename: (name: string) => st
 
 /** One export method spelled as the referrer writes it: every named type through `rename`, no source of its own. */
 function spelledForReferrer(method: MethodSignature, rename: (name: string) => string): MethodSignature {
-  const { signatureFrom: _source, ...rest } = method;
+  const { signatureFrom: _source, effectInherited: _mark, ...rest } = method;
   return {
     ...rest,
     returns: referrerSpelling(method.returns, rename) ?? method.returns,
@@ -3439,7 +3440,7 @@ export function ineffectiveDeltaPaths(
           const present = (v: unknown): boolean => v !== undefined && !(Array.isArray(v) && v.length === 0);
           const had = isPlain(s) && present(s[name]);
           const still = isPlain(m) && present(m[name]);
-          if (!had) say(at(path, name), 'unset named a field the stored spec did not have');
+          if (!had) say(at(path, name), 'the stored spec, as wairon reads it, has no such field to unset (a key only its file holds goes with the next write that changes this spec)');
           else if (still) say(at(path, name), 'unset did not remove it');
         }
         continue;
@@ -3469,6 +3470,12 @@ export class SpecWorkspace {
 
   private cachedIndex: SpecIndex | null = null;
   private cachedDepth: number | null = null;
+  /**
+   * The reading of older configurations the cached scan was made under, or
+   * null: the same files read differently under another, so a scan is never
+   * served to a read bound to another one than its own.
+   */
+  private cachedReading: OlderConfigReading | null = null;
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
@@ -3541,8 +3548,24 @@ export class SpecWorkspace {
   dropIndexAfterSave(): void {
     // An in-place rewrite drops its held index once, at its end.
     if (this.holdingIndex) return;
+    this.forgetScan();
+  }
+
+  /** Drop the scan and its signature: the next read scans again, an unchanged document answered from its kept parse. */
+  private forgetScan(): void {
     this.dropIndex();
     this.cachedSignature = null;
+  }
+
+  /** Whether the cached scan was made under another reading of older configurations than the one bound now. */
+  private madeUnderAnotherReading(): boolean {
+    return this.cachedIndex !== null && this.cachedReading !== boundOlderConfigReading();
+  }
+
+  /** The diagnostics of the last scan. They are the scan's own: one made under another reading is made again first. */
+  issuesOfScan(): ValidationIssue[] {
+    if (this.madeUnderAnotherReading()) this.scanAll({ memberDepth: this.cachedDepth ?? undefined });
+    return this.loaderIssues;
   }
 
   private dropIndex(): void {
@@ -3565,6 +3588,8 @@ export class SpecWorkspace {
 
   scanAll(options?: SpecScanOptions): SpecIndex {
     const maxDepth = options?.memberDepth ?? Infinity;
+    // A scan made under another reading of older configurations never answers, whatever the TTL and the signature say.
+    if (this.madeUnderAnotherReading()) this.forgetScan();
     // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
     if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
@@ -3581,6 +3606,7 @@ export class SpecWorkspace {
 
     this.loaderIssues = [];
     this.cachedDepth = maxDepth;
+    this.cachedReading = boundOlderConfigReading();
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
@@ -3603,6 +3629,25 @@ export class SpecWorkspace {
     this.cachedInputSignature = treeSignature([], this.cachedInputFiles);
     this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
+  }
+
+  /**
+   * What the last scan read: every spec folder it walked (each project's and
+   * part's specs folder, wherever its configuration puts it) and the
+   * configuration and build-input files beside them, and whether the scan
+   * still stands for a read made now: made under the reading of older
+   * configurations bound now, and all of it still as the scan read it — the
+   * cache-hit test of the index (the tree's file signature against the one
+   * taken as each document was read), run now. Empty and not standing before
+   * a scan.
+   */
+  scannedInputs(): ScanInputs {
+    const standing = this.cachedIndex !== null
+      && !this.madeUnderAnotherReading()
+      && this.cachedSignature !== null
+      && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature
+      && treeSignature([], this.cachedInputFiles) === this.cachedInputSignature;
+    return { dirs: [...this.cachedSpecDirs], files: [...this.cachedConfigFiles, ...this.cachedInputFiles], standing };
   }
 
   /**
@@ -4619,10 +4664,15 @@ export class SpecWorkspace {
     }
   }
 
-  /** The file store's delete, pruning up to the specs folder the file lives in (its part's, for a part's file). */
-  private removeHome(file: string, kind: SpecDocumentKind): boolean {
+  /**
+   * The file store's delete, pruning up to the specs folder the file lives in
+   * (its part's, for a part's file). A dry run is refused exactly as the
+   * deletion would be, answers whether the document is there and removes nothing.
+   */
+  private removeHome(file: string, kind: SpecDocumentKind, dryRun?: boolean): boolean {
     this.assertHomeWritable(file);
     this.assertHomeInReach(file, kind, null);
+    if (dryRun) return pathExists(file);
     const part = this.partHolding(file)?.part;
     return removeSpecFile(file, part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir());
   }
@@ -5335,7 +5385,7 @@ export class SpecWorkspace {
     const targetGroup = group || index.types.find((t) => t.id === id || t.id === plainId)?.group;
     if (targetGroup) {
       const { localId: plainGroup } = splitNamespace(targetGroup);
-      const groupPath = index.paths.group[targetGroup] || index.paths.group[plainGroup];
+      const groupPath = ownGet(index.paths.group, targetGroup) || ownGet(index.paths.group, plainGroup);
       if (groupPath) {
         const localId = id.split('::').pop()!;
         return path.join(path.dirname(groupPath), `${localId}.yaml`);
@@ -5704,10 +5754,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteSubsystemSpec(id: string): boolean {
+  deleteSubsystemSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getSubsystemPath(id);
-    if (!this.removeHome(p, 'subsystem')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'subsystem', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5789,10 +5839,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteComponentSpec(id: string): boolean {
+  deleteComponentSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getComponentPath(id);
-    if (!this.removeHome(p, 'component')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'component', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5977,10 +6027,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteInterfaceSpec(id: string): boolean {
+  deleteInterfaceSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getInterfacePath(id);
-    if (!this.removeHome(p, 'interface')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'interface', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6047,10 +6097,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteImplementationSpec(id: string): boolean {
+  deleteImplementationSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getImplementationPath(id);
-    if (!this.removeHome(p, 'implementation')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'implementation', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6168,11 +6218,11 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteTypeSpec(id: string): boolean {
+  deleteTypeSpec(id: string, dryRun?: boolean): boolean {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
-    if (!this.removeHome(p, 'type')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'type', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6212,10 +6262,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteGroupSpec(id: string): boolean {
+  deleteGroupSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getGroupPath(id);
-    if (!this.removeHome(p, 'group')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'group', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6424,19 +6474,57 @@ export class SpecWorkspace {
    * arrays element by element where it kept every element.
    */
   strippedKeysOf(kind: WritableSpecKind, id: string): string[] {
+    const stored = this.storedReading(kind, id);
+    if (!stored) return [];
+    const out: string[] = [];
+    unknownKeysIn(stored.raw, stored.parsed, '', out);
+    return out;
+  }
+
+  /** One stored spec file, raw and as its level's schema reads it; null when there is none or it does not parse. */
+  private storedReading(kind: WritableSpecKind, id: string): { raw: unknown; parsed: unknown } | null {
     const file = kind === 'system' ? this.paths.specsSystem() : this.scanAll().paths[kind][id];
-    if (!file || !pathExists(file)) return [];
+    if (!file || !pathExists(file)) return null;
     let raw: unknown;
     try {
       raw = readSpecFile(file);
     } catch {
-      return [];
+      return null;
     }
-    const schema = SPEC_SCHEMAS[kind];
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) return [];
-    const out: string[] = [];
-    unknownKeysIn(raw, parsed.data, '', out);
+    const parsed = SPEC_SCHEMAS[kind].safeParse(raw);
+    return parsed.success ? { raw, parsed: parsed.data } : null;
+  }
+
+  /**
+   * The keys a delta's `unset` names, at the top level or on a method, that the
+   * stored FILE holds and the level's schema does not know (an implementation's
+   * retired `detail`). The parsed spec never held them, so the merge cannot see
+   * their removal: each is named with the path its change is reported at, the
+   * path strippedKeys would name it by, and the value the file holds.
+   */
+  private leftoverUnsets(kind: WritableSpecKind, id: string, delta: Record<string, unknown>): { path: string; filePath: string; value: unknown }[] {
+    const out: { path: string; filePath: string; value: unknown }[] = [];
+    const stored = this.storedReading(kind, id);
+    if (!stored) return out;
+    type Doc = Record<string, unknown>;
+    const collect = (unset: unknown, raw: Doc | undefined, parsed: Doc | undefined, at: string, fileAt: string): void => {
+      if (!Array.isArray(unset) || !raw || !parsed) return;
+      for (const name of new Set(unset)) {
+        if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(raw, name)) continue;
+        if (Object.prototype.hasOwnProperty.call(parsed, name)) continue;
+        out.push({ path: `${at}${name}`, filePath: `${fileAt}${name}`, value: raw[name] });
+      }
+    };
+    const raw = stored.raw as Doc;
+    const parsed = stored.parsed as Doc;
+    collect(delta.unset, raw, parsed, '', '');
+    const rawMethods = Array.isArray(raw.methods) ? (raw.methods as Doc[]) : [];
+    const parsedMethods = Array.isArray(parsed.methods) ? (parsed.methods as Doc[]) : [];
+    for (const item of Array.isArray(delta.methods) ? (delta.methods as Doc[]) : []) {
+      const index = rawMethods.findIndex((m) => m?.name === item?.name);
+      if (index < 0 || item.action === 'delete' || item.remove === true) continue;
+      collect(item.unset, rawMethods[index], parsedMethods[index], `methods.${String(item.name)}.`, `methods[${index}].`);
+    }
     return out;
   }
 
@@ -6463,16 +6551,16 @@ export class SpecWorkspace {
   }
 
   /** Delete one spec document of the named kind; false when none was stored. The L0 cannot be deleted. */
-  delete(kind: WritableSpecKind, id: string): boolean {
+  delete(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
     switch (kind) {
       case 'system':
         throw new Error('The L0 system spec cannot be deleted: it is the root every other spec hangs from.');
-      case 'subsystem':      return this.deleteSubsystemSpec(id);
-      case 'component':      return this.deleteComponentSpec(id);
-      case 'interface':      return this.deleteInterfaceSpec(id);
-      case 'implementation': return this.deleteImplementationSpec(id);
-      case 'type':           return this.deleteTypeSpec(id);
-      case 'group':          return this.deleteGroupSpec(id);
+      case 'subsystem':      return this.deleteSubsystemSpec(id, dryRun);
+      case 'component':      return this.deleteComponentSpec(id, dryRun);
+      case 'interface':      return this.deleteInterfaceSpec(id, dryRun);
+      case 'implementation': return this.deleteImplementationSpec(id, dryRun);
+      case 'type':           return this.deleteTypeSpec(id, dryRun);
+      case 'group':          return this.deleteGroupSpec(id, dryRun);
     }
   }
 
@@ -8365,6 +8453,10 @@ export class SpecWorkspace {
     // above sees nothing — but the TEXT is what the gate judges. It is a change.
     const referenceRespellings = this.referenceRespellingsOf(kind, id, mergeableDelta);
     for (const r of referenceRespellings) changes.push({ path: respelledField(kind, r.position), change: 'set', before: r.from, after: r.to });
+    // Step 16: a key only the stored file holds that an `unset` names is what the author asked
+    // for: a change, not a stripped key, and on its own enough to make the write (step 18).
+    const leftovers = this.leftoverUnsets(kind, id, { ...mergeableDelta, unset: unsetFields });
+    for (const key of leftovers) changes.push({ path: key.path, change: 'removed', before: summarizeValue(key.value) });
 
     // …and what the delta named that the write did NOT act on. The top-level
     // unknown-key refusal above cannot see one depth down, where the delta is
@@ -8375,7 +8467,8 @@ export class SpecWorkspace {
       canonicalMerged,
       canonicalStored,
       respellings,
-    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')));
+    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')))
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.path} — `)));
 
     // A write that changes nothing writes NOTHING and says so. Re-stamping
     // updatedAt and answering "Successfully updated" is how a delta that
@@ -8421,7 +8514,8 @@ export class SpecWorkspace {
     // The keys the stored FILE carries that the schema does not know: the
     // parse above already dropped them, and the save below re-serializes
     // through the schema, so without this they would vanish unannounced.
-    const stripped = this.strippedKeysOf(kind, id);
+    const stripped = this.strippedKeysOf(kind, id)
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.filePath}: `)));
     const warnings: string[] = [];
     if (gateNotices?.length) {
       const split = splitGateLines(gateNotices);
@@ -8660,7 +8754,7 @@ export class SpecWorkspace {
     for (const name of citedByMoved) {
       if (!sourceDeclares.has(name) || citedByKept.has(name)) continue;
       const bound = sourceImpls
-        .filter((impl) => impl.settingBindings?.[name] !== undefined)
+        .filter((impl) => ownGet(impl.settingBindings, name) !== undefined)
         .map((impl) => `${impl.id} binds it to ${impl.settingBindings![name]}`);
       out.push(`"${from}" declares setting "${name}", which no method left on it cites once the move is done: it may become SETTING_UNUSED there — cite it or remove it${bound.length ? ` (${bound.join('; ')}, left in place)` : ''}`);
     }
@@ -9691,7 +9785,7 @@ export function inspectLock(): TreeLockState | null {
 }
 
 export function getLoaderIssues(): ValidationIssue[] {
-  return current().loaderIssues;
+  return current().issuesOfScan();
 }
 
 export function clearLoaderIssues(): void {
@@ -9701,6 +9795,19 @@ export function clearLoaderIssues(): void {
 
 export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
   return current().scanAll(options);
+}
+
+/** What a spec scan read: the spec folders it walked and the configuration and input files beside them, by path. */
+export interface ScanInputs {
+  dirs: string[];
+  files: string[];
+  /** Whether the scan was made under the reading of older configurations bound now, and every spec document, folder and file it read is still as it read them. */
+  standing: boolean;
+}
+
+/** core_orchestrator.scanInputs — what the last scan of the bound project read: its spec folders and the configuration and input files beside them. */
+export function scanInputs(): ScanInputs {
+  return current().scannedInputs();
 }
 
 export function resolveSubprojectForNamespace(namespace: string): string | null {
@@ -10342,9 +10449,9 @@ export function saveSpec(kind: WritableSpecKind, spec: StoredSpec): string[] {
  * spec_loader.deleteSpec / icore_orchestrator.deleteSpec — delete one spec
  * document of the named kind; false when none was stored. The L0 is refused.
  */
-export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
+export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
   const workspace: SpecWorkspace = current();
-  return workspace.delete(kind, id);
+  return workspace.delete(kind, id, dryRun);
 }
 
 /**

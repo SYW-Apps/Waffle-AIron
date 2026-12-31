@@ -4,9 +4,10 @@ import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
-import { commitFailureContent } from './errors.js';
+import { commitFailureContent, ForbiddenError } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
 import { WEB_SESSION_PREFIX, describeDecision } from './types.js';
+import { seriesStoppedOnChanges } from '../models/lock.js';
 import {
   resolveProjectBinding,
   existingProjectRoot,
@@ -638,7 +639,16 @@ export async function dispatchProjectLifecycleTool(
         break;
       case 'sdd_host_lock_project':
         // The BOUND record (args ignored): a member's own lock, review page
-        // and status when a member is bound.
+        // and status when a member is bound. It is the remote CLI's human lock, which approves
+        // the design as it stands: refused on the local development server (its /mcp serves AI
+        // tools; the human locks through the page's review-bound Lock or the CLI) and for a web
+        // page session anywhere (a page locks through its review page, bound to the review shown).
+        if (cfg.devMode === true) {
+          throw new ForbiddenError('sdd_host_lock_project is the remote CLI\'s lock and is not served by the local development server: lock with the dev page\'s Lock, which locks the design its review shows, or run `wairon lock` in the project folder');
+        }
+        if (credential !== null && credential.startsWith(WEB_SESSION_PREFIX)) {
+          throw new ForbiddenError('a web page session does not lock through sdd_host_lock_project: lock from the project\'s review page, which binds the lock to the review it shows');
+        }
         value = lockProject(cfg, credential, projectId);
         break;
       case 'sdd_lock':
@@ -680,7 +690,7 @@ export async function dispatchProjectLifecycleTool(
         {
           const waited = Number(args.timeoutSeconds ?? 300);
           const ready = await readiness(cfg, credential, projectId, undefined, waited);
-          value = waitEndedUnready(ready, waited) ? { ...ready, next: HOSTED_WAIT_ENDED } : ready;
+          value = waitEndedUnready(ready, waited) ? { ...ready, next: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : ready;
         }
         break;
       case 'sdd_host_await_approval':
@@ -901,9 +911,14 @@ const HOSTED_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is
   + "Now make sure the human has your summary — what changed and what to look at — and that an approver approves it on the project's review page (`missing` names each piece still owed), then end your turn. "
   + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
 
+/** The same answer on the local development server, in its local wording: the human approves on the dev page or with `wairon review approve`. */
+const DEV_WAIT_ENDED = 'Not approved yet: the wait ended unapproved, which is a normal outcome — it is bounded (at most 300 seconds) so this session is never stuck. '
+  + 'Now make sure the human has your summary — what changed and what to look at — and that they approve it on the dev page or with `wairon review approve` (`missing` names each piece still owed), then end your turn. '
+  + 'When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again.';
+
 /** Whether a hosted wait ran (a timeout above 0) and ended unready, other than on a stopped review series (answered at once: the human decides). */
 function waitEndedUnready(readiness: LockReadiness, waited: number): boolean {
-  return !readiness.ready && waited > 0 && !hostCore.seriesStoppedOnChanges(readiness);
+  return !readiness.ready && waited > 0 && !seriesStoppedOnChanges(readiness);
 }
 
 /** The action sdd_checkpoint names: take, list or remove; anything else, or none, is a malformed call. */
@@ -1055,7 +1070,7 @@ export async function handleMcpRequest(
     }
 
     // Steps 31–32: every other tool dispatches into a fresh scoped MCP server.
-    const server = createScopedServer();
+    const server = createScopedServer(cfg.devMode === true);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

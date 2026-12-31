@@ -25,18 +25,18 @@ lint:
   allow:
     - code: INCOHESIVE_METHODS
       reason: >-
-        NOT the pure forwarder the rule now exempts, and this allow no longer claims to be one: 38
-        of its 96 narrated methods hold flow of their own, so it is a facade with workflows in it
+        NOT the pure forwarder the rule now exempts, and this allow no longer claims to be one: 44
+        of its 101 narrated methods hold flow of their own, so it is a facade with workflows in it
         rather than a switchboard. The allow stands on different ground, and stands permanently:
         this is the library's ONE entry point for embedders, and splitting it along the call groups
         would publish several entry points where the package deliberately has one.
       evidence:
         - >-
-          core_orchestrator_impl: 96 methods, all narrated; 38 hold a branch, switch, loop, try,
-          jump or throw step
-        - >-
           package.json: main ./dist/index.js, no exports map; src/index.ts:15 `export * from
           './core/index.js'`
+        - >-
+          core_orchestrator_impl: 101 methods, all narrated; 44 hold a branch, switch, loop, try,
+          jump or throw step
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-22T01:39:54.087Z'
+updatedAt: '2026-12-26T14:42:44.821Z'

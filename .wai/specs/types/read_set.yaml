@@ -1,0 +1,21 @@
+kind: value-object
+id: read_set
+name: ReadSet
+description: >-
+  What a traced computation looked at, by absolute path: each path it read or asked about, and each
+  folder it listed.
+status: draft
+subsystem: sdd_validator
+fields:
+  - name: paths
+    type: list<string>
+    description: Absolute paths read, stat'd or checked for existence, absent ones included
+    optional: false
+  - name: listed
+    type: list<string>
+    description: Absolute paths of the folders listed
+    optional: false
+methods: []
+sourcePath: src/core/content-fingerprint.ts
+createdAt: '2026-12-24T19:38:35.420Z'
+updatedAt: '2026-12-24T19:38:35.964Z'

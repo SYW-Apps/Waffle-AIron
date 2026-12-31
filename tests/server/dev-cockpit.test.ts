@@ -11,6 +11,10 @@ import { startDevSession } from '../../src/server/web-session.js';
 import { approval, approve, configure, family, familyProblem, findings, origin, producers, review, ruleFindings, run, settings } from '../../src/server/dev-commands.js';
 import { recordAgentReview as recordCoreAgentReview } from '../../src/core/index.js';
 import { devStatus } from '../../src/server/webproject.js';
+import { devCommandsFor } from '../../src/commands/host.js';
+import { configureInstance as hostedConfigureInstance, configureProject as hostedConfigureProject, settings as hostedSettings } from '../../src/server/approval-policy.js';
+import { lockProject as lifecycleLock, readiness as lifecycleReadiness } from '../../src/server/projectlifecycle.js';
+import { dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { cloneProject } from '../../src/core/index.js';
 import type { DevCommandResult, DevCommands, DevFamilyCommand } from '../../src/server/dev-commands.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -81,7 +85,7 @@ describe('dev cockpit (sdd_host)', () => {
   let root: string;
   let cfg: HostConfig;
   let session: string;
-  let calls: { name: string }[];
+  let calls: { name: string; state?: string }[];
   let lockImpl: () => Promise<DevCommandResult>;
   let gate: Promise<void> | null;
   let familyCalls: DevFamilyCommand[];
@@ -89,7 +93,7 @@ describe('dev cockpit (sdd_host)', () => {
   let savedConfig: string | undefined;
 
   const commands = (): DevCommands => ({
-    lock: () => { calls.push({ name: 'lock' }); return lockImpl(); },
+    lock: (_at, state) => { calls.push({ name: 'lock', state }); return lockImpl(); },
     generate: async () => { calls.push({ name: 'generate' }); if (gate) await gate; return ok('generate', ['generated']); },
     doctor: async () => { calls.push({ name: 'doctor' }); return ok('doctor', ['\u001b[32mhealthy\u001b[39m']); },
     upgrade: async () => ok('upgrade'),
@@ -203,9 +207,59 @@ describe('dev cockpit (sdd_host)', () => {
     });
   });
 
+  describe('the project\'s own approval settings on the dev server (R4.2)', () => {
+    it('sdd_lock and sdd_await_review judge by the settings `wairon approval` sets for the checkout, never the instance default', async () => {
+      configure(cfg, session, 'project', { approver: 'agent', agentReview: true });
+      expect(hostedSettings(cfg, 'local')).toMatchObject({ approver: 'agent', agentReview: true });
+      // The agent's lock (sdd_lock on the dev /mcp) is refused for want of the agent review the project asks for.
+      expect(() => lifecycleLock(cfg, session, 'local', 'claude-code')).toThrow(/agent review|No agent has reviewed/i);
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+      // The wait reads the same settings.
+      const ready = await lifecycleReadiness(cfg, session, 'local');
+      expect(ready.ready).toBe(false);
+      expect(ready.settings).toMatchObject({ approver: 'agent', agentReview: true });
+    });
+
+    it('the settings writers write what the readers read: the project write is the checkout\'s own, the instance default is refused (R4.2)', () => {
+      const written = hostedConfigureProject(cfg, session, 'local', { approver: 'agent', agentReview: true });
+      expect(written).toMatchObject({ approver: 'agent', agentReview: true });
+      // Every reader on the dev server reads the write back: the dev page, the lifecycle, the checkout.
+      expect(settings(cfg, session)).toMatchObject({ approver: 'agent', approverFrom: 'project', agentReview: true });
+      expect(hostedSettings(cfg, 'local')).toMatchObject({ approver: 'agent', agentReview: true });
+      // Nothing was written to the hosted policy the dev server never reads.
+      const policy = path.join(dataDir, 'approval-policy.json');
+      expect(fs.existsSync(policy) ? fs.readFileSync(policy, 'utf8') : '').not.toContain('"local"');
+      // A reset through the same writer is read back too.
+      hostedConfigureProject(cfg, session, 'local', {}, true);
+      expect(settings(cfg, session)).toMatchObject({ approver: 'human', agentReview: false });
+      // The instance default holds nowhere on the dev server: refused, writing nothing.
+      expect(() => hostedConfigureInstance(cfg, session, { approver: 'agent' })).toThrow(/no instance approval default/);
+      expect(settings(cfg, session).approver).toBe('human');
+    });
+
+    it('a lock of a served tree holding the L0 and nothing below it writes nothing (R5.9)', () => {
+      for (const entry of fs.readdirSync(path.join(root, '.wai', 'specs'), { withFileTypes: true })) {
+        if (entry.isDirectory()) fs.rmSync(path.join(root, '.wai', 'specs', entry.name), { recursive: true, force: true });
+      }
+      invalidateSpecCache();
+      const outcome = lifecycleLock(cfg, session, 'local', 'claude-code');
+      expect(outcome).toMatchObject({ status: 'completed', nothingToApprove: true });
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+    });
+
+    it('a timed-out wait answers in the local wording, never the hosted one (R4.9)', async () => {
+      const answer = await dispatchProjectLifecycleTool(cfg, session, 'local', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_await_review', arguments: { timeoutSeconds: 1 } } });
+      const text = JSON.stringify(answer?.result);
+      expect(text).toContain('dev page');
+      expect(text).toContain('wairon review approve');
+      expect(text).not.toContain("project's review page");
+      expect(text).not.toContain('sdd_host_lock_project');
+    }, 30_000);
+  });
+
   describe('approve', () => {
     it('records the human approval of the design as it stands, so the readiness turns ready', () => {
-      const approved = approve(cfg, session);
+      const approved = approve(cfg, session, review(cfg, session).readiness.stateId);
       expect(approved.by).toBe('human');
       expect(approved.stateId).toBe(identity());
       const state = review(cfg, session);
@@ -213,8 +267,32 @@ describe('dev cockpit (sdd_host)', () => {
       expect(state.readiness.approval?.stateId).toBe(identity());
     });
 
+    it('refuses the design the review showed once it moved, recording nothing, and approves the new one when it is shown (R1)', () => {
+      const shown = review(cfg, session).readiness.stateId;
+      // Another tab, an agent or an editor changes the design between the review and the Approve.
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'moved after the review was shown', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      let refusal: (Error & { code?: string; stateId?: string }) | undefined;
+      try { approve(cfg, session, shown); } catch (err) { refusal = err as Error & { code?: string; stateId?: string }; }
+      expect(refusal?.code).toBe('REVIEW_STATE_MOVED');
+      expect(refusal?.name).toBe('ReviewError');
+      expect(refusal?.stateId).toBe(identity());
+      expect(refusal?.stateId).not.toBe(shown);
+      const after = review(cfg, session);
+      expect(after.readiness.approval).toBeNull();
+      expect(after.readiness.stateId).toBe(identity());
+      // Shown again, the new design is the one approved.
+      expect(approve(cfg, session, after.readiness.stateId).stateId).toBe(identity());
+      expect(review(cfg, session).readiness.ready).toBe(true);
+    });
+
     it('stops counting once the design moved', () => {
-      approve(cfg, session);
+      approve(cfg, session, identity());
       runWithProjectRoot(root, () => {
         saveComponentSpec({
           id: 'worker', name: 'Worker', description: 'moved after the approval', subsystem: 'dom',
@@ -226,7 +304,7 @@ describe('dev cockpit (sdd_host)', () => {
     });
 
     it('is refused outside the local development server', () => {
-      expect(() => approve({ ...cfg, devMode: false }, session)).toThrow(/not the local development server/);
+      expect(() => approve({ ...cfg, devMode: false }, session, identity())).toThrow(/not the local development server/);
     });
   });
 
@@ -270,9 +348,11 @@ describe('dev cockpit (sdd_host)', () => {
       expect(out).toEqual({ command: 'doctor', ok: true, output: ['healthy'] });
     });
 
-    it('runs a lock for the whole design', async () => {
-      await run(cfg, session, 'lock');
-      expect(calls).toEqual([{ name: 'lock' }]);
+    it('runs a lock for the whole design, handed the identity the page showed, and refuses one that names none (R1.1)', async () => {
+      await expect(run(cfg, session, 'lock')).rejects.toThrow(/names the identity of the review it shows/);
+      expect(calls).toEqual([]);
+      await run(cfg, session, 'lock', undefined, identity());
+      expect(calls).toEqual([{ name: 'lock', state: identity() }]);
     });
 
     it('refuses an unknown command', async () => {
@@ -445,7 +525,7 @@ describe('dev cockpit (sdd_host)', () => {
     it('review refuses an alias that names no direct member project, and a part', () => {
       expect(() => review(cfg, session, 'nope')).toThrow(/no member project of that alias/);
       expect(() => review(cfg, session, 'part')).toThrow(/no member project of that alias/);
-      expect(() => approve(cfg, session, 'part')).toThrow(/no member project of that alias/);
+      expect(() => approve(cfg, session, identity(), 'part')).toThrow(/no member project of that alias/);
     });
 
     it('review and approve of a member project are read and recorded at its own root, tagged with its alias', () => {
@@ -453,25 +533,39 @@ describe('dev cockpit (sdd_host)', () => {
       const state = review(cfg, session, 'billing');
       expect(state.member).toBe('billing');
       expect(state.readiness.stateId).toBe(theirs);
-      const approved = approve(cfg, session, 'billing');
+      const approved = approve(cfg, session, state.readiness.stateId, 'billing');
       expect(approved.stateId).toBe(theirs);
       expect(review(cfg, session, 'billing').readiness.ready).toBe(true);
       // The served project's own approval never moved.
       expect(review(cfg, session).readiness.ready).toBe(false);
     });
 
+    it('refuses a member project\'s Approve once the member\'s design moved since its review was shown (R1)', () => {
+      const shown = review(cfg, session, 'billing').readiness.stateId;
+      runWithProjectRoot(memberDir, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'the member moved after its review', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      expect(() => approve(cfg, session, shown, 'billing')).toThrow(/REVIEW_STATE_MOVED/);
+      expect(review(cfg, session, 'billing').readiness.approval).toBeNull();
+      expect(approve(cfg, session, identity(memberDir), 'billing').stateId).toBe(identity(memberDir));
+    });
+
     it('run lock with a member runs at the member root', async () => {
       const roots: (string | undefined)[] = [];
       cfg.devCommands = { ...commands(), lock: async (at) => { roots.push(at); return ok('lock'); } };
-      await run(cfg, session, 'lock', 'billing');
+      await run(cfg, session, 'lock', 'billing', identity(memberDir));
       expect(roots).toEqual([memberDir]);
-      await run(cfg, session, 'lock');
+      await run(cfg, session, 'lock', undefined, identity());
       expect(roots).toEqual([memberDir, undefined]);
     });
 
     it('run with a member refuses any other command, and a part', async () => {
       await expect(run(cfg, session, 'generate', 'billing')).rejects.toThrow(/only a direct member project can be locked from here/);
-      await expect(run(cfg, session, 'lock', 'part')).rejects.toThrow(/only a direct member project can be locked from here/);
+      await expect(run(cfg, session, 'lock', 'part', identity())).rejects.toThrow(/only a direct member project can be locked from here/);
       expect(calls).toEqual([]);
     });
   });
@@ -508,7 +602,8 @@ describe('dev cockpit (sdd_host)', () => {
       expect(shown.json.readiness.ready).toBe(false);
       expect(shown.json.changedComponents).toEqual([]);
 
-      const approved = await call('POST', '/web/dev/review/approve', {});
+      expect((await call('POST', '/web/dev/review/approve', {})).status).toBe(400);
+      const approved = await call('POST', '/web/dev/review/approve', { expectedStateId: shown.json.readiness.stateId });
       expect(approved.status).toBe(200);
       expect(approved.json.by).toBe('human');
       expect((await call('GET', '/web/dev/review')).json.readiness.ready).toBe(true);
@@ -546,7 +641,7 @@ describe('dev cockpit (sdd_host)', () => {
       const ruled = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 0, reason: 'a' }, { index: 1, reason: 'b' }] });
       expect(ruled.status).toBe(200);
       expect(ruled.json.verdict).toBe('approved');
-      expect((await call('POST', '/web/dev/review/approve', {})).status).toBe(200);
+      expect((await call('POST', '/web/dev/review/approve', { expectedStateId: identity() })).status).toBe(200);
       const undone = await call('POST', '/web/dev/review/rule', { reviewedAt: recorded.at, rulings: [{ index: 1 }], undo: true });
       expect(undone.status).toBe(200);
       expect(undone.json.verdict).toBe('changes');
@@ -555,6 +650,31 @@ describe('dev cockpit (sdd_host)', () => {
     it('does not serve the rule route outside dev mode', async () => {
       await startServer({ ...cfg, devMode: false });
       expect((await call('POST', '/web/dev/review/rule', { reviewedAt: 'x', rulings: [{ index: 0 }] })).status).not.toBe(200);
+    });
+
+    it('answers 409 REVIEW_STATE_MOVED with the identity as it stands when the design moved between the review and the Approve (R1, two tabs)', async () => {
+      await startServer(cfg);
+      // Tab one reads the review; the design is edited; tab two reads the new review.
+      const tabOne = await call('GET', '/web/dev/review');
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'moved after the review was shown', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      const tabTwo = await call('GET', '/web/dev/review');
+      expect(tabTwo.json.readiness.stateId).not.toBe(tabOne.json.readiness.stateId);
+      // Tab one's Approve of what it showed is refused, recording nothing.
+      const stale = await call('POST', '/web/dev/review/approve', { expectedStateId: tabOne.json.readiness.stateId });
+      expect(stale.status).toBe(409);
+      expect(stale.json.code).toBe('REVIEW_STATE_MOVED');
+      expect(stale.json.stateId).toBe(tabTwo.json.readiness.stateId);
+      expect((await call('GET', '/web/dev/review')).json.readiness.approval).toBeNull();
+      // Tab two's Approve of what it showed is recorded.
+      const fresh = await call('POST', '/web/dev/review/approve', { expectedStateId: tabTwo.json.readiness.stateId });
+      expect(fresh.status).toBe(200);
+      expect(fresh.json.stateId).toBe(tabTwo.json.readiness.stateId);
     });
 
     it('serves the review of a member project by its alias', async () => {
@@ -582,10 +702,58 @@ describe('dev cockpit (sdd_host)', () => {
 
     it('runs a lock command through the commands route and answers the lock result', async () => {
       await startServer(cfg);
-      const decided = await call('POST', '/web/dev/commands', { command: 'lock' });
+      expect((await call('POST', '/web/dev/commands', { command: 'lock' })).status).not.toBe(200);
+      const shown = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      const decided = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: shown });
       expect(decided.status).toBe(200);
       expect(decided.json.ok).toBe(true);
-      expect(calls).toEqual([{ name: 'lock' }]);
+      expect(calls).toEqual([{ name: 'lock', state: shown }]);
+    });
+
+    it('the page\'s Lock with the CLI\'s own lock refuses a design edited between the render and the click, writing no record (R1.1)', async () => {
+      // The real lock the CLI hands `wairon dev`; the project pinned to a local server so nothing routes to a hosted one.
+      fs.writeFileSync(path.join(root, '.mcp.json'), JSON.stringify({ mcpServers: { wairon: { command: 'wairon' } } }));
+      cfg.devCommands = { ...commands(), lock: devCommandsFor(root).lock };
+      await startServer(cfg);
+      const shown = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      runWithProjectRoot(root, () => {
+        saveComponentSpec({
+          id: 'worker', name: 'Worker', description: 'edited after the review was rendered', subsystem: 'dom',
+          componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+        } as ComponentSpec);
+      });
+      invalidateSpecCache();
+      const stale = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: shown });
+      expect(stale.status).toBe(200);
+      expect(stale.json.ok).toBe(false);
+      expect(stale.json.output.join('\n')).toContain('REVIEW_STATE_MOVED');
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+      // The review read again names the design as it stands, and locking that one is recorded.
+      const again = (await call('GET', '/web/dev/review')).json.readiness.stateId as string;
+      expect(again).not.toBe(shown);
+      const locked = await call('POST', '/web/dev/commands', { command: 'lock', expectedStateId: again });
+      expect(locked.json.ok, locked.json.output.join('\n')).toBe(true);
+      const record = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'lock.json'), 'utf8')) as { stateId: { algorithm: string; digest: string } };
+      expect(`${record.stateId.algorithm}:${record.stateId.digest}`).toBe(again);
+    }, 60_000);
+
+    it('refuses sdd_host_lock_project on /mcp, with the page session and without one, locking nothing', async () => {
+      await startServer(cfg);
+      const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_host_lock_project', arguments: {} } };
+      for (const headers of [
+        { cookie: `wairon_session=${session}`, 'x-wairon-web': '1' },
+        {} as Record<string, string>,
+      ]) {
+        const res = await fetch(`${base}/mcp?project=local`, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify(rpc),
+        });
+        const text = await res.text();
+        expect(text).toMatch(/not served by the local development server/);
+        expect(text).not.toMatch(/"status":"completed"/);
+      }
+      expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
     });
 
     it('runs a family command through the family route, and refuses a malformed one', async () => {

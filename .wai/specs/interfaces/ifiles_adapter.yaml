@@ -3,7 +3,12 @@ name: Files Adapter Interface
 description: >-
   File system I/O, one call per action. Every method is synchronous and behaves exactly as the node
   fs call it wraps: it throws where that call throws, and says in its description where it does not
-  (an absent path that is no error).
+  (an absent path that is no error). While a read trace is open, every reading call (exists,
+  readText, readBytes, list, listEntries, stat, statOrNull, lstat, realPath, realPathNative,
+  readLink, openForRead) notes its path in it before it acts, whether or not the path exists, with
+  what the path is at that moment (its identity, a folder listed with its entries), so a caller that
+  remembers a result computed from files knows every input it read and can tell one written while it
+  ran.
 component: files_adapter
 methods:
   - name: exists
@@ -368,6 +373,45 @@ methods:
         type: ChangeListener
         description: Called with each changed entry's name
     effect: io
+  - name: openReadTrace
+    description: >-
+      Open a read trace: every reading call from now until it is closed notes its path in it (a
+      listing notes the folder as listed). Traces nest: an outer trace sees an inner one's reads.
+    signature: 'openReadTrace(): read_trace'
+    returns: read_trace
+    params: []
+    effect: io
+  - name: closeReadTrace
+    description: >-
+      Close a read trace: later reads are no longer noted in it. Closing one already closed changes
+      nothing.
+    signature: 'closeReadTrace(trace: read_trace): void'
+    returns: void
+    params:
+      - name: trace
+        type: read_trace
+    effect: io
+  - name: markUntraceable
+    description: >-
+      Mark every open read trace untraceable for this reason, when what a computation depends on was
+      read where no trace sees it (a program run). The first reason a trace is marked with stands.
+    signature: 'markUntraceable(reason: string): void'
+    returns: void
+    params:
+      - name: reason
+        type: string
+    effect: io
+  - name: movedSince
+    description: >-
+      The first path of a trace that is no longer what it was when the traced computation first
+      looked at it — a file written, created or removed, a folder that gained or lost an entry — or
+      none when everything stands. What tells a result computed from inputs that moved while it ran.
+    signature: 'movedSince(trace: read_trace): string?'
+    returns: string?
+    params:
+      - name: trace
+        type: read_trace
+    effect: io
 status: draft
 createdAt: '2026-10-31T23:15:13.122Z'
-updatedAt: '2026-11-10T19:00:20.114Z'
+updatedAt: '2026-12-24T22:31:30.967Z'

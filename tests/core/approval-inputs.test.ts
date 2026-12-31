@@ -77,8 +77,8 @@ describe('the build inputs owe beside the approval', () => {
     expect(own().inputs).toEqual([expect.objectContaining({ kind: 'pack', subject: 'input-pack', sentence: expect.stringContaining('changed since it was recorded') })]);
   });
 
-  it('a selected pack that cannot load is a pack debt naming it', () => {
+  it('a selected pack that cannot load is a pack debt naming it as written', () => {
     project(['.wai/packs/missing.yaml']);
-    expect(own().inputs).toEqual([expect.objectContaining({ kind: 'pack', subject: 'missing', sentence: expect.stringContaining('cannot load') })]);
+    expect(own().inputs).toEqual([expect.objectContaining({ kind: 'pack', subject: '.wai/packs/missing.yaml', sentence: expect.stringContaining('cannot load') })]);
   });
 });

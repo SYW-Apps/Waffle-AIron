@@ -119,7 +119,7 @@ describe('wairon reset', () => {
   it('passes --discard, --dry-run and --via on, and prints a dry run as one', async () => {
     mocks.resetDev.mockReturnValue({ source: 'prod@3', projects: [{ projectId: 'shop', from: 'prod@3', key: 'f'.repeat(64), changes: { added: ['.wai/specs/types/b.yaml'], changed: ['.wai/specs/.index.yaml'], removed: [], moved: ['.wai/specs/a.yaml -> .wai/specs/types/a.yaml (changed)'] } }], discarded: true, wrote: false });
     await runReset('prod@3', true, true, 'claude');
-    expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'prod@3', discard: true, dryRun: true, by: 'robbe <r@example.com>', via: 'claude' });
+    expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'prod@3', discard: true, dryRun: true, by: 'robbe <r@example.com>', via: 'claude', identity: expect.any(Function) });
     const text = out.join('\n');
     expect(text).toMatch(/Dry run: dev would be reset to prod@3/);
     expect(text).not.toMatch(/Reset dev to/);
@@ -131,9 +131,9 @@ describe('wairon reset', () => {
   });
 
   it('prints what each project was reset to', async () => {
-    mocks.resetDev.mockReturnValue({ source: 'one', projects: [{ projectId: 'shop', from: 'one' }, { projectId: 'api', alias: 'api', from: 'one' }], discarded: false, wrote: true });
+    mocks.resetDev.mockReturnValue({ source: 'one', projects: [{ projectId: 'shop', from: 'one', approval: 'current' }, { projectId: 'api', alias: 'api', from: 'one', approval: 'current' }], discarded: false, wrote: true });
     await runReset('one');
-    expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'one', discard: false, dryRun: false, by: 'robbe <r@example.com>' });
+    expect(mocks.resetDev).toHaveBeenCalledWith({ source: 'one', discard: false, dryRun: false, by: 'robbe <r@example.com>', identity: expect.any(Function) });
     const text = out.join('\n');
     expect(text).toMatch(/Reset dev to one/);
     expect(text).toMatch(/api \(api\): one/);

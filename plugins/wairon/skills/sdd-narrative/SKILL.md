@@ -1,6 +1,6 @@
 ---
 name: sdd-narrative
-description: Draft the precise step-by-step execution narrative (L5) for a specific implementation method, updating .wai/phased_design.md Stage 5. Use when designing or writing the narrative/flow for a method or component.
+description: Draft the step-by-step L5 narrative of an implementation method. Use when designing a method's flow.
 ---
 
 # Skill: sdd-narrative

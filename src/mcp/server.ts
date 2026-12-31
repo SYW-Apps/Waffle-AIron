@@ -111,7 +111,7 @@ import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from '
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
 import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, DesignDepthSchema, StageDeclarationSchema, HistorySettingsSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration, type HistorySettings } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import type { ExternalUseChange } from '../models/specs.js';
 import type { ProducerStageVersion } from '../models/stages.js';
@@ -928,7 +928,9 @@ function renderDeletion(deletion: SpecDeletion, searched?: boolean): string {
     lines.push('', 'TESTS NOT SEARCHED — the project declares no test roots (rules.conformance.testRoots in .wai/project.yaml), so no tests were looked for; an empty list here is not "none found". To have them searched, declare the test folders with sdd_update_rules (add: {"conformance.testRoots": ["tests"]}); the rules are part of the approval, so the human re-locks after it.');
   }
   lines.push(...renderTestsToRevisit(deletion.testsToRevisit));
-  if (deletion.findings?.length) {
+  if (deletion.findingsChecked === false) {
+    lines.push('', `FINDINGS not checked: the findings this deletion ${deletion.dryRun ? 'would leave' : 'left'} in the tree were not checked (it was not rehearsed); run sdd_validate_tree to see them.`);
+  } else if (deletion.findings?.length) {
     lines.push('', `FINDINGS the deletion ${deletion.dryRun ? 'would leave' : 'left'} that the tree does not report now:`);
     lines.push(...deletion.findings.map((f) => `- ${f}`));
   }
@@ -1161,7 +1163,10 @@ const specDeletionOutput = {
     'The consumers in reach (family members included, and checkouts in the searched folders) whose specs reach a published name on a member the deletion takes — the projects it breaks. Absent when none breaks.',
   ),
   findings: z.array(z.string()).optional().describe(
-    'What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`, errors, warnings and notices.',
+    'What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`, errors, warnings and notices. Absent when findingsChecked is false.',
+  ),
+  findingsChecked: z.boolean().describe(
+    'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this deletion brings were not checked (it could not be rehearsed): run sdd_validate_tree.',
   ),
   testsSearched: z.boolean().optional().describe(
     'False when the project declares no test roots (rules.conformance.testRoots, set with sdd_update_rules): an empty testsToRevisit then means tests were not searched, never that none were found. Absent when the deletion took away no contract, implementation or type.',
@@ -1837,6 +1842,7 @@ const getSpecOutput = {
     signature: z.string().describe('The text it shows, derived from the resolved params and returns.'),
     params: z.array(z.record(z.string(), z.unknown())).optional().describe('The params the source supplies; absent when it supplies none (unresolved, ambiguous or chained).'),
     returns: z.string().describe('The returns the source supplies (`unknown` when it supplies none).'),
+    effect: z.string().optional().describe('The effect in force: the one the method states, else the source\'s; absent when neither has one. The spec shows an effect only when the method states it.'),
   })).optional().describe(
     'Derived, read-only: for a contract whose methods take their signature from a source, each such method\'s '
     + 'RESOLVED params, returns and text. The spec carries those methods in stored form (the signatureFrom alone) '
@@ -1852,6 +1858,7 @@ interface ResolvedSignatureMarker {
   signature: string;
   params?: unknown[];
   returns: string;
+  effect?: string;
 }
 
 /**
@@ -1869,6 +1876,7 @@ function storedContractAnswer(loaded: InterfaceSpec): { spec: InterfaceSpec; res
       signature: m.signature,
       ...(m.params ? { params: m.params } : {}),
       returns: m.returns,
+      ...(m.effect !== undefined ? { effect: m.effect } : {}),
     }));
   return { spec: { ...loaded, methods: loaded.methods.map((m) => storedMethodSignature(m)) } as InterfaceSpec, resolvedSignatures };
 }
@@ -2476,6 +2484,12 @@ export interface McpServerOptions {
    */
   hostedTools?: boolean;
   /**
+   * The server answers the local development server's /mcp: the hosted tools are advertised
+   * without sdd_host_lock_project (the remote CLI's lock, which the dev server refuses), and
+   * answers keep their local wording (`wairon lock`, the dev page), never the hosted one.
+   */
+  localDev?: boolean;
+  /**
    * The build this server stands for, judged by the build-freshness guard on
    * every call. Omitted, it is this process's own entry file as stamped when
    * the module loaded; null opts out (nothing to compare against).
@@ -2739,7 +2753,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         publicInterfaces: z.array(publicInterfaceItemInput).optional().describe('The subsystem\'s export table: its own entrypoints, each bound to a realizing component, and re-exports of what other subsystems of this project export'),
         targetLanguage: z.string().optional().describe('Override of the system-level targetLanguage for this subsystem'),
         profile: z.string().optional().describe('Architectural profile override for this subsystem (built-ins: backend, frontend-reactive, frontend-controller, lowlevel-os, game-ecs, realtime-embedded, plc-cyclic; extension packs may add more — unknown names get UNKNOWN_PROFILE)'),
-        designDepth: z.enum(['components', 'interfaces', 'implementations']).optional().describe('Where the design of THIS subsystem is held to stop because it is designed elsewhere on purpose (overrides project rules.designDepth; default implementations). Expectation checks below the depth are gated — soundness of authored content always applies.'),
+        designDepth: DesignDepthSchema.optional().describe('Where the design of THIS subsystem is held to stop because it is designed elsewhere on purpose (overrides project rules.designDepth; default implementations). Expectation checks below the depth are gated — soundness of authored content always applies.'),
         trustedLinks: z.array(z.object({
           subsystem: z.string().describe('Peer subsystem id'),
           reason: z.string().describe('Why the coupling is sanctioned (e.g. "dispatch latency fast lane")'),
@@ -4439,7 +4453,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // Step 7: the cut, unless the whole report was asked for.
         const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
-        const text = options.hostedTools ? hostedRoutes(cut) : cut;
+        const text = options.hostedTools && !options.localDev ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4652,7 +4666,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ against?: string }>(server,
     'sdd_surface_diff',
     {
-      description: 'The bound project\'s public-surface changelog: its export table now against the same table at its last committed approval (the last commit that changed .wai/lock.json) — or at a named git revision, or in a saved native surface snapshot file — as names and contract methods added, removed, renamed (from the rename trace) and changed in signature. Against a revision it also covers the project\'s own HTTP Portals (its service API, exported or not), and every type its shapes name from a pinned external or a member project is expanded from the pin or member of each side — so a re-pin that reshapes the project\'s own wire format is a change here. A field rename keeps its row beside a type rename, and a type reshaped only by a rename it embeds says which. What a producer writes release notes from and weighs a breaking change by (pair it with sdd_list_consumers). A read: writes nothing.',
+      description: 'The bound project\'s public-surface changelog: its export table now against the same table at its last committed approval (the last commit that changed .wai/lock.json; after `wairon upgrade`, until a lock records a new approval, that is the upgraded tree, and the label says it is the upgrade of the last approval) — or at a named git revision, or in a saved native surface snapshot file — as names and contract methods added, removed, renamed (from the rename trace) and changed in signature. Against a revision it also covers the project\'s own HTTP Portals (its service API, exported or not), and every type its shapes name from a pinned external or a member project is expanded from the pin or member of each side — so a re-pin that reshapes the project\'s own wire format is a change here. A field rename keeps its row beside a type rename, and a type reshaped only by a rename it embeds says which. What a producer writes release notes from and weighs a breaking change by (pair it with sdd_list_consumers). A read: writes nothing.',
       inputSchema: {
         against: z.string().optional().describe('A git revision (branch, tag, commit) or a saved native surface snapshot file to compare with; the last committed approval when omitted'),
       },
@@ -4998,7 +5012,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<Record<string, never>>(server,
     'sdd_lock',
     {
-      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, each blocking finding named, and runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
+      description: "Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the owed build inputs and the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human's approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. A human's approval of exactly this design always records that human as the approver, so an agent carrying it out over an agent's unratified record ratifies it. A record that already certifies the design stands as its own approval: the run keeps it (current) and still refreshes owed inputs. Not approved and no certifying record: the run refuses before writing anything, naming what is missing. In a checkout attached to a hosted project (its binding, or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance judges and records the lock as this agent's. Answers what the lock did as its outcome, read from the report the run writes to a fresh file outside the repository (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the change), current (the record already certified this design: nothing to commit, unless the owed build inputs it refreshed changed .wai/inputs.lock.yaml — inputsRefreshed — which is then committed), hosted (routed to the hosted project this checkout is bound to: the instance locked it, or kept the record it held; certified names the identity the instance certified, kept whether it kept its record, and matchesLocal whether that is the design of this checkout's tree as it stands — absent, and said so, when the checkout has no spec tree of its own to compare), nothing_to_approve (no design below the L0, here or on the instance: no record exists), not_approved, or refused (a refusal of the instance is worded from its answer, and an instance the run never reached is said to be unreachable, never to have refused; a run that wrote no report is refused) — with locked true only for written, current and hosted, the approver recorded, and what the lock printed.",
       inputSchema: {},
     },
     () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
@@ -5007,7 +5021,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ timeoutSeconds?: number }>(server,
     'sdd_await_review',
     {
-      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, the agent review of it names no open finding at or above the review gate, from a full or sweep round). It blocks until then, until the review series stops converging, or until timeoutSeconds pass — 300 by default, at most 1800 locally (a longer one is cut to that), at most 300 on a hosted project — sending a progress notification every few minutes so a long wait stays alive. The wait is bounded so a session nobody watches is never stuck: a wait that ends unapproved is a normal outcome, and answers what is still missing, each blocking finding named; then make sure the human has your summary and how to approve, end your turn, and when they say it is approved call sdd_lock (or wait again with a longer timeoutSeconds while they review). Locally, once the human holds the next step (their approval is the one piece missing, or the series stopped), it shows one desktop notification per call naming the project (and opening the dev page where the platform allows), unless the human turned it off (`wairon approval --notify off`); the agent needs no notification of its own for the handoff. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing, and a finding the human ignores meanwhile counts at once. BEFORE waiting, present your summary to the human in the conversation — what changed, what to look at, and how to approve — since nothing you write after the call reaches them until it returns. When an agent review is needed, start the reviewer yourself: the approval settings are the human\'s standing request for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). Reviews converge as a series since the last lock: the first round is full, later ones are delta rounds that read the ledger and the specs changed since, and an approving delta round leaves one sweep round owed, which reads the whole change cold; the answer names the round owed. When a round asks for changes (an open finding at or above the gate), fix those findings and start a new reviewer; bring a finding you dispute to the human, who may ignore it. When the series stops converging (it reached the round cap, `wairon approval --review-rounds`, 5 by default, or its blocking findings did not fall for two rounds), the wait answers at once: start no other reviewer; bring the ledger to the human, who decides how to go on (more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand). A review records against the project the reviewer\'s wairon connection is rooted at, so a member project is reviewed from a session opened at that member\'s root. Only where the AI tool has no subagents, show the handoff to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
+      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, the agent review of it names no open finding at or above the review gate, from a full or sweep round). It blocks until then, until the review series stops converging, or until timeoutSeconds pass — 300 by default, at most 1800 locally (a longer one is cut to that), at most 300 on a hosted project — sending a progress notification every few minutes so a long wait stays alive. The wait is bounded so a session nobody watches is never stuck: a wait that ends unapproved is a normal outcome, and answers what is still missing, each blocking finding named; then make sure the human has your summary and how to approve, end your turn, and when they say it is approved call sdd_lock (or wait again with a longer timeoutSeconds while they review). Locally, once the human holds the next step (their approval is the one piece missing, or the series stopped), it shows one desktop notification per call naming the project (and opening the dev page where the platform allows), unless the human turned it off (`wairon approval --notify off`); the agent needs no notification of its own for the handoff. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing, and a finding the human ignores meanwhile counts at once. BEFORE waiting, present your summary to the human in the conversation — what changed, what to look at, and how to approve — since nothing you write after the call reaches them until it returns. When an agent review is needed, start the reviewer yourself: the approval settings are the human\'s standing request for one, so never ask the human whether or how. Hand a subagent only the handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`; a reviewer whose skill list lacks sdd-review reads `wairon-skill://sdd-review`). Reviews converge as a series since the last lock: the first round is full, later ones are delta rounds that read the ledger and the specs changed since, and an approving delta round leaves one sweep round owed, which reads the whole change cold; the answer names the round owed. When a round asks for changes (an open finding at or above the gate), fix those findings and start a new reviewer; bring a finding you dispute to the human, who may ignore it. When the series stops converging (it reached the round cap, `wairon approval --review-rounds`, 5 by default, or its last three rounds all had blocking findings and their count did not fall), the wait answers at once: start no other reviewer; bring the ledger to the human, who decides how to go on (more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand). A review records against the project the reviewer\'s wairon connection is rooted at, so a member project is reviewed from a session opened at that member\'s root. Only where the AI tool has no subagents, show the handoff to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
       inputSchema: {
         timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most, in seconds (default 300; at most 1800 locally and 300 on a hosted project, a longer one cut to that); 0 reads the readiness once'),
       },
@@ -5084,7 +5098,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ source: string; discard?: boolean; dryRun?: boolean }>(server,
     'sdd_reset_dev',
     {
-      description: 'Reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the source\'s, for a family root every project member\'s too, all or nothing; every other setting stays dev\'s. The lock comes with it, so no approval is owed. Refused while dev holds changes no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset would drop them), when the source\'s project id or parts differ, when an alias the source uses is declared differently, and with git (cut a hotfix branch from the released version\'s stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one running it (--via). dryRun writes nothing.',
+      description: 'Reset dev to a checkpoint (its name) or a released version (<stage>@<number>): the specs, catalogue, lock record, inputs and the policy fields of project.yaml replaced by the source\'s, for a family root every project member\'s too, all or nothing; every other setting stays dev\'s. The lock record comes back with it, and each project\'s approval answers whether that record certifies the design restored (current), another identity (stale: a new approval is owed) or none came back (absent). Refused while dev holds changes no checkpoint holds (take one, or pass discard), a dry run excepted (its discarded says the reset would drop them), when the source\'s project id or parts differ, when an alias the source uses is declared differently, and with git (cut a hotfix branch from the released version\'s stage-branch commit instead). Locally it runs `wairon reset` with this agent as the one running it (--via). dryRun writes nothing.',
       inputSchema: {
         source: z.string().min(1).describe('A checkpoint\'s name, or <stage>@<number>'),
         discard: z.boolean().optional().describe('Reset even when dev holds changes no checkpoint holds, discarding them'),

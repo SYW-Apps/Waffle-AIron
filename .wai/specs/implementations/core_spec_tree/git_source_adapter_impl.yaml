@@ -4,7 +4,11 @@ description: >-
   The git client behind stage 8's git sources: shells out to the git executable for ls-remote, a
   shallow single-commit fetch and rev-parse; the cache root is resolved once per process. Every git
   process it runs is given core.longpaths=true for that process only, so a cache entry nested past
-  the Windows path limit still checks out (the setting changes nothing on other platforms).
+  the Windows path limit still checks out (the setting changes nothing on other platforms). A read
+  of a work tree's history (head, lastCommitOf, isShallow, fileAt, commitTime, commitOf) first reads
+  the checkout's history state through the git head adapter and runs git with readsNoted, so a
+  caller tracing its reads (the validation memo) sees what the answer depends on; a fetch, ls-remote
+  or mirror leaves an open trace untraceable.
 contract: igit_source_adapter
 sourcePath: src/core/adapters/git-source.ts
 reaches:
@@ -36,6 +40,9 @@ methods:
       run there). Answers null when the directory is in no work tree or git is not installed;
       uncommitted changes do not matter here, because the answer is provenance and the content
       digest is what a verdict compares.
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: repositoryRoot
     narrative: []
     intent: >-
@@ -50,17 +57,26 @@ methods:
       work tree, no git), and none too when the commit has no parent and `git rev-parse
       --is-shallow-repository` answers true: that commit is the shallow clone's cut, not the file's
       last change.
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: commitOf
     narrative: []
     intent: >-
       Run `git rev-parse --verify --quiet <ref>^{commit}` in the directory and answer the trimmed
       commit, or none when the ref names no commit or git fails.
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: commitTime
     narrative: []
     intent: >-
       Run `git show -s --format=%cI <commit>` in the directory, never prompting for credentials, and
       answer the parsed committer time, or none when the commit is unknown or git fails (no work
       tree, no git).
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: fileAt
     narrative: []
     intent: >-
@@ -68,11 +84,17 @@ methods:
       repository root (`git rev-parse --show-prefix` joined with it, forward slashes), never
       prompting for credentials, and answer its stdout, or none when git fails (the commit does not
       hold the path, no work tree, no git).
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: isShallow
     narrative: []
     intent: >-
       Run `git rev-parse --is-shallow-repository` in the directory, never prompting for credentials,
       and answer whether it printed true; false when git fails (no work tree, no git).
+    calls:
+      - git_head_adapter.readHistoryState
+      - process_adapter.run
   - name: mirror
     narrative:
       - stepNumber: 1
@@ -162,4 +184,4 @@ methods:
         outcome: the folder
 status: complete
 createdAt: '2026-10-02T20:19:38.761Z'
-updatedAt: '2026-12-19T00:36:59.596Z'
+updatedAt: '2026-12-24T19:42:13.667Z'

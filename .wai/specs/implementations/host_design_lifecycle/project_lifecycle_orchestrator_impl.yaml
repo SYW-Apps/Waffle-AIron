@@ -742,11 +742,28 @@ methods:
       - stepNumber: 7
         description: >-
           Capture the approval identity of the design as it stands: the one this approval is bound
-          to
+          to, if it is the one the review showed
         type: call
         targetComponent: hosted_lock
         targetMethod: identity
       - stepNumber: 8
+        description: >-
+          Is it the identity of the review the human was shown? Captured, compared and recorded in
+          one uninterrupted operation, so no other request lands between them
+        type: branch
+        condition: the identity as it stands differs from expectedStateId
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Refuse, recording nothing and auditing nothing: the design moved since the review was
+          shown; the refusal names the identity as it now stands, so the page reads the review again
+          and asks again
+        type: throw
+        error: >-
+          REVIEW_STATE_MOVED — the design changed since the review was shown; read it again and
+          approve what it shows
+      - stepNumber: 10
+        label: recordApproval
         description: >-
           Record the human's approval of that identity under the hosted settings, the reviewer the
           caller's authenticated subject's approver() with source hosted (refused, naming each
@@ -757,54 +774,54 @@ methods:
         targetMethod: approveDesign
         catches:
           - error: REVIEW_FINDINGS_OPEN
-            step: 18
-      - stepNumber: 9
+            step: 20
+      - stepNumber: 11
         description: Settle the project's review notices without letting a failure fail the approval
         type: try
-        endStep: 11
+        endStep: 13
         catches:
           - error: settle failure
-            step: 12
-      - stepNumber: 10
+            step: 14
+      - stepNumber: 12
         description: >-
           Settle the project's review notices: the human approved, so no inbox keeps saying the
           design waits
         type: call
         targetComponent: review_notice_orchestrator
         targetMethod: settle
-      - stepNumber: 11
+      - stepNumber: 13
         description: 'Settled: continue to the audit and skip the settle-failure handler'
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 15
+      - stepNumber: 14
         description: Record the settle failure as a server diagnostic and continue
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: Append a redacted audit event without letting a failure fail the approval
         type: try
-        endStep: 15
+        endStep: 17
         catches:
           - error: audit append failure
-            step: 16
-      - stepNumber: 14
+            step: 18
+      - stepNumber: 16
         description: >-
           Append the redacted design.approved audit event (security level) naming the project, the
           identity and the approver
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 15
+      - stepNumber: 17
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 17
-      - stepNumber: 16
+        toStep: 19
+      - stepNumber: 18
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 17
+      - stepNumber: 19
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           The core refused the approval because an agent finding blocks it, naming the local CLI's
           way to ignore a finding (`wairon review ignore`): write the refusal's text in its hosted
@@ -812,7 +829,7 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: hostedRoutes
-      - stepNumber: 19
+      - stepNumber: 21
         description: >-
           Refuse the approval with the same error and code, its text in its hosted form; nothing was
           recorded
@@ -969,98 +986,97 @@ methods:
         description: >-
           Validate the project's tree the way the lock would (as-complete, the design half) through
           the admin plane: a tree with errors is refused, naming the error count and each error's
-          code, and nothing is executed. Warnings do not block, as at the local `wairon lock`
+          code, and nothing is executed. Warnings do not block, as at the local `wairon lock`. When
+          the caller's page passed the identity its review showed, a design that moved since is
+          refused too (REVIEW_STATE_MOVED, naming the identity as it now stands), executing nothing
         type: call
         targetComponent: hosted_lock
         targetMethod: assertApprovable
       - stepNumber: 11
+        label: approval
         description: >-
-          Is this a human approver's lock? A human holding approval:decide approves as they lock, as
-          a local `wairon lock` does
-        type: branch
-        condition: the caller's approval:decide resolved yes (step 3) and no agent label was passed
-        onTrueStep: 12
-        onFalseStep: 14
-      - stepNumber: 12
-        description: >-
-          Capture the approval identity of the design as it stands: the human's lock approves
-          exactly this design, with the caller's authenticated subject as approver, and no review is
-          required
-        type: call
-        targetComponent: hosted_lock
-        targetMethod: identity
-      - stepNumber: 13
-        description: 'Skip the approval requirement: the lock itself is the human''s approval'
-        type: jump
-        toStep: 15
-      - stepNumber: 14
-        description: >-
-          Require the approval the project's hosted settings ask for: the caller's token id (or
-          session id) as the session, and the label of the agent whose token runs the lock when one
-          does. Not approved refuses, executing nothing, naming each missing piece (for example: a
-          review approval is needed: an approver approves the design on the project's review page);
-          approved answers the identity it was approved for and the approver the lock record names
+          Take the approval this lock carries out: for a human approver's own lock (approval:decide
+          resolved yes at step 3, no agent label, and a page that showed a review: expectedStateId
+          not null) the caller's authenticated subject passed as the human, whose lock is their
+          approval with no review required; for every other lock the approval the project's settings
+          ask for, the caller's token id (or session id) as the session and the label of the agent
+          whose token runs it. Not approved refuses, executing nothing, naming each missing piece.
+          It answers the identity and approver, a record on file to keep, or that there is nothing
+          to approve
         type: call
         targetComponent: hosted_lock
         targetMethod: requireApproval
-      - stepNumber: 15
+      - stepNumber: 12
+        description: >-
+          Nothing to write? The approval answered a record to keep (it already holds this approval,
+          or stands as its own), or nothing to approve (the L0 alone): nothing is executed, no
+          record is written and no review notice is settled
+        type: branch
+        condition: the approval answered a record to keep or nothing to approve
+        onTrueStep: 18
+        onFalseStep: 13
+      - stepNumber: 13
         description: >-
           Lock through the pre-authorized lock entry on the project's own record id (a member's own
-          record when a member is locked), expecting the identity captured for a human's lock (step
-          12) or the one the approval was read for (step 14), so the lock never certifies a design
-          other than the one approved; as approver the caller on a human's lock, else the approver
-          the approval answered, and the agent's label as via when an agent runs it
+          record when a member is locked), expecting the identity the approval was read for, so the
+          lock never certifies a design other than the one approved; as approver the one the
+          approval answered, and the agent's label as via when an agent runs it
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
-      - stepNumber: 16
-        description: Settle the project's review notices without letting a failure fail the lock
+      - stepNumber: 14
+        description: >-
+          Settle the project's review notices without letting a failure fail the lock — only after a
+          lock that wrote a record
         type: try
-        endStep: 18
+        endStep: 16
         catches:
           - error: settle failure
-            step: 19
-      - stepNumber: 17
+            step: 17
+      - stepNumber: 15
         description: >-
           Settle the project's review notices: the design is locked, so no inbox keeps saying it
           waits
         type: call
         targetComponent: review_notice_orchestrator
         targetMethod: settle
-      - stepNumber: 18
+      - stepNumber: 16
         description: 'Settled: continue and skip the settle-failure handler'
         type: jump
-        toStep: 20
-      - stepNumber: 19
+        toStep: 18
+      - stepNumber: 17
         description: Record the settle failure as a server diagnostic and continue
         type: local
-      - stepNumber: 20
+      - stepNumber: 18
+        label: outcome
         description: >-
-          Build a completed ProjectActionOutcome (action project:lock) carrying the lock record of
-          the HostedLockOutcome the lock answered
+          Build a completed ProjectActionOutcome (action project:lock): nothing to approve (no
+          record), the record kept (kept, nothing written), or the lock record the HostedLockOutcome
+          answered
         type: local
-      - stepNumber: 21
+      - stepNumber: 19
         description: Append a redacted audit event without letting a failure fail the action
         type: try
-        endStep: 23
+        endStep: 21
         catches:
           - error: audit append failure
-            step: 24
-      - stepNumber: 22
+            step: 22
+      - stepNumber: 20
         description: >-
-          Append the redacted project-lifecycle audit event (security level) naming the approver
-          and, for an agent's lock, the label it ran under
+          Append the redacted project-lifecycle audit event (security level) naming what the lock
+          did (result written, kept or nothing_to_approve), the approver and, for an agent's lock,
+          the label it ran under
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 23
+      - stepNumber: 21
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 25
-      - stepNumber: 24
+        toStep: 23
+      - stepNumber: 22
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 25
+      - stepNumber: 23
         description: Return the completed project action outcome
         type: return
         outcome: the project action outcome
@@ -1841,24 +1857,32 @@ methods:
         type: local
       - stepNumber: 7
         description: >-
+          Hand the request the validator's approval identity as its identity reader: a written reset
+          judges each restored lock record against the design and policy as they now stand, as
+          lock-check does
+        type: register
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 8
+        description: >-
           Reset through the pre-authorized hosted dev history, handing it the members just
           authorized
         type: call
         targetComponent: hosted_dev_history
         targetMethod: reset
-      - stepNumber: 8
+      - stepNumber: 9
         description: Was dev written?
         type: branch
         condition: the outcome wrote
-        onFalseStep: 13
-      - stepNumber: 9
+        onFalseStep: 14
+      - stepNumber: 10
         description: Append a redacted audit event without letting a failure fail the reset
         type: try
-        endStep: 11
+        endStep: 12
         catches:
           - error: audit append failure
-            step: 12
-      - stepNumber: 10
+            step: 13
+      - stepNumber: 11
         description: >-
           Append the security-level dev.reset audit event: the caller, the via when there is one,
           the source, whether changes no checkpoint held were discarded, and each member reset with
@@ -1866,15 +1890,15 @@ methods:
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 11
+      - stepNumber: 12
         description: On a successful append, continue to the answer
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 14
+      - stepNumber: 13
         label: auditFailed
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: answer
         description: Answer the ResetOutcome
         type: return
@@ -1959,4 +1983,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-24T02:04:14.586Z'
+updatedAt: '2026-12-25T07:51:02.389Z'

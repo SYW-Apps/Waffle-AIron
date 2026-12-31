@@ -9,7 +9,7 @@ import {
   expirePendingApprovals,
 } from './approvals.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
-import { UnauthenticatedError, ForbiddenError } from './errors.js';
+import { UnauthenticatedError, ForbiddenError, assertReviewedState } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
 import * as hostedPromotion from './hosted-promotion.js';
 import * as hostedDevHistory from './hosted-dev-history.js';
@@ -19,11 +19,13 @@ import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
 import * as reviewNotices from './review-notices.js';
 import * as hostCore from './adapters/core.js';
+import { computeApprovalId } from './adapters/validator.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
 import type { DesignReview, LockReadiness, ReviewBaselineDiff, ReviewReport } from '../core/index.js';
 import type { FindingRulingRequest } from '../core/reviews.js';
-import { describeApprover, type ApproverIdentity } from '../models/lock.js';
+// lock_record.shortIdentity: 12 hex, well under the 32-character hex run the audit refuses as a credential.
+import { describeApprover, seriesStoppedOnChanges, shortIdentity, type ApproverIdentity } from '../models/lock.js';
 import type { FindingSeverity } from '../core/reviews.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, executeApprovedInit } from './policy.js';
@@ -391,6 +393,7 @@ export function lockProject(
   credential: string | null,
   projectId: string,
   agent?: string,
+  expectedStateId?: string | null,
 ): ProjectActionOutcome {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
@@ -398,33 +401,44 @@ export function lockProject(
   const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
   if (decide.value !== 'yes') refuseUnlessWriter(cfg, principal, projectId);
   // Step 10: a tree with validation errors is refused, naming the count and each code.
-  hostedLock.assertApprovable(cfg, projectId);
+  // A page that showed a review passed the identity it showed: a design that moved since is refused there too.
+  hostedLock.assertApprovable(cfg, projectId, typeof expectedStateId === 'string' ? expectedStateId : undefined);
   const via = agent === undefined ? undefined : agentLabelOf(principal, agent);
-  let approval: { identity: string; approver: ApproverIdentity };
-  if (decide.value === 'yes' && via === undefined) {
-    // Steps 11-13: a human approver's lock is their approval, as a local `wairon lock` is:
-    // the design as it stands, with the caller as approver, and no review required.
-    approval = { identity: hostedLock.identity(cfg, projectId), approver: approverOf(principal.subject) };
-  } else {
-    // Step 14: the approval the project's hosted settings ask for, or a refusal naming what is missing.
-    approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via);
+  // Step 11: the approval this lock carries out — a human approver's own lock is their approval, as a local
+  // `wairon lock` is (the design as it stands; a page that showed no review, null, never approves); any other
+  // lock, the one the project's settings ask for, or a refusal naming what is missing. It may answer a record
+  // to keep, or that there is nothing to approve.
+  const human = decide.value === 'yes' && via === undefined && expectedStateId !== null ? approverOf(principal.subject) : undefined;
+  const approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via, human);
+  // Step 12: nothing to write — no design to approve, or a record that stays as it is?
+  const kept = approval.keep;
+  const nothing = approval.nothingToApprove === true;
+  let lock: LockRecord | undefined = kept;
+  if (!kept && !nothing) {
+    // Step 13: lock the project's own record, expecting the identity approved.
+    lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
+    // Steps 14-17: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
+    // A kept record settles nothing: only a lock that wrote may.
+    try {
+      reviewNotices.settle(cfg.dataDir, projectId);
+    } catch (err) {
+      console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
-  // Step 15: lock the project's own record, expecting the identity approved.
-  const lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
-  // Steps 16-19: the design is locked, so no inbox keeps saying it waits; a failure never fails the lock.
-  try {
-    reviewNotices.settle(cfg.dataDir, projectId);
-  } catch (err) {
-    console.error(`[projectlifecycle] settling the review notices of "${projectId}" failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  // Step 20.
+  // Step 18.
   const outcome: ProjectActionOutcome = {
     status: 'completed',
     action: 'project:lock',
-    summary: `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
-    lock,
+    summary: nothing
+      ? `Nothing approvable yet in project "${projectId}": the spec tree holds the L0 and nothing below it. Nothing was written.`
+      : kept
+        ? `Kept the lock record of project "${projectId}": it already certifies this design (approver ${describeApprover(kept.lockedBy)}). Nothing was written.`
+        : `Locked project "${projectId}" (status: ${lock!.status}). ${codeBesideClaim(lock!)}.`,
+    ...(lock ? { lock } : {}),
+    ...(kept ? { kept: true } : {}),
+    ...(nothing ? { nothingToApprove: true } : {}),
   };
-  // Steps 21-24.
+  // Steps 19-22.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'lifecycle.completed', 'security', {
@@ -432,12 +446,14 @@ export function lockProject(
       projectId,
       metadata: JSON.stringify({
         kind: 'project:lock',
+        // What the lock did: wrote a record, kept the one on file, or found nothing to approve.
+        result: nothing ? 'nothing_to_approve' : kept ? 'kept' : 'written',
         approver: approval.approver.id,
         ...(via !== undefined ? { via } : {}),
       }),
     }),
   );
-  // Step 21.
+  // Step 23.
   return outcome;
 }
 
@@ -486,11 +502,6 @@ function rootOf(cfg: HostConfig, projectId: string): string {
   return root;
 }
 
-/** An approval identity for an audit event: the audit refuses a 32+ character hex run (it reads as a credential), so the digest is cut to its first 16 characters. */
-function shortIdentity(stateId: string): string {
-  const at = stateId.lastIndexOf(':');
-  return `${stateId.slice(0, at + 1)}${stateId.slice(at + 1, at + 17)}`;
-}
 
 /**
  * The components a set of changed spec paths (as the lock record keys them)
@@ -555,7 +566,7 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
     const paths = changed.diff ? changedPaths(changed.diff) : [];
     const specDigests = changed.diff ? digestsOf(paths, hostCore.captureApprovedSpecs(root)) : {};
     // Steps 10-11: whether the lock may run, under the hosted settings, in its hosted form.
-    const readiness = hostedReadiness(hostCore.lockReadiness(stateId, undefined, root, settings));
+    const readiness = hostedReadiness(cfg, hostCore.lockReadiness(stateId, undefined, root, settings));
     // Steps 12-14: the components those changes touch.
     const changedComponents = changed.diff ? componentsOf(paths) : [];
     // Step 15: a member is a record of its own, so no member is named.
@@ -572,7 +583,7 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
  * that, and refuses a design that moved after this approval. Audited at
  * security level.
  */
-export function approveDesign(cfg: HostConfig, credential: string | null, projectId: string): DesignReview {
+export function approveDesign(cfg: HostConfig, credential: string | null, projectId: string, expectedStateId: string): DesignReview {
   // Step 1.
   const principal = requirePrincipal(cfg, credential);
   // Steps 2-4.
@@ -585,7 +596,9 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   const root = rootOf(cfg, projectId);
   // Step 7: the identity this approval is bound to.
   const stateId = hostedLock.identity(cfg, projectId);
-  // Step 8: the human's approval of that identity under the hosted settings, the caller's approver as the
+  // Steps 8-9: only the design the review showed is approved; captured, compared and recorded synchronously.
+  assertReviewedState(expectedStateId, stateId);
+  // Step 10: the human's approval of that identity under the hosted settings, the caller's approver as the
   // reviewer (refused, naming each blocking finding, while the agent review names an open one at or above the gate).
   let review: DesignReview;
   try {
@@ -593,7 +606,7 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
   } catch (err) {
     // Steps 18-19: the core's refusal names the local CLI's way to ignore a finding; the reviewer
     // here ignores it on the review page. Same error, same code, its text in its hosted form.
-    if (err instanceof Error && (err as Error & { code?: string }).code === 'REVIEW_FINDINGS_OPEN') {
+    if (err instanceof Error && (err as Error & { code?: string }).code === 'REVIEW_FINDINGS_OPEN' && cfg.devMode !== true) {
       err.message = hostCore.hostedRoutes(err.message);
     }
     throw err;
@@ -730,7 +743,7 @@ export function ruleFindings(
 function readinessNow(cfg: HostConfig, root: string, projectId: string, session?: string): LockReadiness {
   const stateId = hostedLock.identity(cfg, projectId);
   const settings = approvalPolicy.settings(cfg, projectId);
-  return runWithProjectRoot(root, () => hostedReadiness(hostCore.lockReadiness(stateId, session, root, settings)));
+  return runWithProjectRoot(root, () => hostedReadiness(cfg, hostCore.lockReadiness(stateId, session, root, settings)));
 }
 
 /**
@@ -738,7 +751,9 @@ function readinessNow(cfg: HostConfig, root: string, projectId: string, session?
  * review or lock the core names in its sentences, written in its hosted form
  * (host_core_adapter.hostedRoutes, the mapping the hosted status uses too).
  */
-function hostedReadiness(readiness: LockReadiness): LockReadiness {
+function hostedReadiness(cfg: HostConfig, readiness: LockReadiness): LockReadiness {
+  // The local development server keeps the local wording: its human runs `wairon lock`, never the remote CLI's lock.
+  if (cfg.devMode === true) return readiness;
   return {
     ...readiness,
     missing: readiness.missing.map(hostCore.hostedRoutes),
@@ -789,7 +804,7 @@ export async function readiness(
       }
     }
     // Step 17: the loop's condition decides whether to read again.
-  } while (!latest.ready && !hostCore.seriesStoppedOnChanges(latest) && Date.now() < deadline);
+  } while (!latest.ready && !seriesStoppedOnChanges(latest) && Date.now() < deadline);
   // Step 18.
   return latest;
 }
@@ -1609,7 +1624,8 @@ export function resetDev(
   const by = describeApprover(approverOf(principal.subject));
   const via = historyViaOf(principal, credential, agent);
   // Step 7.
-  const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via }, members);
+  // Steps 7-8: the validator's approval identity as the reader a written reset judges each restored record by, as lock-check does.
+  const outcome = hostedDevHistory.reset(cfg, projectId, { source, discard: discard === true, dryRun: dryRun === true, by, via, identity: computeApprovalId }, members);
   // Steps 8-12: a reset that wrote is audited, best effort.
   if (outcome.wrote) {
     const byProject = new Map(members.map((m) => [m.projectId, m] as const));

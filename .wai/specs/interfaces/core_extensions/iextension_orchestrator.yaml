@@ -202,11 +202,12 @@ methods:
       the stored one: exactly loadProjectExtensions' resolution and merge (machine-wide packs when
       the configuration enables them, then its declared entries — legacy path refs and by-name
       selections resolved against the bundle, then the store — project packs winning on collision,
-      an unresolvable selection recorded under its own code), over `config`'s entries. With a
-      candidate whose manifest is supplied, that manifest is merged at the candidate entry's
-      position instead of resolving the entry, so a hosted install can be measured before its YAML
-      is on disk. Writes nothing. The one loader both the stored run and a dry run use, which is
-      what keeps a dry validate equal to the run after the write.
+      an unresolvable selection recorded under its own code), over `config`'s entries. The result
+      says of every declared entry which pack it loaded, or why it loaded none
+      (loaded_extensions.entries). With a candidate whose manifest is supplied, that manifest is
+      merged at the candidate entry's position instead of resolving the entry, so a hosted install
+      can be measured before its YAML is on disk. Writes nothing. The one loader both the stored run
+      and a dry run use, which is what keeps a dry validate equal to the run after the write.
     signature: 'loadFor(config: ProjectConfig, candidate?: PackCandidate): LoadedExtensions'
     returns: LoadedExtensions
     params:
@@ -284,4 +285,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-14T18:59:08.560Z'
-updatedAt: '2026-11-03T15:01:28.491Z'
+updatedAt: '2026-12-26T17:31:22.987Z'

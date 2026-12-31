@@ -118,8 +118,10 @@ describe('cli_runner.runGenerate: scoped runs prune against the full topology (r
       `${WAIRON_MANAGED_BANNER}\npreviously materialized`);
     fs.writeFileSync(path.join(agentsDir, 'ghost-component-implementer.md'),
       `${WAIRON_MANAGED_BANNER}\nno longer in the topology`);
-    // ...a hand-authored file, and user-owned per-agent guidance.
+    // ...a hand-authored file, another tool's agent file named like wairon's
+    // (no marker: a name is no evidence), and user-owned per-agent guidance.
     fs.writeFileSync(path.join(agentsDir, 'team-notes.md'), 'a human wrote this');
+    fs.writeFileSync(path.join(agentsDir, 'code-architect.md'), 'another plugin wrote this');
     fs.mkdirSync(path.join(rootDir, '.wai', 'agents'), { recursive: true });
     fs.writeFileSync(path.join(rootDir, '.wai', 'agents', 'dom-a-owner.md'), 'my guidance');
 
@@ -131,10 +133,26 @@ describe('cli_runner.runGenerate: scoped runs prune against the full topology (r
     expect(stdout).toContain('Removed 2 previously materialized agent file(s)');
     // Hand-authored files and .wai/agents/ guidance are never touched...
     expect(fs.readFileSync(path.join(agentsDir, 'team-notes.md'), 'utf8')).toBe('a human wrote this');
+    expect(fs.readFileSync(path.join(agentsDir, 'code-architect.md'), 'utf8')).toBe('another plugin wrote this');
     expect(fs.readFileSync(path.join(rootDir, '.wai', 'agents', 'dom-a-owner.md'), 'utf8')).toBe('my guidance');
     // ...and guides + skills are still injected as today.
     expect(fs.existsSync(path.join(rootDir, 'CLAUDE.md'))).toBe(true);
     expect(fs.existsSync(path.join(rootDir, '.claude', 'CLAUDE.md'))).toBe(true);
+  }, 180_000);
+
+  it('a lock (which reconciles generated outputs) never deletes an unmarked agent file named like wairon\'s', async () => {
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-gen-lock-prune-'));
+    buildTwoDomainProject(rootDir, { materializeAgentFiles: false });
+    const agentsDir = path.join(rootDir, '.claude', 'agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+    fs.writeFileSync(path.join(agentsDir, 'code-architect.md'), 'another plugin wrote this');
+    fs.writeFileSync(path.join(agentsDir, 'dom-a-owner.md'), 'a person wrote this one');
+
+    await execFileP(process.execPath, [TSX_CLI, WAIRON_CLI, 'lock', '--yes'], { cwd: rootDir, timeout: 180_000 });
+
+    expect(fs.existsSync(path.join(rootDir, '.wai', 'lock.json'))).toBe(true);
+    expect(fs.readFileSync(path.join(agentsDir, 'code-architect.md'), 'utf8')).toBe('another plugin wrote this');
+    expect(fs.readFileSync(path.join(agentsDir, 'dom-a-owner.md'), 'utf8')).toBe('a person wrote this one');
   }, 180_000);
 
   it('materializeAgentFiles on: the file body is the live brief composition, including the .wai/agents/ guidance fold', async () => {

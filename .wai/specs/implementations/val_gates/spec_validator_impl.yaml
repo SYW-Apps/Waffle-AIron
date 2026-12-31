@@ -950,7 +950,10 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
-        description: Load the extension packs those selections name
+        description: >-
+          Load the packs that apply to the project, its selections' and, when it enables them, the
+          machine-wide ones. A load that failed as a whole (a failure that names no pack) throws its
+          reason, so no caller records it as a project without packs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectExtensions
@@ -961,10 +964,15 @@ methods:
         targetMethod: packContents
       - stepNumber: 4
         description: >-
-          Assemble one LockedPack per selection that loaded: declared = the selection's version as
-          written, resolved = the loaded manifest's version, source = the selection's recorded
-          source, else the bundled path or `installed`, digest = its doctrine digest. A selection
-          that did not load is left out
+          Assemble one LockedPack per loaded pack that wairon does not ship, a machine-wide one
+          included, read against the entry the loader recorded the pack for
+          (loaded_extensions.entries), never against a selection of the pack's name; of two entries
+          that give one pack, the later one, which the loader's merge lets win: declared = that
+          selection's version as written, resolved = the loaded manifest's version, source = that
+          selection's recorded source, else the bundled path relative to the project root (the
+          record is committed, so it reads the same in every checkout) or `installed`, digest = its
+          doctrine digest. A machine-wide pack has no entry, so no declared version. A pack that did
+          not load is left out
         type: local
       - stepNumber: 5
         description: Answer the packs by name
@@ -1036,4 +1044,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-23T21:57:18.288Z'
+updatedAt: '2026-12-26T18:31:43.769Z'

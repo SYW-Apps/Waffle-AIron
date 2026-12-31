@@ -182,9 +182,69 @@ export function subsystemOfRoute(route: string, nodes: ScopeNode[]): string | un
   return undefined;
 }
 
-/** The request body of POST /web/dev/commands for a lock (a member project's, when named). */
-export function lockBody(member?: string): { command: 'lock'; member?: string } {
-  return member ? { command: 'lock', member } : { command: 'lock' };
+/**
+ * The request body of POST /web/dev/commands for a lock (a member project's, when named): the
+ * identity of the review the page shows, so only the design its reviewer saw is locked.
+ */
+export function lockBody(expectedStateId: string, member?: string): { command: 'lock'; expectedStateId: string; member?: string } {
+  return member ? { command: 'lock', expectedStateId, member } : { command: 'lock', expectedStateId };
+}
+
+/**
+ * The lock dialog's Confirm, bound to what the dialog shows: `shown` is the identity it snapshotted
+ * with its findings when it opened (or when the human last asked to see the new design), `live` the
+ * identity the page reads now. Confirm sends `shown`, and only while it is still the live one and
+ * nothing is reloading. Once the design moves, nothing re-arms Confirm on its own: `moved` stays true
+ * until the human's explicit Show the new design adopts the live identity (the dialog's own action).
+ */
+export function lockDialogState(
+  shown: string | undefined,
+  live: string | undefined,
+  refreshing: boolean,
+  running: boolean,
+): { canConfirm: boolean; moved: boolean } {
+  const moved = shown !== undefined && live !== undefined && shown !== live;
+  return { moved, canConfirm: !running && !refreshing && shown !== undefined && shown === live };
+}
+
+/**
+ * What the lock dialog says above Confirm while it is off for want of a read: `changed` when the design
+ * moved after the identity it shows, `unread` when it opened before the page had read any identity (the
+ * design did not change: it was never shown), none otherwise. Both offer the one action that reads the
+ * findings and adopts that read.
+ */
+export function lockDialogNotice(shown: string | undefined, live: string | undefined): 'changed' | 'unread' | null {
+  if (shown === undefined) return live !== undefined ? 'unread' : null;
+  return live !== undefined && shown !== live ? 'changed' : null;
+}
+
+/** What the lock dialog shows: one read of the findings and the identity it was read for. */
+export interface LockSnapshot<F> {
+  stateId: string | undefined;
+  findings: F;
+}
+
+/**
+ * Show the new design: read its findings ONCE and adopt exactly that read with the identity it was
+ * read for — never a second read the dialog did not check. A failed read adopts nothing: the old
+ * snapshot stays (Confirm stays off) and the error is answered.
+ */
+export async function readNewDesign<F>(
+  shown: LockSnapshot<F> | undefined,
+  live: string | undefined,
+  read: () => Promise<F>,
+): Promise<{ snapshot: LockSnapshot<F> | undefined; error?: string }> {
+  try {
+    const findings = await read();
+    return { snapshot: { stateId: live, findings } };
+  } catch (e) {
+    return { snapshot: shown, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Whether a lock's printed output says it was refused because the design moved since the review shown. */
+export function lockStateMoved(output: readonly string[]): boolean {
+  return output.some((line) => line.includes('REVIEW_STATE_MOVED'));
 }
 
 // Member projects.
@@ -556,10 +616,22 @@ export function reviewQuery(member?: string): string {
   return member ? `?member=${encodeURIComponent(member)}` : '';
 }
 
-/** The body of POST /web/dev/review/approve for the served project or a direct member project. */
-export function approveBody(member?: string): { member?: string } {
-  return member ? { member } : {};
+/**
+ * The body of POST /web/dev/review/approve for the served project or a direct member project: the
+ * identity of the review shown (its readiness.stateId), so only the design the reviewer saw is approved.
+ */
+export function approveBody(expectedStateId: string, member?: string): { expectedStateId: string; member?: string } {
+  return member ? { expectedStateId, member } : { expectedStateId };
 }
+
+/** Whether an Approve (or a Lock) was refused because the design moved since the review was shown. */
+export function reviewStateMoved(err: unknown): boolean {
+  return err instanceof Error && /^REVIEW_STATE_MOVED\b/.test(err.message);
+}
+
+/** What the reviewer is told when the design moved under the review they were reading. */
+export const REVIEW_STATE_MOVED_LINE =
+  'The design changed while you were reviewing it, so nothing was approved. The review now shows the new changes: look at them and approve again.';
 
 /** The member projects the review screen can switch to: those that hold something to approve, by name. */
 export function reviewableMembers(approval: Pick<DevApprovalData, 'members'> | undefined): string[] {

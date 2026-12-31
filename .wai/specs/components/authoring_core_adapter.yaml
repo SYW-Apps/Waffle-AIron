@@ -13,6 +13,7 @@ dependsOn:
   - spec_tree_portal
   - spec_store_portal
   - project_config_portal
+  - extension_portal
 status: complete
 createdAt: '2026-09-18T21:40:35.546Z'
-updatedAt: '2026-10-31T23:30:18.218Z'
+updatedAt: '2026-12-26T15:15:42.541Z'

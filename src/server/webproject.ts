@@ -133,8 +133,9 @@ export function createProject(
  * creates an approval request. The permission check lives there, so this route
  * cannot bypass it.
  */
-export function lockProject(cfg: HostConfig, sessionId: string, projectId: string): ProjectActionOutcome {
-  return lifecycleLockProject(cfg, sessionId, projectId); // step 1 (forward)
+export function lockProject(cfg: HostConfig, sessionId: string, projectId: string, expectedStateId?: string): ProjectActionOutcome {
+  // A web lock without the identity of a review the page showed only carries out an approval already recorded (null).
+  return lifecycleLockProject(cfg, sessionId, projectId, undefined, expectedStateId ?? null); // step 1 (forward)
 }
 
 /**
@@ -151,8 +152,8 @@ export function review(cfg: HostConfig, sessionId: string, projectId: string): D
  * project_lifecycle_orchestrator.approveDesign with the session as the
  * credential (approval:decide over the project's own record enforced there).
  */
-export function approve(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
-  return lifecycleApproveDesign(cfg, sessionId, projectId); // step 1 (forward)
+export function approve(cfg: HostConfig, sessionId: string, projectId: string, expectedStateId: string): DesignReview {
+  return lifecycleApproveDesign(cfg, sessionId, projectId, expectedStateId); // step 1 (forward)
 }
 
 /**

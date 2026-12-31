@@ -12,6 +12,7 @@ import { listUsers } from './users.js';
 import { existingProjectRoot } from './projects.js';
 import * as hostedLock from './hosted-lock.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
+import { seriesStoppedOnChanges, shortIdentity } from '../models/lock.js';
 import { approver } from './types.js';
 import { describeApprover } from '../models/lock.js';
 import type { LockReadiness } from '../core/index.js';
@@ -345,11 +346,6 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** A short form of an approval identity for an audit event or a sentence. */
-function shortIdentity(stateId: string): string {
-  const hex = stateId.replace(/^sha256:/, '');
-  return hex.slice(0, 12);
-}
 
 /** Whether the human's approval is the one piece missing (see raise step 1). */
 function onlyHumanMissing(readiness: LockReadiness): boolean {
@@ -359,15 +355,11 @@ function onlyHumanMissing(readiness: LockReadiness): boolean {
   return review?.verdict === 'approved' && (review.kind !== 'delta' || readiness.series?.stopped !== undefined);
 }
 
-/** Whether the review series stopped while the latest agent review asks for changes. */
-function stoppedOnChanges(readiness: LockReadiness): boolean {
-  return !readiness.ready && readiness.series?.stopped !== undefined
-    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
-}
 
 /** Step 1 of raise: the notice's kind, or none when nothing waits for a human. */
 function noticeKind(readiness: LockReadiness): ReviewNoticeKind | null {
-  if (stoppedOnChanges(readiness)) return 'stopped';
+  // lock_readiness.stoppedOnChanges: the type's own rule, never a copy of it.
+  if (seriesStoppedOnChanges(readiness)) return 'stopped';
   if (onlyHumanMissing(readiness)) return 'approval';
   return null;
 }

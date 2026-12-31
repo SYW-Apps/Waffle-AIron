@@ -1,0 +1,24 @@
+kind: enum
+id: remote_target_source
+name: RemoteTargetSource
+description: >-
+  What chose the hosted project a CLI command acts on, so a consequential action can insist on an
+  explicit choice.
+status: draft
+subsystem: sdd_cli
+fields: []
+methods: []
+sourcePath: src/commands/adapters/remote.ts
+values:
+  - name: flags
+    description: >-
+      The instance and project were given on the command line or in WAIRON_REMOTE_URL and
+      WAIRON_REMOTE_PROJECT
+  - name: binding
+    description: The binding `wairon remote attach` recorded for this checkout
+  - name: project-mcp
+    description: >-
+      The project's own MCP configuration (.mcp.json or .gemini/settings.json) of a checkout with no
+      spec tree of its own
+createdAt: '2026-12-24T20:22:52.917Z'
+updatedAt: '2026-12-24T20:22:53.660Z'

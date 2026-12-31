@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { ownGet } from '../utils/own.js';
 import { files as ioFiles } from '../io/index.js';
 import { AgentBrief, AgentRecord } from '../models/agent.js';
 // The topology configuration, through the Repository facade that owns it —
@@ -1458,7 +1459,7 @@ function settingsBrief(record: AgentRecord): string | null {
       if (s.description) parts.push(s.description);
       if (s.secret) parts.push(`secret: never logged${hasSecretsPort ? ', read through the project\'s secrets port (the Adapter with the secrets variant)' : ''}`);
       const bound = impls.map((impl) => {
-        const name = impl.settingBindings?.[s.name];
+        const name = ownGet(impl.settingBindings, s.name);
         return name !== undefined ? `\`${impl.id}\` binds it to \`${name}\`` : `\`${impl.id}\` leaves it unbound yet`;
       });
       return `${parts.join('; ')}${bound.length ? ` — ${bound.join(', ')}` : ''}`;

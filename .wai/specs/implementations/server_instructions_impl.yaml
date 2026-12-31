@@ -45,7 +45,9 @@ methods:
           from it — briefs are always current, so no session restart follows a re-lock. When the
           loaded packs declare practices, one short section names the practices the project selects
           for itself and points at sdd_use_practices, which lists every practice and lets this
-          session pick its own.
+          session pick its own. In the session briefing every name it interpolates (a pack, the
+          profile, a practice) is cut to 48 characters and the loaded packs are listed within a
+          bound, the rest counted, so the budget holds for any input.
         type: local
       - stepNumber: 5
         description: >-
@@ -68,10 +70,29 @@ methods:
           wairon's own doctrine.
         type: local
       - stepNumber: 8
+        description: Return everything when full is asked or the whole text fits the host budget
+        type: branch
+        condition: full is asked, or the composed text is at most 4,096 characters
+        onTrueStep: 11
+        onFalseStep: 9
+      - stepNumber: 9
+        description: >-
+          Over budget: keep wairon's own text whole (its own skills' pointers included) and keep the
+          closing notice's room first, then each part (each pack skill's pointer, under one heading,
+          then the practices section, then each pack block in load order) that still fits in what is
+          left; a part that does not fit is left out and remembered by name and length.
+        type: local
+      - stepNumber: 10
+        description: >-
+          Return the kept text followed by the closing notice, which names each part left out and
+          points at the wairon-briefing://full resource for the full text.
+        type: return
+        outcome: the budgeted instructions
+      - stepNumber: 11
         description: Return the composed instructions text.
         type: return
         outcome: the composed instructions
     symbol: buildServerInstructions
 status: complete
 createdAt: '2026-07-29T10:50:20.337Z'
-updatedAt: '2026-12-07T18:28:39.015Z'
+updatedAt: '2026-12-25T00:35:05.886Z'

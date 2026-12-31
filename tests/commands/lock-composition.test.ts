@@ -50,7 +50,7 @@ describe('lock refuses a family that could not be composed', () => {
     const lockFile = path.join(root, '.wai', 'lock.json');
     invalidateSpecCache();
     await expect(runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId()))
-      .rejects.toThrow(/^the family could not be composed — [\s\S]*gone[\s\S]*Nothing was written\./);
+      .rejects.toThrow(/^the family could not be composed — [\s\S]*gone[\s\S]*No lock record was written./);
     expect(fs.existsSync(lockFile)).toBe(false);
     expect(lines.join('\n')).not.toMatch(/would pass/);
     expect(lines).toEqual([]);

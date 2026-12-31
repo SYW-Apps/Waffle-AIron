@@ -22,6 +22,8 @@ export {
   rehearsalCopy,
   discardRehearsal,
   extensionPointMethods,
+  // The packs a rehearsal hands to the judgements of its copy (extension_portal).
+  loadProjectExtensions,
 } from '../index.js';
 
 /**

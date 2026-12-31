@@ -14,8 +14,9 @@ import { getProjectRoot } from '../utils/fs.js';
 import { notices } from '../io/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview, findingBlocks } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
-import { listResources, readResource } from './adapters/skills.js';
-import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
+import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
+import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
+import { mayRouteHosted, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
@@ -52,14 +53,8 @@ export function onlyHumanMissing(readiness: LockReadiness): boolean {
   return review?.verdict === 'approved' && (review.kind !== 'delta' || readiness.series?.stopped !== undefined);
 }
 
-/**
- * Whether the review series stopped converging while the latest agent review asks for changes: only the
- * human can say how to go on then, so a wait answers at once.
- */
-export function seriesStoppedOnChanges(readiness: LockReadiness): boolean {
-  return !readiness.ready && readiness.series?.stopped !== undefined
-    && readiness.lastAgentReview !== undefined && readiness.lastAgentReview.verdict !== 'approved';
-}
+// lock_readiness.stoppedOnChanges: the type's own rule, from its home in the models layer.
+import { seriesStoppedOnChanges, shortIdentity } from '../models/lock.js';
 
 /**
  * The desktop notice for the human's next step: a stopped review series (why, and that the agent brings the
@@ -264,19 +259,46 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
  */
 export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
   try {
-    // Steps 1-2.
-    const readiness = lockReadiness(currentApprovalId(), session);
-    // Steps 3-4: not ready answers what is missing and runs nothing.
-    if (!readiness.ready) {
-      const answer: AgentLockResult = { locked: false, approver: null, ratified: false, missing: readiness.missing, output: '' };
-      const lines = ['Not locked: the design is not approved yet.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)];
-      return structured(lines.join('\n'), answer);
+    // Step 1: the identity the run is to certify.
+    const identity = currentApprovalId();
+    // Step 2: the readiness, read only to name what is missing should the run refuse for want of an approval.
+    const readiness = lockReadiness(identity, session);
+    // Step 3: the CLI's own lock decides where it goes and says so; locally it refuses, writing nothing,
+    // an agent's lock the settings do not allow unless the record on file already certifies the design.
+    const unapproved = !readiness.ready && readiness.locked === undefined ? readiness.missing : undefined;
+    // Steps 3-4: not approved, no record certifies it, and no hosted route possible at all (no binding, no
+    // WAIRON_REMOTE pair, a tree of its own): the run could only stay local and refuse, so it is not run.
+    if (unapproved && !mayRouteHosted()) {
+      const answer: AgentLockResult = { locked: false, outcome: 'not_approved', approver: null, ratified: false, missing: unapproved, output: '', inputsRefreshed: false };
+      return structured(['Not locked: the design is not approved yet, and nothing was run or written.', ...unapproved.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n'), answer);
     }
-    // Steps 5-6.
-    const answer = runAgentLock(client, session, run ? { run } : {});
-    const head = answer.locked
-      ? `Locked${answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : ''}. Commit .wai/lock.json with the change.`
-      : 'Not locked: the lock refused.';
+    // Steps 5-6: what the run did, judged from the run itself.
+    const answer: AgentLockResult = runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
+    const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
+    const inputs = answer.inputsRefreshed ? ' The owed build inputs were refreshed: commit .wai/inputs.lock.yaml.' : '';
+    // A routed run's comparison with this checkout: its own tree as it stands, or none to compare with.
+    const compared = answer.matchesLocal === false
+      ? ', which is NOT the design of this checkout\'s tree as it stands: pull the hosted tree, or push this one, before you implement against it'
+      : answer.matchesLocal === true
+        ? ', the design of this checkout\'s tree as it stands'
+        : '; this checkout has no spec tree of its own to compare it with';
+    const head = answer.outcome === 'written'
+      ? `Locked${by}. Commit .wai/lock.json with the change.${inputs}`
+      : answer.outcome === 'current'
+        ? `Already locked${by}: .wai/lock.json already certified this design and was left as it was.${inputs || ' There is nothing to commit.'}`
+        : answer.outcome === 'hosted'
+          ? `${answer.kept ? 'Already locked' : 'Locked'} on the hosted project this checkout is attached to${by}: the instance certified ${answer.certified ? shortIdentity(answer.certified) : 'a design'}${compared}. The instance holds the record, so there is nothing to commit here.`
+          : answer.outcome === 'nothing_to_approve'
+            ? answer.routed
+              ? 'Not locked: the hosted project this checkout is attached to has nothing to approve yet (its tree holds the L0 and nothing below it). The instance wrote no record: add the design first.'
+              : 'Not locked: there is nothing to approve yet (the tree holds the L0 and nothing below it). No record exists and none was written: add the design first.'
+            : answer.outcome === 'not_approved'
+              ? ['Not locked: the design is not approved yet, and nothing was written.', ...readiness.missing.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n')
+              : answer.unreachable
+                ? 'Not locked: the hosted instance this checkout is attached to could not be reached, so it answered nothing and nothing was locked, there or here.'
+                : answer.routed
+                ? 'Not locked: the hosted instance this checkout is attached to refused the lock; its answer follows. Nothing was recorded here.'
+                : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
     return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
   } catch (e) {
     return errMessage(e);
@@ -296,6 +318,19 @@ function skillIdFromResourceUri(uri: string): string {
 // ── Live agent-brief resources (wairon-agent://) ────────────────────────────
 
 const AGENT_BRIEF_SCHEME = 'wairon-agent://';
+
+/**
+ * The full server briefing's resource: the initialize instructions are held to
+ * what hosts deliver (about 4,096 characters), and the part the budget leaves
+ * out is named there with FULL_BRIEFING_URI, spelled once in
+ * models/pack-instructions.ts for the composer and this listing alike.
+ */
+const FULL_BRIEFING_RESOURCE = {
+  uri: FULL_BRIEFING_URI,
+  name: 'wairon briefing (full)',
+  description: 'The server instructions in full: the practices and pack blocks the initialize instructions leave out for length.',
+  mimeType: SKILL_RESOURCE_MIME,
+};
 
 /**
  * One wairon-agent:// descriptor per record in the CURRENT topology, via the
@@ -369,6 +404,7 @@ export function listPublishedResources(): { uri: string; name: string; descripti
       mimeType: SKILL_RESOURCE_MIME,
     })),
     ...listAgentBriefResources(),
+    FULL_BRIEFING_RESOURCE,
   ];
 }
 
@@ -379,6 +415,7 @@ export function listPublishedResources(): { uri: string; name: string; descripti
  * error carrying the underlying message (an unknown agent names the known ids).
  */
 export function readPublishedResource(resourceId: string): string {
+  if (resourceId === FULL_BRIEFING_URI) return buildServerInstructions(true);
   if (resourceId.startsWith(AGENT_BRIEF_SCHEME)) {
     try {
       return renderAgentBriefMarkdown(composeAgentBrief(resourceId.slice(AGENT_BRIEF_SCHEME.length)));

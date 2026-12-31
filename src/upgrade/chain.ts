@@ -21,7 +21,7 @@ export function between(writtenMajor: number, runningMajor: number): UpgradeChai
   if (writtenMajor < KEPT_STEPS[0].from) {
     return {
       state: 'out_of_window', steps: [],
-      advice: `Install the last release of major ${writtenMajor + 1}, run \`wairon upgrade\` there, then come back to this release.${writtenMajor === 5 ? ' For a wairon 5 tree: `npx wairon@6 upgrade`.' : ''}`,
+      advice: `Install the last release of major ${writtenMajor + 1}, run \`wairon upgrade\` there, then come back to this release.${writtenMajor === 5 ? ' For a wairon 5 tree: `npx @wairon/cli@6 upgrade`.' : ''}`,
     };
   }
   // Steps 7-8.

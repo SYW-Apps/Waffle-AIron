@@ -8,13 +8,14 @@ description: >-
   the packs it selects by name, declared version and scope). Nothing the project consumes is in it:
   wairon's built-in rules (the release), a pack's resolved content, an external's contract and a
   member's approval are BUILD INPUTS, recorded in .wai/inputs.lock.yaml and judged beside the
-  approval (ProjectApproval.inputs), so a release, a re-pin or a member's re-lock never re-opens it.
-  Nor is the project's `members` table: where a member lives is how the family is found, and a
-  member's `description` documents the family for people and agents, not this project's design, so
-  changing either re-opens no approval (a part's own specs are in `specs`, under its alias, whatever
-  its location). `specs` carries one design digest per own spec file, so "which specs did the human
-  sign off, and which have moved since?" is answered from a COMMITTED file; `parts` digests each
-  half of the identity on its own, so a verdict names the one that moved; `code` records the
+  approval (ProjectApproval.inputs), so a release, a re-pin or a member's re-lock never re-opens it,
+  an effect a contract inherits from another project's method aside (interface_spec.designView). Nor
+  is the project's `members` table: where a member lives is how the family is found, and a member's
+  `description` documents the family for people and agents, not this project's design, so changing
+  either re-opens no approval (a part's own specs are in `specs`, under its alias, whatever its
+  location). `specs` carries one design digest per own spec file, so "which specs did the human sign
+  off, and which have moved since?" is answered from a COMMITTED file; `parts` digests each half of
+  the identity on its own, so a verdict names the one that moved; `code` records the
   code-conformance results beside the claim, with the analyzer that produced them; a family root's
   `members` records, beside the approval, the release key each direct project member had when the
   root locked, so the root's release key holds its members' (a member's approval stays that member's
@@ -243,22 +244,24 @@ methods:
         type: map<string, string>
         description: >-
           The design digest of each own spec file at that commit whose bytes changed since the
-          commit that wrote this record, by approval key
+          commit that wrote this record, by approval key; of every own spec file when this record
+          carries `upgraded`
       - name: unchanged
         type: set<string>
         description: >-
           The approval keys whose bytes at that commit equal their bytes at the commit that wrote
-          this record (equal blob ids); with digests' keys, every own spec at the commit
+          this record (equal blob ids); with digests' keys, every own spec at the commit. Empty when
+          this record carries `upgraded`
       - name: policy
         type: map<string, string>
         description: >-
           The policy parts computed from the commit's files when a policy file changed since the
-          writer; empty otherwise
+          writer, or this record carries `upgraded`; empty otherwise
       - name: policyUnchanged
         type: set<string>
         description: >-
           The policy parts whose parsed fields (or whose files) are unchanged since the commit that
-          wrote this record
+          wrote this record. Empty when this record carries `upgraded`
       - name: inputs
         type: InputsLock?
         description: The inputs lock at that commit, for the key
@@ -268,10 +271,25 @@ methods:
       has a digest equal to the record's or is in `unchanged`, no own spec exists that the record
       does not name, and every policy part of `parts` equals the one computed or is in
       `policyUnchanged` (the digest-drift allowance: a newer build reading a key an older one
-      ignored never un-releases a version). Names each spec and part that only the allowance holds,
-      and each one that fails; carries releaseKey(inputs) and ratified().
+      ignored never un-releases a version). A record carrying `upgraded` is given no allowance: the
+      commit that wrote it may hold specs the upgrade itself rewrote, so its caller hands both sets
+      over empty and every digest is compared. Names each spec and part that only the allowance
+      holds, and each one that fails; carries releaseKey(inputs) and ratified().
     sourcePath: src/models/lock.ts
     symbol: heldBy
+  - name: shortIdentity
+    signature: 'shortIdentity(id: string): string'
+    params:
+      - name: id
+        type: string
+        description: A rendered approval identity, `<algorithm>:<digest>`
+    returns: string
+    description: >-
+      An approval identity shortened for a message or an audit event: its algorithm and the first 12
+      hex of its digest, then an ellipsis (`sha256+design+policy:0123456789ab…`); text with no
+      algorithm prefix keeps its first 12 characters. One spelling everywhere an identity is named
+      in short
+    sourcePath: src/models/lock.ts
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -281,4 +299,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-19T13:29:28.243Z'
+updatedAt: '2026-12-26T18:09:19.483Z'

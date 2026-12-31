@@ -117,7 +117,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_host_lock_project. The bound selector may name a chained child,
+          POST a tools/call for sdd_host_lock_project, the human's lock — or, when an agent runs it,
+          for sdd_lock carrying the agent's label, so the instance requires the approval its
+          settings ask for and records an agent's lock. The bound selector may name a chained child,
           in which case exactly that child tree is frozen; an instance whose design is not approved
           on its review page yet refuses, naming what is missing, which is returned verbatim rather
           than reshaped into a success.
@@ -237,8 +239,21 @@ methods:
           note: >-
             The resolved bearer credential; gated on project:write over the bound project and over
             each family member
+      - stepNumber: 2
+        description: >-
+          Render the answer: each project with where it was reset from (and, for a dry run, what
+          would change in its design); for a written reset, the approval lines the instance worded
+          (reset_outcome.approvalLines), or, from an instance that answered none, the same lines
+          worded from each project's approval — absent, stale and unreported named, no new approval
+          owed only when every record certifies the design restored — never a promise of the CLI's
+          own
+        type: local
+      - stepNumber: 3
+        description: The rendered answer
+        type: return
+        outcome: the reset
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-20T20:11:09.921Z'
+updatedAt: '2026-12-25T09:53:19.375Z'

@@ -73,7 +73,7 @@ describe('lock --via: an agent carries out an approval', () => {
       vi.spyOn(logger, level).mockImplementation((m?: string) => { lines.push(String(m ?? '')); });
     }
     await expect(runLock({ via: 'claude', session: 's1' }, gate, computeApprovalId()))
-      .rejects.toThrow(/not approved for an agent's lock[\s\S]*wairon review approve[\s\S]*Nothing was written/);
+      .rejects.toThrow(/not approved for an agent's lock[\s\S]*wairon review approve[\s\S]*No lock record was written/);
     expect(readLockRecordAt(root)).toBeNull();
     expect(lines).toEqual([]);
   });
@@ -147,6 +147,27 @@ describe('lock-check --require-human', () => {
     const ratified = checkApproval(false, true);
     expect(ratified.approved).toBe(true);
     expect(readLockRecordAt(root)?.lockedBy.source).not.toBe('agent');
+  });
+
+  it('an agent lock of a design a human ratified leaves the record untouched under approver agent (R1.7)', async () => {
+    project();
+    await runLock({ yes: true }, gate, computeApprovalId());
+    const file = path.join(root, '.wai', 'lock.json');
+    // Another human than this checkout's approved it.
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"lockedBy":\s*\{[^}]*\}/, '"lockedBy": { "id": "Human One <one@example.com>", "source": "git" }'));
+    const ratified = fs.readFileSync(file, 'utf8');
+    expect(ratified).toContain('Human One');
+    expect(checkApproval(false, true).approved).toBe(true);
+    portal.configureApproval('project', { approver: 'agent' });
+    const lines: string[] = [];
+    vi.spyOn(logger, 'info').mockImplementation((m?: string) => { lines.push(String(m ?? '')); });
+    const kept = (await runLock({ via: 'claude', session: 's1' }, gate, computeApprovalId()))!;
+    expect(lockRatified(kept)).toBe(true);
+    expect(fs.readFileSync(file, 'utf8')).toBe(ratified);
+    // The summary says what the run does: the record stays; it never claims to record anyone's new approval (R5.12).
+    expect(lines.join('\n')).toContain('the approval on record stays as it is');
+    expect(lines.join('\n')).not.toMatch(/YOUR approval|new lockedAt/);
+    expect(checkApproval(false, true).approved).toBe(true);
   });
 
   it('passes a human approval, and an unlocked tree is the opt-in seam as before', async () => {

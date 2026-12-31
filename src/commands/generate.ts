@@ -28,18 +28,14 @@ import type { ProjectConfig } from '../models/project.js';
 /** The extensions the built-in exporters write agent files with: markdown (claude, cursor, copilot, codex, custom) and yaml (gemini, agy). */
 const AGENT_FILE_EXTENSION = /\.(md|ya?ml)$/;
 
-/** Filenames that only wairon's topology produces (architect / owners /
- *  implementers). Used as the migration fallback when reconciling a dir whose
- *  pre-existing files predate the managed marker. */
-const WAIRON_AGENT_FILE = /-(owner|implementer|architect)\.(md|ya?ml)$/;
-
 /**
  * Reconcile the managed output dirs against the EXPECTED file set — the paths
  * the full topology resolves to, not what any particular run wrote. Deletes
  * agent files that wairon owns but that are no longer expected. A file is
- * "wairon-owned" if it carries the managed marker OR matches the generated
- * agent-file naming (the latter migrates dirs written before the marker
- * existed). Hand-authored files that satisfy neither are never touched. Every
+ * "wairon-owned" only when it carries the managed marker that every exporter
+ * writes into it. A file name is never evidence: an agent file another tool or
+ * a person wrote (a plugin's `code-architect.md`, say) shares the directory and
+ * may share wairon's naming, so a file without the marker is never touched. Every
  * extension a built-in exporter writes is reconciled (.md, and .yaml for the
  * gemini/agy agents), so no target's managed files outlive the topology.
  * Returns the number of files pruned.
@@ -66,15 +62,13 @@ export function pruneStaleAgents(expectedPaths: Set<string>, scanDirs?: Iterable
       if (!AGENT_FILE_EXTENSION.test(name)) continue;
       const full = path.resolve(dir, name);
       if (expectedPaths.has(full)) continue; // part of the current topology
-      let owned = WAIRON_AGENT_FILE.test(name);
-      if (!owned) {
-        try {
-          owned = files.readText(full).includes(WAIRON_MANAGED_MARKER);
-        } catch {
-          owned = false;
-        }
+      let owned: boolean;
+      try {
+        owned = files.readText(full).includes(WAIRON_MANAGED_MARKER);
+      } catch {
+        owned = false;
       }
-      if (!owned) continue; // hand-authored — leave it alone
+      if (!owned) continue; // not written by wairon — leave it alone
       if (outside) logger.info(`Backed up ${full} to ${backupBeside(full)} before pruning it (outside the project root).`);
       files.removeFile(full);
       pruned++;
@@ -240,8 +234,8 @@ async function generateLayer(options: GenerateOptions = {}): Promise<void> {
     logger.info('Dry run — rules.materializeAgentFiles is off: no agent files are written; leftover managed files would be removed.');
   } else if (options.prune !== false) {
     // The prune machinery with an EMPTY expected set: every wairon-owned agent
-    // file (managed marker / -(owner|implementer|architect).md naming) in the
-    // topology's output dirs is a leftover. Hand-authored files and
+    // file (one carrying the managed marker) in the topology's output dirs is
+    // a leftover. Hand-authored files and
     // .wai/agents/ guidance are never touched.
     const candidateDirs = [...resolveExpectedOutputPaths(agents, projectConfig)]
       .map((p) => path.dirname(p));
