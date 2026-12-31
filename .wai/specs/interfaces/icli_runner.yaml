@@ -695,7 +695,7 @@ methods:
   - name: runMemberDetach
     description: >-
       `wairon member detach <alias> [--widen] [--report] [--yes]`: take a member out of the family;
-      the current project and every family consumer then reach it as an external by path, pinned.
+      the current project and every family consumer then reach it as an external by path, read live.
       Refused while a family project uses an export the member gives the family alone, unless
       --widen: then exactly those exports are widened to the instance audience, shown in the plan.
       Through runMigration.
@@ -1312,4 +1312,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-31T16:49:30.871Z'
+updatedAt: '2026-12-31T18:33:14.500Z'

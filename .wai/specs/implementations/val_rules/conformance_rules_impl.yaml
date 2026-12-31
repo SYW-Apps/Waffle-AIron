@@ -454,10 +454,18 @@ methods:
           -> <specifier>`; units the names): code reaching into that project's internals past its
           surface, naming the data component of that project the module realizes when it realizes
           one, since a write through it is the shortcut past the other project's surface into its
-          held state. Judge Python imports for UNDECLARED_DEPENDENCY over a graph of their own, from
-          the imports the Python reader read (source_file_facts.reads): relative ones from the
-          importing file's package, absolute ones from its folder or any folder above it, to a
-          module or a package's `__init__.py`.
+          held state. A namespace import binds no names, so what the file takes through it is read
+          from its calls: a module-level function of that project the file calls
+          (resolved_call_fact.foreign) that is not among the published names and that no import of
+          the file names is a unit of the same finding. And a call of the file into a component that
+          project exports (foreignVerbsOf), which none of the components the file realizes declares
+          an edge to, is UNDECLARED_DEPENDENCY (warning; same spec; site `<file> -> <component>`),
+          once per component, naming the call: the import takes a published name, so nothing above
+          speaks, and no step can name the component without the edge. A file no component realizes,
+          and a declared binding module, are left alone. Judge Python imports for
+          UNDECLARED_DEPENDENCY over a graph of their own, from the imports the Python reader read
+          (source_file_facts.reads): relative ones from the importing file's package, absolute ones
+          from its folder or any folder above it, to a module or a package's `__init__.py`.
         type: local
     symbol: check
     exportedVia: dependencyConformanceRule
@@ -883,12 +891,15 @@ methods:
           deps = the distinct ids of comp.dependsOn then comp.owns that ctx.componentMap resolves.
           reach = the paths reached from the normalized simPath by following the imports and
           re-exports of each reached analyzed file transitively (graph.reachFrom), every specifier
-          resolved against the graph's closed set, and, where that walk meets a project file the run
-          did not analyze (a composition root no spec names), by going on through what the type
-          checker read that file imports (code_model.reachedImports): a harness that wires the real
-          modules through such a file wires them. An analyzed file's own edges stay the graph's.
-          ownFiles = modulesOf(comp.id). missing starts with the component's own module when
-          ownFiles is non-empty and reach holds none of them
+          resolved against the graph's closed set. That set holds analyzed files only, so an import
+          of a project file the run did not analyze (a composition root no spec names) is no edge of
+          it: from each reached file the walk also follows what the type checker read it imports
+          (code_model.reachedImports), an analyzed file's into such unanalyzed files alone, an
+          unanalyzed file's into any project file, and goes on from there. A file reached by
+          type-only imports alone (module_imports.typeOnly) is not followed: it is erased at run
+          time, and a file that fakes a module may still name its type. ownFiles =
+          modulesOf(comp.id). missing starts with the component's own module when ownFiles is
+          non-empty and reach holds none of them
         type: local
       - stepNumber: 8
         label: depLoop
@@ -1773,23 +1784,29 @@ methods:
           written in the function's OWN body that the checker lands on a contract method of another
           component — or on a port a claimed target is called through (an interface no class
           realizes), read as that target's component, or on a verb of a component another project
-          exports (resolved_call_fact.foreign: the project found by its folder in ctx.projectFamily,
-          its exported components in ctx.exportTables, the verb under one of its code names; a
-          member of a class or a shape only where its file is named like one of that component's
-          own, since another type of that project may carry the verb's name) — that no step and no
-          declared call names and no write finding already says, one call landing on several
-          components said once under a component the design routes to. Where the method STATES its
-          calls (method_implementation.statesCalls: written narrative steps, or declared calls)
-          every such call is UNNARRATED_CALL (warning; site the method; units the targets). Where it
-          states neither, it is open: one to a collaborator its component depends on (or a member of
-          a pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
-          design leaves open, said, never failed. A call inside a helper, to a component the design
-          does not list as a dependency, or taken as a value is neither finding's. In a file read
-          without a checker but with its calls read (Python, Rust), the forward direction is judged
-          by absence: a claim on a component of this project in the caller's language — whether or
-          not the target's code has begun, since the caller's code exists and a call it does not
-          make is missing whatever the target's state — that no call of the function — closed over
-          the helpers of its file — makes under a name the target is realized by is
+          exports (the shared helper foreignVerbsOf over resolved_call_fact.foreign, below) — that
+          no step and no declared call names and no write finding already says, one call landing on
+          several components said once under a component the design routes to. foreignVerbsOf
+          answers which exported contract methods such a landing can be: the project found by its
+          folder in ctx.projectFamily, its exported components in ctx.exportTables, the verb under
+          one of its code names. The file the call lands in decides between components that share a
+          verb: those with a file of that name are meant; where none has one (an entry module
+          republishing them), a module-level function may be any of them, and a member of a class or
+          a shape is none, since another type of that project may carry the verb's name. A call that
+          may be several is unnarrated only when the method names none of them. Where the method
+          STATES its calls (method_implementation.statesCalls: written narrative steps, or declared
+          calls) every such call is UNNARRATED_CALL (warning; site the method; units the targets).
+          Where it states neither, it is open: one to a collaborator its component depends on (or a
+          member of a pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a
+          route the design leaves open, said, never failed. A call inside a helper, or taken as a
+          value, is neither finding's, nor is one to a component the design does not list as a
+          dependency: no step could name it without that edge, so dependencyConformance reports it
+          as UNDECLARED_DEPENDENCY, another project's component included. In a file read without a
+          checker but with its calls read (Python, Rust), the forward direction is judged by
+          absence: a claim on a component of this project in the caller's language — whether or not
+          the target's code has begun, since the caller's code exists and a call it does not make is
+          missing whatever the target's state — that no call of the function — closed over the
+          helpers of its file — makes under a name the target is realized by is
           CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
           converse is judged in both: the body's call sites, closed over its file's helpers and
           stopping at another modelled method, land through what the code declares — an import
@@ -3275,4 +3292,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-31T17:54:38.189Z'
+updatedAt: '2026-12-31T18:32:33.421Z'
