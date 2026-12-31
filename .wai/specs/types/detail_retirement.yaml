@@ -4,8 +4,9 @@ name: DetailRetirement
 description: >-
   The plan, or the result, of retiring the narrative `detail` dial from a project's own tree: the
   implementations rewritten, the methods whose written steps become binding, and the design depths
-  moved off the retired `narratives` value. Empty when the tree declares no detail and no narratives
-  depth.
+  moved off the retired `narratives` value. For a tree of this major it is empty when no file
+  declares detail and no depth is narratives; for one an earlier major wrote, the methods that
+  become binding are listed even then.
 fields:
   - name: applied
     type: bool
@@ -23,8 +24,10 @@ fields:
     description: >-
       Each method, as "<implementation>.<method>", that has written narrative steps and was not
       binding before: its stated or default detail was intent, or was not stated at all, so its
-      steps bound only what they named. Its steps are now the whole list of what it calls; its
-      author checks they are, or deletes them to leave the method open. Never rewritten
+      steps bound only what they named. In a tree an earlier major wrote that is every such method;
+      in one of this major, where steps are written as binding, only a method whose file still held
+      `detail`. Its steps are now the whole list of what it calls; its author checks they are, or
+      deletes them to leave the method open. Never rewritten
     optional: false
   - name: depthsMoved
     type: list<string>
@@ -42,4 +45,4 @@ fields:
 methods: []
 sourcePath: src/core/narrative-repair.ts
 createdAt: '2026-12-07T07:11:42.347Z'
-updatedAt: '2026-12-26T16:48:31.819Z'
+updatedAt: '2026-12-31T16:49:18.420Z'

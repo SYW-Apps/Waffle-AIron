@@ -2026,10 +2026,12 @@ methods:
       spec written, and that refusal left to the caller's own read. The old values are read from the
       stored files, since the loader no longer knows them (until this runs, it reports each `detail`
       key as an unknown key whose hint names `wairon doctor --fix`). Narrative steps are never
-      rewritten and never deleted: each method with written steps that was not binding before —
-      neither the method nor its implementation stated full or calls-only, so its steps bound only
-      the collaborators they named — is listed, because its steps are now the whole list of what it
-      calls and its author decides whether they are, or deletes them to leave the method open.
+      rewritten and never deleted: each method with written steps that was not binding before is
+      listed, because its steps are now the whole list of what it calls and its author decides
+      whether they are, or deletes them to leave the method open. In a tree an earlier major wrote
+      that is each method where neither it nor its implementation stated full or calls-only, a file
+      that holds no `detail` at all included, since its steps bound only the collaborators they
+      named; in a tree of this major, only such a method in a file that still holds the key.
       Idempotent: after an applied run over a configuration that reads no stored spec file holds the
       key and no design depth, a subsystem's or the project's, is `narratives`. Without apply
       nothing is written.
@@ -2172,4 +2174,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:57:04.384Z'
+updatedAt: '2026-12-31T16:49:19.784Z'

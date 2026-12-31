@@ -109,9 +109,10 @@ methods:
       `members`, and nothing else changes (no reference, export, external or pin; the same verdict).
       With `--as project` into a member PROJECT instead, family-wide and all-or-nothing: the move
       followed by a promote — what crosses the new boundary exported and imported, references
-      respelled `alias::name`, the new member's external for this project pinned; a reference that
-      would need a component made public refuses the plan. It keeps its name because it acts on a
-      subsystem. Source code is moved by the user. Through runMigration.
+      respelled `alias::name`, this project declared as the new member's external where it uses it
+      (read live, never pinned); a reference that would need a component made public refuses the
+      plan. It keeps its name because it acts on a subsystem. Source code is moved by the user.
+      Through runMigration.
     signature: 'runSubsystemExternalize(id: string, options?: MigrationCommandOptions): async void'
     returns: async void
     params:
@@ -724,8 +725,9 @@ methods:
     description: >-
       `wairon member promote <alias> [--id <id>] [--report] [--yes]` (stage 8): a part becomes an
       independent project in place — its id, an export table for exactly what the rest of the
-      project uses, references respelled `alias::name`, pins on both sides, its own lock to take.
-      Plan first, confirmed, all-or-nothing, never locks. Through runMigration.
+      project uses, references respelled `alias::name`, the parent declared as its external where it
+      uses it (read live, so neither side pins the other), its own lock to take. Plan first,
+      confirmed, all-or-nothing, never locks. Through runMigration.
     signature: >-
       runMemberPromote(alias: string, options: MigrationCommandOptions & { id?: string }):
       Promise<void>
@@ -1310,4 +1312,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T18:32:41.426Z'
+updatedAt: '2026-12-31T16:49:30.871Z'
