@@ -441,10 +441,10 @@ methods:
           lies in another project (resolved_call_fact.foreign): in a folder whose nearest
           .wai/project.yaml, at or above the file, is not the analyzed root's, outside every
           node_modules once links are followed, a declaration file of its build output like its
-          source. A module-level function is recorded by its name, a member with the class,
-          interface or named shape it belongs to; a member of a shape without a name is recorded
-          nowhere, since nothing tells it from another. And in each file's module imports, name the
-          files it reaches by type-only imports or exports alone (module_imports.typeOnly)
+          source. Each is recorded by its name and the file it lies in; a member of a shape without
+          a name is recorded nowhere, since nothing tells it from another. And in each file's module
+          imports, name the files it reaches by type-only imports or exports alone
+          (module_imports.typeOnly)
         type: local
       - stepNumber: 16
         label: checkerReadings
@@ -651,4 +651,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-31T19:08:31.155Z'
+updatedAt: '2026-12-31T19:17:33.027Z'

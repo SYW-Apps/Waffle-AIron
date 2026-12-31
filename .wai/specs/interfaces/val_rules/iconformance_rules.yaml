@@ -391,7 +391,8 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A call into another project is CALL_TARGET_UNJUDGED's. A call into code no contract
+          not. A call that lands in another project's code is CALL_TARGET_UNJUDGED's; one through
+          this project's own port is judged as its claimed target's. A call into code no contract
           declares (a function in a file no spec names, a helper no contract lists) is not seen, so
           a count of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
@@ -409,8 +410,10 @@ methods:
           the function makes the call by name, but this project's gate does not read that project's
           code, so where the call lands is not judged here. A claimed call made under none of the
           target's names is CALL_STEP_UNREALIZED. Said the other way round too: a call the function
-          makes into another project's code, under the name of a verb that project exports, which no
-          narrative step or declared call names
+          makes into another project's code, under the name of a verb that project exports, where no
+          narrative step or declared call names a method of that name on any component; a call
+          inside a helper, a function taken as a value, and a library that is not on disk or whose
+          types do not resolve are not seen
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
@@ -1795,4 +1798,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T19:08:27.967Z'
+updatedAt: '2026-12-31T19:17:30.690Z'

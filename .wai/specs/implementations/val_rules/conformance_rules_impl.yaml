@@ -452,7 +452,7 @@ methods:
           reaching into that project's internals past its surface, naming the data component of that
           project the module realizes when it realizes one, since a write through it is the shortcut
           past the other project's surface into its held state. A namespace import takes the module
-          itself and each name the file reads off it (cross_project_import_fact.name says in which
+          itself and each name the file reads off it (cross_project_import_fact says in which
           spellings); the module itself is published only where the project publishes something and
           the specifier is its package itself (`accounts`, `@acme/accounts`), whose entry is what it
           publishes, never a file or a path inside it. Judge Python imports for
@@ -1785,13 +1785,15 @@ methods:
           pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
           design leaves open, said, never failed. A call inside a helper, to a component the design
           does not list as a dependency, or taken as a value is neither finding's. A call of that
-          body into another project's code (resolved_call_fact.foreign) is neither's too: that
+          body that lands in another project's code (resolved_call_fact.foreign; one through a port
+          this project declares is judged above, as its claimed target's) is neither's too: that
           project's code is not read, so which of its components the call is, or whether it is one,
           is not known here, and nothing may be accused on it. It is said: where a component that
           project exports (found by the project's folder in ctx.projectFamily and its table in
           ctx.exportTables) declares a contract method under the called name, one of its code names,
-          and no step or declared call of the method names a method of that name on whatever
-          component (its own Adapter forwarding the library's function included), it is
+          and no step or declared call of the method names, on whatever component, a method of that
+          name or of the name the call is written with (its own Adapter forwarding the library's
+          function, under the same name or another, is what the method then calls), it is
           CALL_TARGET_UNJUDGED (notice; site the method; units the verbs of that name), one finding
           per method naming each call as written, the project and file it lands in and the verbs
           carrying its name, whether or not the design lists that component as a dependency. In a
@@ -3285,4 +3287,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-31T19:08:23.966Z'
+updatedAt: '2026-12-31T19:17:24.189Z'
