@@ -391,8 +391,9 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A call into code no contract declares (a function in a file no spec names, a helper
-          no contract lists) is not seen, so a count of this finding is a lower bound
+          not. A verb another project exports counts too, where that project is on disk and its
+          types resolve. A call into code no contract declares (a function in a file no spec names,
+          a helper no contract lists) is not seen, so a count of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -684,12 +685,13 @@ methods:
   - name: integrationSimWiring
     description: >-
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
-      transitively over the analyzed module set, exact grade only — must reach at least one of the
-      component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (a dependency whose implementations reach an
-      external system that is not a runtime entry is exempt: its contract-faithful fake stands in
-      for the external system and is sanctioned; a reach of a runtime entry documents the stack and
-      exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.
+      transitively over the analyzed module set and the project files its imports pull in that no
+      spec names, exact grade only — must reach at least one of the component's own source modules
+      (its implementation's or a method's) and at least one source module of each direct
+      dependsOn/owns component (a dependency whose implementations reach an external system that is
+      not a runtime entry is exempt: its contract-faithful fake stands in for the external system
+      and is sanctioned; a reach of a runtime entry documents the stack and exempts nothing).
+      Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1790,4 +1792,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-26T16:51:22.400Z'
+updatedAt: '2026-12-31T17:54:41.899Z'

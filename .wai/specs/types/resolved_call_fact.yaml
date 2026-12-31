@@ -93,7 +93,14 @@ fields:
       expression for any other callee. With the file and the name it finds the resolved calls a call
       site stands for. Absent on a reference, which is no call
     optional: true
+  - name: foreign
+    type: list<ForeignCallTargetFact>
+    description: >-
+      Every place the call lands in another project's code (its source or its build output): what a
+      call into a member's or a sibling external's library is, whatever the receiver's spelling.
+      Absent when there is none, as for a library whose types do not resolve
+    optional: true
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-10-07T18:28:29.773Z'
-updatedAt: '2026-12-26T13:11:21.197Z'
+updatedAt: '2026-12-31T17:54:20.944Z'
