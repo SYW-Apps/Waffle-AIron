@@ -1610,43 +1610,50 @@ methods:
           narrative steps insert and delete in ascending order, and `unset` removes the fields it
           names at the level it sits in while `[]` clears the list it names. A list of plain values
           (strings, numbers, booleans — owns, dependsOn, guarantees, previousNames, a matches list,
-          the L0's globalRequirements written as text) merges too, at every depth: each value the
-          delta names that the list does not hold is appended, every value it holds is kept, and a
-          value is removed only by naming it in a removal marker `{ value, action: 'delete' }` (or
-          `remove: true`) — a requirement also by `{ description, action: 'delete' }`, a requirement
-          written as text and as `{ description }` being the same requirement, and a requirement
-          added as `{ description }` to a stored list of text only stored as text, the form its
-          siblings take (anywhere else as written); a marker naming a value the list does not hold
-          is refused, naming the values it does. So restating a list never loses a value, and only
-          an explicit marker, `[]` or an `unset` takes one away. An existing element merges field by
-          field: a field the delta leaves out, or passes as null, leaves the stored value untouched
-          at every depth — a method named without its narrative keeps its narrative, a step named
-          without its catches keeps them — so only `[]` or an `unset` ever clears one. Every STORED
-          jump field relocates around each insert and delete; a jump the delta itself writes — on an
-          inserted, appended or edited step — names its target in the numbering the whole delta
-          leaves behind, after all of its inserts and deletes, so no later step of the same delta
-          moves it. A step whose type changes is rebuilt for its new type keeping its description
-          and label. A new element takes the shape every stored one has: an implementation method
-          the delta adds without a narrative is an intent-level method with none ([]), one whose
-          narrative is not a list is refused naming the field, and a defaulted list an `unset`
-          removed is back at its default — the write path reads those lists before the schema does,
-          and must never die on one with a raw TypeError. A step delete is refused outright when it
-          addresses no step, when a stored jump still targets it, when a restated label or
-          description does not match it, or when it is a region header whose body would be left
-          standing. When the delta names exactly the stored elements of a list — the same
-          identities, none added, none removed, no marker — in another order, the merged list takes
-          the delta's order: a reorder is an edit, never a silent no-op, while an element the delta
-          adds still appends. A Portal's guards, an ordered pipeline, go further: a delta that
-          restates EVERY stored guard, with or without new ones, sets the pipeline to the delta's
-          order exactly, each new guard where the delta places it (stored [A, B] with a delta [B, A,
-          C] gives [B, A, C], never [A, B, C]); one restating only some stored guards in their
-          stored relative order, with every new guard after them, appends the new guards; any other
-          partial delta was refused above. Two code-linkage lists of an implementation are the
-          exception: injectedParams and bindings, restated, REPLACE what is stored — the first
-          states the realization's leading (and trailing) parameters in order, the second its
-          binding modules, each whole, and an entry left over from an earlier statement is itself
-          reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal marker in them still
-          removes one value and keeps the rest
+          the L0's globalRequirements and boundaries written as text) merges too, at every depth:
+          each value the delta names that the list does not hold is appended, every value it holds
+          is kept, and a value is removed only by naming it in a removal marker `{ value, action:
+          'delete' }` (or `remove: true`) — a requirement also by `{ description, action: 'delete'
+          }` and a boundary by `{ name, action: 'delete' }`, since one written as text and one
+          written as an object with that text (a requirement's description, a boundary's name) are
+          the same entry, whichever form the list holds and in a list that mixes both. One added as
+          an object that says no more than its text to a stored list of text only is stored as text,
+          the form its siblings take (anywhere else as written), and a boundary restated with a
+          description takes it in place, stored as text or not. A marker naming a value the list
+          does not hold is refused, naming the values it does. So restating a list never loses a
+          value, and only an explicit marker, `[]` or an `unset` takes one away. A list whose stored
+          elements or delta carry no identity to match by is replaced by the delta, but never by a
+          delta that carries an add or delete marker: that one is refused, saying how an entry of
+          that list is addressed, since the element the marker names would be kept and every other
+          one lost; and a list the spec does not hold merges as an empty one, so a delete addressed
+          at nothing is refused there too. An existing element merges field by field: a field the
+          delta leaves out, or passes as null, leaves the stored value untouched at every depth — a
+          method named without its narrative keeps its narrative, a step named without its catches
+          keeps them — so only `[]` or an `unset` ever clears one. Every STORED jump field relocates
+          around each insert and delete; a jump the delta itself writes — on an inserted, appended
+          or edited step — names its target in the numbering the whole delta leaves behind, after
+          all of its inserts and deletes, so no later step of the same delta moves it. A step whose
+          type changes is rebuilt for its new type keeping its description and label. A new element
+          takes the shape every stored one has: an implementation method the delta adds without a
+          narrative is an intent-level method with none ([]), one whose narrative is not a list is
+          refused naming the field, and a defaulted list an `unset` removed is back at its default —
+          the write path reads those lists before the schema does, and must never die on one with a
+          raw TypeError. A step delete is refused outright when it addresses no step, when a stored
+          jump still targets it, when a restated label or description does not match it, or when it
+          is a region header whose body would be left standing. When the delta names exactly the
+          stored elements of a list — the same identities, none added, none removed, no marker — in
+          another order, the merged list takes the delta's order: a reorder is an edit, never a
+          silent no-op, while an element the delta adds still appends. A Portal's guards, an ordered
+          pipeline, go further: a delta that restates EVERY stored guard, with or without new ones,
+          sets the pipeline to the delta's order exactly, each new guard where the delta places it
+          (stored [A, B] with a delta [B, A, C] gives [B, A, C], never [A, B, C]); one restating
+          only some stored guards in their stored relative order, with every new guard after them,
+          appends the new guards; any other partial delta was refused above. Two code-linkage lists
+          of an implementation are the exception: injectedParams and bindings, restated, REPLACE
+          what is stored — the first states the realization's leading (and trailing) parameters in
+          order, the second its binding modules, each whole, and an entry left over from an earlier
+          statement is itself reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal
+          marker in them still removes one value and keeps the rest
         type: local
       - stepNumber: 15
         description: >-
@@ -5383,4 +5390,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T16:49:04.305Z'
+updatedAt: '2026-12-31T17:12:14.514Z'
