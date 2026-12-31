@@ -291,6 +291,19 @@ methods:
       writes the copy. Reads the linkage half of the design-view table (DESIGN_VIEW_FIELDS). Pure.
     sourcePath: src/models/linkage.ts
     symbol: typeWithoutLinkage
+  - name: ownerComponent
+    signature: 'ownerComponent(project: string): string?'
+    returns: string?
+    description: >-
+      The id of the component its componentClass names, read in the project that owns the type: the
+      loader qualifies a type's id and never this link. For a type of another project (project is
+      that project's key, the namespace of its specs) it is `<project>::<componentClass>`; for the
+      bound project's own type (project is empty) and for a componentClass already written with `::`
+      it is the componentClass as written. Never the bound project's component of the same bare id
+      for another project's type. Absent when the type names no componentClass. Pure: whether such a
+      component exists is the caller's to look up.
+    sourcePath: src/models/type-references.ts
+    symbol: typeOwnerComponent
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-12-23T07:26:26.568Z'
+updatedAt: '2026-12-31T16:27:14.928Z'
