@@ -137,15 +137,18 @@ methods:
           mark each `[Project]` line with that member's own approval state in words (approved |
           drifted | never approved, and the parts that moved for a drifted one). A parent never pins
           a member, so no pin state is shown: a member's re-lock never moves its parent. Close the
-          report with the root's own state as a sentence (`Approval: this project is approved |
-          drifted since its approval | never approved`) and, when its build owes inputs, one line
+          report with the root's own state as a sentence and, when its build owes inputs, one line
           per debt (an external to pin, a pack to sync, a member to lock under
-          requireApprovedMembers), plus a notice for parts that are ignored; a lone project never
-          approved says so too, so the report never leaves the question open. A never-approved tree
-          for which the shared predicate spec_loader.holdsDesign answers false (an L0 with no
+          requireApprovedMembers), plus a notice for parts that are ignored. The sentence speaks of
+          the lock record, the only thing these states are read from: `Approval: this project is
+          approved`, `drifted` with its lock no longer covering this tree, or `not locked yet` —
+          never that nobody approved it, since a person may have approved the design (a recorded
+          review) whose lock is still to be taken, which the review section says; a lone project
+          without a lock says so too, so the report never leaves the question open. A tree without a
+          lock for which the shared predicate spec_loader.holdsDesign answers false (an L0 with no
           subsystem, type, export entry or member project) says instead `Approval: nothing
           approvable yet`, never a prescription to add a subsystem, as `wairon lock` and
-          `lock-check` word it; a types-only tree is approvable and reads `never approved`. States
+          `lock-check` word it; a types-only tree is approvable and reads `not locked yet`. States
           are read, never recomputed here, so the report from a parent and from the member agree by
           construction (status-agrees). Without approvals the report shows no states. Before that
           sentence, one line names each implementation whose conformance dial is off (on the
@@ -165,4 +168,4 @@ methods:
     symbol: getStatusReport
 status: complete
 createdAt: '2026-09-23T11:46:54.974Z'
-updatedAt: '2026-12-08T17:59:57.600Z'
+updatedAt: '2026-12-31T18:05:12.839Z'
