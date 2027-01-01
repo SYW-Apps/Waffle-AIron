@@ -300,7 +300,7 @@ describe('journey: the producer adds abi after the consumer declared it — read
     writeProject(p.geo, 'geo', geoKit({ abi: true }));
     const s = await sb.run(['externals', 'status'], p.studio);
     expect(s.code, transcript(s)).toBe(0);
-    expect(s.stdout).toMatch(/geo → geo: family, not pinned, reachable, ok/);
+    expect(s.stdout).toMatch(/geo → geo: family, read live, reachable, ok/);
     expect(s.stdout).not.toMatch(/drifted|stale/);
   });
 
@@ -376,7 +376,7 @@ describe('journey: externals add / use / status / remove by hand (round-2 R2-4/R
     expect(pin.stdout).toMatch(/geo → geo: unchanged — read live, never pinned/);
     const s = await sb.run(['externals', 'status'], p.studio);
     expect(s.code, transcript(s)).toBe(0);
-    expect(s.stdout).toMatch(/geo → geo: family, not pinned, reachable, ok/);
+    expect(s.stdout).toMatch(/geo → geo: family, read live, reachable, ok/);
     expect(s.stdout).toMatch(/tile-library\.tile_for: unchanged/);
     expect(s.stdout).toMatch(/tile-source\.load_tile: unchanged/);
     expect(fs.existsSync(lockFile())).toBe(false);
@@ -491,7 +491,7 @@ describe('journey: an implemented (role implement) contract — pinned per metho
     writeProject(p.geo, 'geo', geoKit({ sourceMethod: 'fetch_tile', formerSource: ['itile_source_port.load_tile'] }));
     const s = await sb.run(['externals', 'status'], p.studio);
     expect(s.code, transcript(s)).toBe(1);
-    expect(s.stdout).toMatch(/geo → geo: family, not pinned, reachable, incompatible/);
+    expect(s.stdout).toMatch(/geo → geo: family, read live, reachable, incompatible/);
     expect(s.stdout).toMatch(/tile-source\.load_tile: renamed to tile-source\.fetch_tile .*follow the rename/);
     expect(s.stdout).toMatch(/tile-library\.tile_for: unchanged/);
 
@@ -529,7 +529,7 @@ describe('journey: an implemented (role implement) contract — pinned per metho
     writeProject(p.geo, 'geo', geoKit({ sourceMethod: 'fetch_tile', formerSource: ['itile_source_port.load_tile'], sourceReturns: 'string' }));
     const s = await sb.run(['externals', 'status'], p.studio);
     expect(s.code, transcript(s)).toBe(0);
-    expect(s.stdout).toMatch(/geo → geo: family, not pinned, reachable, ok/);
+    expect(s.stdout).toMatch(/geo → geo: family, read live, reachable, ok/);
     expect(s.stdout).toMatch(/tile-source.fetch_tile: unchanged/);
     expect(s.stdout).not.toMatch(/stale|drifted/);
     const v = await sb.run(['validate', '--ci'], p.studio);
@@ -597,7 +597,7 @@ describe('journey: a valid but unapproved sibling never blocks the consumer; the
     writeProject(p.geo, 'geo', geoKit({ extraVerb: true }));
     const s = await sb.run(['externals', 'status'], p.studio);
     expect(s.code, transcript(s)).toBe(0);
-    expect(s.stdout).toMatch(/geo → geo: family, not pinned, reachable, ok/);
+    expect(s.stdout).toMatch(/geo → geo: family, read live, reachable, ok/);
     const lc = await sb.run(['lock-check'], p.studio);
     expect(lc.code, transcript(lc)).toBe(0);
     const v = await sb.run(['validate', '--ci'], p.studio);

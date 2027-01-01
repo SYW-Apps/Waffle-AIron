@@ -1198,7 +1198,7 @@ export function projectInputs(members: ProjectApproval[]): InputDebt[] {
       const who = member.alias ?? member.key;
       debts.push({
         kind: 'member', subject: who,
-        sentence: `member "${who}" is ${member.state === 'never' ? 'never approved' : 'drifted'} — lock it at its own root`,
+        sentence: `member "${who}" is ${member.state === 'never' ? 'not locked yet' : 'drifted'} — lock it at its own root`,
       });
     }
   }

@@ -194,7 +194,7 @@ describe('property: require-refuses', () => {
     const own = entry(tree, '')!;
     expect(own.inputs.map((d) => [d.kind, d.subject])).toEqual([['member', 'mid'], ['member', 'sib']]);
     expect(own.inputs[0].sentence).toContain('member "mid" is drifted');
-    expect(own.inputs[1].sentence).toContain('member "sib" is never approved');
+    expect(own.inputs[1].sentence).toContain('member "sib" is not locked yet');
   });
 
   it('without the flag a member is no debt, and the family run keeps its state as warnings', async () => {
@@ -302,9 +302,9 @@ describe('property: status-agrees', () => {
     const approvals = approvalsAt(fam.top);
     const report = getStatusReport({ approvals });
     expect(report.text).toMatch(/\[Project\] mid \(mid\) \[approved\]/);
-    expect(report.text).toMatch(/\[Project\] sib \(sib\) \[never approved\]/);
-    expect(report.text).toMatch(/\[Project\] leaf \(leaf\) \[never approved\]/);
-    expect(report.text.trimEnd().split('\n').pop()).toBe('Approval: this project is never approved (`wairon lock` approves the design)');
+    expect(report.text).toMatch(/\[Project\] sib \(sib\) \[not locked yet\]/);
+    expect(report.text).toMatch(/\[Project\] leaf \(leaf\) \[not locked yet\]/);
+    expect(report.text.trimEnd().split('\n').pop()).toBe('Approval: this project is not locked yet (`wairon lock` approves and locks the design)');
   });
 });
 

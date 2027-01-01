@@ -417,7 +417,7 @@ describe('4 — field and parameter renames reach the consumer with their new na
     expect(diff.all, transcript(diff)).toContain('parameter "zoom" renamed to "level"');
     // The producer is a live sibling: its rename reaches the consumer's validate from the producer's own trace, never from a pin.
     const st = await sb.run(['externals', 'status'], p.studio);
-    expect(st.all, transcript(st)).toContain('not pinned');
+    expect(st.all, transcript(st)).toContain('read live');
     const v = await sb.run(['validate'], p.studio);
     expect(v.code, transcript(v)).toBe(0); // no use of the consumer depends on the parameter's name
   });

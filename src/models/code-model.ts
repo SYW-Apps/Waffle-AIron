@@ -408,7 +408,11 @@ export interface RouteFact {
 export interface CrossProjectImportFact {
   /** The module specifier as the import writes it. */
   specifier: string;
-  /** The name imported from it that the module does not export; absent when the module itself does not resolve. */
+  /**
+   * The name imported, `*` for the module a namespace import binds, or a name the file reads off that namespace; on an
+   * import that resolves to nothing, the name the module does not export. Absent for a side-effect import, and when the
+   * module itself does not resolve.
+   */
   name?: string;
   /** The other project's root the import reaches into, relative to the analyzed project's root. */
   project: string;
@@ -950,6 +954,20 @@ export interface CallTargetFact {
 }
 
 /**
+ * One place a call the type checker resolved lands in ANOTHER project's code:
+ * a folder holding its own .wai/project.yaml that is not the analyzed root (a
+ * member, a sibling external), its source or its build output alike.
+ */
+export interface ForeignCallTargetFact {
+  /** That project's folder, relative to the analyzed root. */
+  project: string;
+  /** The file holding the declaration, relative to that project's folder. */
+  module: string;
+  /** The declared name of the method or function the call reaches. */
+  member: string;
+}
+
+/**
  * One call expression of a file as the TypeScript type checker resolved it:
  * what was invoked, how it was written, which body it sits in, and every
  * place in this project it can land. Where CallSiteFact records the SHAPE a
@@ -969,6 +987,12 @@ export interface ResolvedCallFact {
   enclosingContainer?: string;
   /** Every place in this project's own code the call can land; empty for a call into a dependency or the language library. */
   targets: CallTargetFact[];
+  /**
+   * Every place the call lands in ANOTHER project's source or build output: a
+   * folder holding its own .wai/project.yaml that is not the analyzed root. An
+   * installed copy in a dependency folder names no project. Absent when none.
+   */
+  foreign?: ForeignCallTargetFact[];
   /**
    * True when the call lands nowhere this analysis can name and the CODE made
    * it so: the checker resolved the callee to no declaration because its
@@ -1084,6 +1108,8 @@ export interface ModuleImports {
   packages: string[];
   /** Each project source file an import of the file resolves to, by canonical key. */
   files: string[];
+  /** Those of files the file reaches by type-only imports or exports alone, which are erased at run time. Absent when there is none. */
+  typeOnly?: string[];
   /** Each value name the file imports by name from a project source file, as that file exports it (`import { a as b }` takes `a`): what an import of a name from its file is read from. Absent when it imports none. */
   names?: ImportedName[];
 }

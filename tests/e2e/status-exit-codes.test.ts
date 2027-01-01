@@ -196,7 +196,7 @@ const HEALTHY_STDOUT = [
   `${gray('        ├── ')}${colour(34, 'Interface: icomp-a')} (1 methods)`,
   `${gray('        └── ')}${colour(32, 'Implementation: comp-a-impl')}${colour(32, ' -> src/one.ts')}`,
   // The approval state, always said — a project never locked included.
-  `${bold(colour(34, 'Approval:'))} this project is never approved (\`wairon lock\` approves the design)`,
+  `${bold(colour(34, 'Approval:'))} this project is not locked yet (\`wairon lock\` approves and locks the design)`,
   // What the percentages measure, always said.
   `${colour(36, 'ℹ')}  ${gray('The percentages measure authoring progress, not approval: 80% once a component\'s component, contract and '
     + 'implementation specs are written, 100% once its implementation names source files that exist (capped at 50% '

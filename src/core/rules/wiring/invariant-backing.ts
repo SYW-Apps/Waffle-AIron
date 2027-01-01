@@ -1,4 +1,4 @@
-import { ComponentSpec, ImplementationSpec, InterfaceSpec, MethodSignature, TypeSpec, isDraftSubsystem } from '../../../models/index.js';
+import { ImplementationSpec, InterfaceSpec, MethodSignature, TypeSpec, isDraftSubsystem, typeOwnerComponent } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { familyAliases, refMatchesInvariant } from './invariant-ref.js';
 
@@ -55,21 +55,6 @@ function isEntityDraft(t: TypeSpec, ctx: RuleContext): boolean {
   return sub !== undefined && isDraftSubsystem(sub);
 }
 
-/**
- * The entity's owning component. componentClass survives namespacing
- * UNQUALIFIED (the loader qualifies type ids but not this link), so a chained
- * subproject's entity names its owner in the child's own id space — resolve
- * exact first, then inside the entity's mount namespace.
- */
-function resolveComponentClass(t: TypeSpec, ctx: RuleContext): ComponentSpec | undefined {
-  if (!t.componentClass) return undefined;
-  const direct = ctx.componentMap.get(t.componentClass);
-  if (direct) return direct;
-  const at = t.id.lastIndexOf('::');
-  if (at === -1) return undefined;
-  return ctx.componentMap.get(`${t.id.slice(0, at)}::${t.componentClass}`);
-}
-
 export const invariantBackingRule: SddRule = {
   name: 'invariant-backing',
   judges: 'design',
@@ -88,7 +73,8 @@ export const invariantBackingRule: SddRule = {
       // Every finding here is draft context while the entity is.
       const entityDraft = isEntityDraft(t, ctx);
 
-      const comp = resolveComponentClass(t, ctx);
+      // An entity of another project is anchored in its own, never to our component of the same id.
+      const comp = ctx.componentMap.get(typeOwnerComponent(t, ctx.projectOf(t.id)) ?? '');
       if (!comp) {
         ctx.addIssue(
           'warning',

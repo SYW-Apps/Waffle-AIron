@@ -111,6 +111,11 @@ describe('core_orchestrator.retireNarrativeDetail', () => {
     expect(plan.nowBinding).toEqual(['pg.run']);
   });
 
+  it('lists a method that stated intent itself, under an implementation that stated full: its own value decided', () => {
+    project({ implDetail: 'full', methodDetail: { stop: 'intent' } });
+    expect(retireNarrativeDetail(false).nowBinding).toEqual(['pg.stop']);
+  });
+
   it('moves a subsystem designDepth narratives to implementations', () => {
     project({ depth: 'narratives' });
     const plan = retireNarrativeDetail(false);

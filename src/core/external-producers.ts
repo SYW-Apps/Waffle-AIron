@@ -895,7 +895,7 @@ export function approvedRevision(against?: string): ApprovedRevision {
   if (!commit) {
     throw new Error(against !== undefined
       ? `"${against}" names no commit of the repository at ${repo}`
-      : 'no approval of this project was ever committed (.wai/lock.json is in no commit) — lock and commit first, or name a revision (`--against <ref>`)');
+      : 'no approval of this project was ever committed (.wai/lock.json is in no commit this clone holds) — lock and commit first, fetch the history when this is a shallow clone (`git fetch --unshallow`; `fetch-depth: 0` in CI), or name a revision (`--against <ref>`)');
   }
   // Step 3: the commit's committer time, which a sibling member's approval is read as of.
   const committedAt = gitSource.commitTime(repo, commit) ?? new Date(0);

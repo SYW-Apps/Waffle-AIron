@@ -132,7 +132,7 @@ function printStatuses(statuses: ExternalStatus[]): void {
   for (const s of statuses) {
     const flags = [
       s.sourceKind,
-      s.pinned ? 'pinned' : chalk.yellow('not pinned'),
+      s.pinned ? 'pinned' : readLive(s) && s.reachable ? 'read live' : chalk.yellow('not pinned'),
       s.reachable ? 'reachable' : chalk.yellow('unreachable'),
       HEALTH_WORD[relationHealth(s)],
     ];
@@ -153,13 +153,23 @@ function printStatuses(statuses: ExternalStatus[]): void {
   // A legend for the words above that need one — only those this output used,
   // each with the fix it asks for. `ok`, `unchanged` and `changed` read as
   // themselves; a result that is all ok prints no legend at all.
-  const used = new Set<string>([
-    ...statuses.map((s) => relationHealth(s) as string),
-    ...statuses.flatMap((s) => s.uses.map((u) => u.state as string)),
-  ]);
-  const legend = Object.entries(STATUS_LEGEND).filter(([word]) => used.has(word)).map(([, text]) => text);
+  const legend = Object.entries(STATUS_LEGEND).flatMap(([word, text]) => {
+    const using = statuses.filter((s) => relationHealth(s) === word || s.uses.some((u) => u.state === word));
+    // An external read live holds no pin, so a word only such ones use asks for none.
+    return using.length === 0 ? [] : [using.every(readLive) ? LIVE_LEGEND[word] ?? text : text];
+  });
   if (legend.length > 0) logger.info(chalk.gray(legend.join(' · ')));
 }
+
+/** Whether an external is read live from a folder on disk and so never pinned. */
+const readLive = (s: ExternalStatus): boolean => !s.pinned && s.stage === undefined && (s.sourceKind === 'family' || s.sourceKind === 'path');
+
+/** What the words ask for where every external they stand on is read live: nothing there to re-pin. */
+const LIVE_LEGEND: Record<string, string> = {
+  incompatible: 'incompatible: adapt the uses (read live: nothing to re-pin)',
+  unavailable: 'not compared: make the producer reachable — never a pass',
+  renamed: 'renamed: follow the rename',
+};
 
 /** The words of the status table that ask for something, and what each asks for. */
 const STATUS_LEGEND: Record<string, string> = {

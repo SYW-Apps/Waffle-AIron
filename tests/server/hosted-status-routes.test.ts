@@ -90,7 +90,7 @@ describe('hosted sdd_get_status — the hosted ways to approve and lock', () => 
 
     for (const detail of ['summary', 'full']) {
       const status = text(await post(call('sdd_get_status', { detail }), token));
-      expect(status).toContain("this project is never approved (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)");
+      expect(status).toContain("this project is not locked yet (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)");
       expect(status).toContain("No human has approved this design: an approver approves it on the project's review page, or locks it themselves.");
       expect(status).not.toMatch(/`wairon (lock|review approve)`/);
       expect(status).not.toMatch(/dev page/);

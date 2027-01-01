@@ -165,7 +165,7 @@ describe('a types-only project is approved', () => {
     typesOnly(typed);
     bind(typed);
     const typedReport = getStatusReport({ approvals: familyApprovals() });
-    expect(typedReport.text).toContain('Approval: this project is never approved');
+    expect(typedReport.text).toContain('Approval: this project is not locked yet');
     expect(typedReport.text).not.toContain('nothing approvable yet');
     expect(typedReport.validatorVersion).toBe(WAIRON_VERSION);
 

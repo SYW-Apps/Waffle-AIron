@@ -403,7 +403,7 @@ function configurationRefusal(root: string, live: string): string | null {
  * each subsystem at designDepth `narratives`, and a rules.designDepth of
  * `narratives` in project.yaml, moves to `implementations`, which is one: the
  * approval covers the project's rules too. The methods whose steps become
- * binding are reported for their authors, never rewritten.
+ * binding are reported for their author in one entry, never rewritten.
  */
 function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   const retirement = core.retireNarrativeDetail(false);
@@ -416,9 +416,19 @@ function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   if (retirement.rulesDepthNarratives) {
     changes.push({ description: 'project.yaml: rules.designDepth: narratives becomes implementations, which now means the same', design: true });
   }
-  for (const method of retirement.nowBinding) {
-    reported.push(`${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
+  if (retirement.nowBinding.length > 0) reported.push(nowBindingReport(retirement.nowBinding));
+}
+
+/** One entry for every method whose written steps become binding, listed by implementation. */
+function nowBindingReport(methods: string[]): string {
+  const byImplementation = new Map<string, string[]>();
+  for (const entry of methods) {
+    const cut = entry.lastIndexOf('.');
+    const implementation = entry.slice(0, cut);
+    byImplementation.set(implementation, [...(byImplementation.get(implementation) ?? []), entry.slice(cut + 1)]);
   }
+  const listed = [...byImplementation].map(([implementation, names]) => `${implementation} (${names.join(', ')})`).join('; ');
+  return `narratives: the written steps of ${methods.length} method(s) are now binding, the whole list of what each calls, where wairon 6 left its other calls open. In TypeScript, JavaScript, Python and Rust, \`wairon validate\` names each one whose code calls more (UNNARRATED_CALL): add the missing step, or delete the steps to leave the method open. The methods: ${listed}.`;
 }
 
 /**

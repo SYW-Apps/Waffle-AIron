@@ -360,7 +360,7 @@ describe('the code reading says what was checked', () => {
   it('a Python realization is read at pattern grade, its checks named', () => {
     const reading = run(dispatchTree(py(PY_DISPATCH_BODY), true)).result.codeReading ?? '';
     expect(reading).toMatch(/^Code read at grade pattern/);
-    expect(reading).toContain('python: 2 file(s) at grade pattern with its signature reader, checked methods, params, returns (where annotated), public members, imports, calls (claimed calls found by name, through declared receivers; calls the narrative does not have are not reported), routes, data types (of declarative data classes).');
+    expect(reading).toContain('python: 2 file(s) at grade pattern with its signature reader, checked methods, params, returns (where annotated), public members, imports, calls (claimed calls found by name; a call the narrative does not name is reported only where the code declares its receiver), routes, data types (of declarative data classes).');
     expect(reading).not.toContain('not checked: routes');
   });
 
