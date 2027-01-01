@@ -260,9 +260,9 @@ methods:
   - name: serveMcpShared
     narrative: []
     intent: >-
-      Start the shared wairon through the hosting portal's serveShared and run until it ends the
-      process after its idle period. Writes nothing on stdout, which no one reads: the shared wairon
-      sends its stderr to the log file in the run folder.
+      Start the shared wairon through the hosting portal's serveShared and run until its idle period
+      or a termination signal ends the process. Writes nothing on stdout, which no one reads: the
+      shared wairon sends its stderr to the log file in the run folder.
     calls:
       - mcp_hosting_portal.serveShared
     symbol: runMcpShared
@@ -289,4 +289,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2027-01-01T16:57:25.651Z'
+updatedAt: '2027-01-01T17:45:00.075Z'

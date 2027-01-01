@@ -65,16 +65,21 @@ methods:
       relay answered. Served here with an empty journal it is exactly today's session: one session,
       opened through the session supervision on the stdio transport, bound to the project its launch
       folder and WAIRON_PROJECT_DIR resolve to, and re-scoped to the client's workspace roots (again
-      whenever the client reports they changed). Behaviour for the AI tool is the same either way;
-      the build-freshness guard judges the build of the process that serves the session.
+      whenever the client reports they changed). Behaviour for the AI tool is the same either way,
+      but for how long the last answers are waited for once stdin ended: a relay waits at most 10
+      seconds for every one, as it does not know what a call does, while a process of its own waits
+      for a child run or a validation as long as that takes and for nothing else. What a call had
+      begun on the project's thread is finished there all the same. The build-freshness guard judges
+      the build of the process that serves the session.
     signature: 'serveStdio(): async void'
     returns: async void
     params: []
   - name: serveShared
     description: >-
-      `wairon mcp shared`: be the shared wairon of this build and environment until no project is in
-      use any more — listen on its endpoint and hand each admitted session to the thread of its
-      project. Started detached by a relay, never by a user.
+      `wairon mcp shared`: be the shared wairon of this build and environment until no project has
+      been in use for its idle period or a termination signal ends it — listen on its endpoint and
+      hand each admitted session to the thread of its project. Started detached by a relay, never by
+      a user.
     signature: 'serveShared(): async void'
     returns: async void
     params: []
@@ -136,4 +141,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2027-01-01T16:57:06.947Z'
+updatedAt: '2027-01-01T17:45:08.948Z'

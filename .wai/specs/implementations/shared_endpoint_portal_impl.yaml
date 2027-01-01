@@ -39,12 +39,22 @@ methods:
         type: call
         targetComponent: shared_wairon_supervisor
         targetMethod: admit
+        catches:
+          - error: the shared wairon is ending
+            step: 4
       - stepNumber: 3
         description: >-
           The admission is answered: when accepted, the session's own server answers on the
           connection from the next frame on; when refused, the connection is closed after the answer
         type: return
         outcome: the admission
+      - stepNumber: 4
+        label: ending
+        description: >-
+          The shared wairon was told to end: fail, on which the router closes the connection
+          unanswered
+        type: throw
+        error: the shared wairon is ending
 lint:
   allow:
     - code: UNREADABLE_ROUTER
@@ -65,4 +75,4 @@ lint:
           then admitted
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2027-01-01T13:47:07.117Z'
+updatedAt: '2027-01-01T17:45:12.284Z'
