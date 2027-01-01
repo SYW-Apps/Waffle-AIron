@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------------------
 // The newline-delimited JSON-RPC transport the shared wairon's sessions run on:
-// one framing for this process's stdio and for one connection to the shared
-// endpoint, as the MCP stdio transport frames it (one JSON message per line,
-// a trailing \r dropped). A primed transport first delivers a lost session's
+// one framing for this process's stdio and for the bytes of one connection to the
+// shared endpoint, as they reach the thread of its project, as the MCP stdio
+// transport frames it (one JSON message per line, a trailing \r dropped). A primed transport first delivers a lost session's
 // initialize request, initialized notification and pending client bytes, and
 // holds back only the server's answer to that initialize when the client
 // already had one. It fires onclose when its input ends. A scoped transport
 // wraps a session's transport so every message is delivered inside its scope.
-// No spec names this file: it is the transport the session supervision and the
+// No spec names this file: it is the transport the project thread's portal and the
 // shared server adapter's resumeHere hand to a session (mcp_transport), and it
 // imports nothing of the protocol library at run time, so the relay's bundle
 // stays small.
@@ -51,6 +51,8 @@ export class FramedTransport implements Transport {
     private readonly output: Writable,
     private readonly prime: TransportPrime | null = null,
     private readonly endOnClose = false,
+    /** The number the shared wairon gave the connection these bytes belong to, which the session's log lines name; none for this process's own stdio. */
+    readonly connection: number | null = null,
   ) {
     this.swallowAnswerTo = prime?.swallowAnswerTo ?? null;
   }

@@ -12,6 +12,7 @@ import {
   McpError,
   ErrorCode,
 } from '@modelcontextprotocol/sdk/types.js';
+import { parentPort, workerData, type MessagePort } from 'worker_threads';
 import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
 import { getProjectRoot, getRequestSessionFolder } from '../utils/fs.js';
@@ -124,9 +125,12 @@ import { advertiseHostedTools } from './hosting-portal.js';
 import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { useLiveThreads } from '../utils/lock-holder.js';
 import { McpSessionSupervisor } from './shared/sessions.js';
+import { SharedWaironSupervisor } from './shared/supervisor.js';
+import { answerMainThread } from './shared/thread-portal.js';
 import { handleConnection } from './shared/listener.js';
-import type { McpServerFactory, RelayJournal, SharedSessionHello } from './shared/types.js';
+import type { McpServerFactory, ProjectThreadData, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
@@ -5175,25 +5179,16 @@ function mountMcpPortal(server: McpServer, options: McpServerOptions): McpServer
 // ---------------------------------------------------------------------------
 
 /**
- * mcp_server.holdsTree — whether a folder holds a spec tree: a .wai/ folder, or
- * a v5 .wairon/ one that wairon upgrade moves. How the stdio server picks the
- * folder it binds among the ones it is offered.
- */
-export function holdsTree(dir: string): boolean {
-  return ioFiles.exists(path.join(dir, '.wai')) || ioFiles.exists(path.join(dir, '.wairon'));
-}
-
-/**
  * mcp_hosting_portal.serveHere — serve a session in this process, the full bundle's run-time entry
  * the relay's bundle reaches it by. An empty journal: opened through the session supervision on a
  * stdio transport and connected exactly as before the shared wairon. A journal holding a lost
- * session's initialization: resumed on the primed stdio transport with its practice entries. Either
- * way the server is built by createMcpServer standing for the build the relay stamped.
+ * session's initialization: resumed on the primed stdio transport, bound where the journal says and
+ * with its practice entries. Either way the server is built by createMcpServer standing for the build the relay stamped.
  */
 export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
   const buildServer: McpServerFactory = (options) => createMcpServer({ ...options, buildStamp });
   // Step 1: this process's one session supervision (a process serves here once), built first.
-  const sessions = new McpSessionSupervisor(handleConnection);
+  const sessions = new McpSessionSupervisor();
   // Step 2: before anything opens, EPIPE is ignored and the client's going away ends the process.
   ignoreEpipe(process.stdout);
   ignoreEpipe(process.stderr);
@@ -5207,7 +5202,9 @@ export async function serveHere(hello: SharedSessionHello, journal: RelayJournal
   const transport = new StdioServerTransport();
   // Steps 7-9: the one session of this process, connected at once: no admission comes first on stdio.
   await sessions.open(hello, transport, buildServer);
-  await sessions.connect(hello.sessionId);
+  // A relay that carried the session before left stdin paused. It flows again from the next tick on, when connect listens already.
+  process.stdin.resume();
+  await sessions.connect(hello.sessionId, transport);
 }
 
 /** How long a process serving here waits for its CLI child runs once its client went away: a run's own timeout. */
@@ -5238,12 +5235,27 @@ function onStdinGone(fire: () => void): void {
 
 /**
  * mcp_hosting_portal.serveShared — `wairon mcp shared`: be the shared wairon of this build and
- * environment, each admitted session's server built by createMcpServer standing for this process's
- * own build.
+ * environment until no project is in use any more, each admitted session handed to the thread of its
+ * project.
  */
 export async function serveShared(): Promise<void> {
-  // This process's one session supervision, its listener running the shared endpoint portal's router.
-  const sessions = new McpSessionSupervisor(handleConnection);
-  // Steps 1-2.
-  await sessions.serveShared((options) => createMcpServer({ ...options, buildStamp: SERVER_BUILD_STAMP }));
+  // Step 1: the shared wairon's supervision, its listener running the shared endpoint portal's router.
+  await new SharedWaironSupervisor(handleConnection).serveShared();
+  // Step 2: the listener runs until the idle period ends the process.
+}
+
+/**
+ * mcp_hosting_portal.serveProjectThread — serve one project's sessions inside a worker thread of the
+ * shared wairon, answering its main thread's messages until it ends the thread.
+ */
+export async function serveProjectThread(): Promise<void> {
+  // Step 1: the dispatcher's path is this thread's own process.argv[1], so a CLI child run a tool starts here is this
+  // same wairon, and a tree lock's holder in another thread is judged by the table of live project threads.
+  const { dispatcher, buildStamp, liveThreads } = workerData as ProjectThreadData;
+  process.argv[1] = dispatcher;
+  useLiveThreads(liveThreads);
+  // Step 2: the thread's session supervision, and the router on its port, each session's server standing for the
+  // shared wairon's build.
+  answerMainThread(parentPort as MessagePort, new McpSessionSupervisor(), (options) => createMcpServer({ ...options, buildStamp }));
+  // Step 3: the port keeps the thread running until the main thread ends it.
 }

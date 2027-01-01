@@ -1,7 +1,9 @@
 // The full `wairon` CLI (cli_portal): parse argv with the command tree that ./program.ts defines.
 // The thin dispatcher (./index.ts) loads it for every command but exactly `wairon mcp serve`; it
-// runs nothing when it is loaded. It also re-exports serveHere (cli_mcp_adapter.serveMcpHere), the
-// entry the relay's bundle reaches when a session is served in this process.
+// runs nothing when it is loaded. It also re-exports two trampolines into the MCP server: serveHere
+// (cli_mcp_adapter.serveMcpHere), which the relay's bundle reaches when a session is served in this
+// process, and serveProjectThread (cli_mcp_adapter.serveMcpProjectThread), which the entry of a
+// project's thread in the shared wairon reaches.
 import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { buildProgram } from './program.js';
@@ -28,3 +30,6 @@ export async function runCli(): Promise<void> {
 
 /** The relay's bundle reaches a session served here through this name: the MCP server loads only then. */
 export { serveMcpHere as serveHere } from '../commands/mcp.js';
+
+/** The entry of a project's worker thread in the shared wairon reaches the thread's serving through this name. */
+export { serveMcpProjectThread as serveProjectThread } from '../commands/mcp.js';

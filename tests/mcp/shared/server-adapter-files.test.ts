@@ -8,7 +8,7 @@ import {
 } from '../../../src/mcp/shared/server-adapter.js';
 
 // ---------------------------------------------------------------------------
-// shared_server_adapter's run-folder verbs the session supervision calls:
+// shared_server_adapter's run-folder verbs the shared wairon's supervisor calls:
 // readToken (the token file's content, or none), socketIdentity (the device and
 // inode a POSIX socket path holds, none on Windows) and clearStaleSocket (only
 // a refused socket path is unlinked before the bind). Nothing starts a process.

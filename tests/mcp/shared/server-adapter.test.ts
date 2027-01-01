@@ -57,19 +57,13 @@ describe('the endpoint key', () => {
     const relay = keyUnder((env) => { env['NODE_OPTIONS'] = '--enable-source-maps'; });
     // The shared process: the relay's environment plus what the starter adds.
     const shared = keyUnder((env) => {
-      env['NODE_OPTIONS'] = '--enable-source-maps --max-old-space-size=6144';
-      env['WAIRON_SHARED_HEAP_MB'] = '6144';
+      env['NODE_OPTIONS'] = '--enable-source-maps';
       env['WAIRON_SHARED_ATTEMPT'] = crypto.randomUUID();
       env['PKG_EXECPATH'] = '';
     });
     expect(shared).toBe(relay);
-    // Without NODE_OPTIONS of its own, the starter's flag alone is taken out too.
-    const bare = keyUnder((env) => { delete env['NODE_OPTIONS']; });
-    const sharedBare = keyUnder((env) => {
-      env['NODE_OPTIONS'] = '--max-old-space-size=4096';
-      env['WAIRON_SHARED_HEAP_MB'] = '4096';
-    });
-    expect(sharedBare).toBe(bare);
+    // NODE_OPTIONS is the user's own, a heap limit in it included: another one is another environment.
+    expect(keyUnder((env) => { env['NODE_OPTIONS'] = '--max-old-space-size=4096'; })).not.toBe(relay);
   });
 
   it('two sessions started from two editor windows of one host get the same key', () => {
@@ -101,15 +95,15 @@ describe('the endpoint key', () => {
     expect(keyUnder((env) => { env['WAIRON_TEST_SPLIT'] = 'a'; })).not.toBe(keyUnder((env) => { env['WAIRON_TEST_SPLIT'] = 'b'; }));
   });
 
-  it('names the dropped variables, and forgetSessionVariables removes them and the starter flag', () => {
+  it('names the dropped variables, and forgetSessionVariables removes them and nothing else', () => {
     process.env['CLAUDE_CODE_SESSION_ID'] = 'one';
-    process.env['NODE_OPTIONS'] = '--enable-source-maps --max-old-space-size=4096';
-    process.env['WAIRON_SHARED_HEAP_MB'] = '4096';
+    process.env['NODE_OPTIONS'] = '--enable-source-maps';
+    process.env['WAIRON_SHARED_ATTEMPT'] = 'attempt';
     const ep = endpoint();
-    expect(ep.droppedVariables).toEqual(expect.arrayContaining(['CLAUDE_CODE_SESSION_ID', 'WAIRON_SHARED_HEAP_MB']));
+    expect(ep.droppedVariables).toEqual(expect.arrayContaining(['CLAUDE_CODE_SESSION_ID', 'WAIRON_SHARED_ATTEMPT']));
     forgetSessionVariables(ep);
     expect(process.env['CLAUDE_CODE_SESSION_ID']).toBeUndefined();
-    expect(process.env['WAIRON_SHARED_HEAP_MB']).toBeUndefined();
+    expect(process.env['WAIRON_SHARED_ATTEMPT']).toBeUndefined();
     expect(process.env['NODE_OPTIONS']).toBe('--enable-source-maps');
   });
 
@@ -179,7 +173,7 @@ async function standIn(ep: SharedEndpoint, answer: (frame: Record<string, unknow
   return frames;
 }
 
-const hello: SharedSessionHello = { launchFolder: process.cwd(), sessionId: 's-1', practices: [] };
+const hello: SharedSessionHello = { binding: { root: process.cwd(), folder: process.cwd(), how: 'cwd' }, sessionId: 's-1', practices: [] };
 const soon = (): number => Date.now() + 3000;
 
 describe('shared_server_adapter.connect', () => {

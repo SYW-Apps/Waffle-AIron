@@ -830,6 +830,16 @@ function findRepositoryRoot(startDir: string): string | null {
   }
 }
 
+/**
+ * One folder as the platform's file system compares folders: resolved, its letter case folded where
+ * the file system ignores it (Windows and macOS). Two spellings of one folder answer the same key.
+ * Nothing on disk is looked at, so a folder on a share that is gone answers as fast as any other.
+ */
+export function folderKey(dir: string): string {
+  const resolved = path.resolve(dir);
+  return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
+}
+
 /** Whether `inner` is `outer` or lies below it. */
 function isAtOrBelow(outer: string, inner: string): boolean {
   const rel = path.relative(outer, inner);

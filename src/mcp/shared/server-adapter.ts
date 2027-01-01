@@ -8,7 +8,7 @@
 // shared process detached, and the files adapter for the run folder's files.
 // Part of the relay's small module set: it imports nothing of the MCP server,
 // the core or the validator. Holds no state between calls: the journal is the
-// caller's.
+// caller's, and so is the rule that makes a binding of the client's roots.
 // ---------------------------------------------------------------------------
 
 import * as crypto from 'crypto';
@@ -17,10 +17,12 @@ import * as os from 'os';
 import * as path from 'path';
 import * as files from '../../io/files.js';
 import * as processes from '../../io/process.js';
+import { folderKey } from '../../utils/fs.js';
 import { captureBuildStamp, type BuildStamp } from '../build.js';
+import { BINDING_META } from './common.js';
 import { FramedTransport, type McpTransport } from './transport.js';
 import type {
-  RelayEnd, RelayJournal, SharedAdmission, SharedChallenge, SharedConnection,
+  RelayEnd, RelayEndKind, RelayJournal, RootsFollower, SharedAdmission, SharedChallenge, SharedConnection,
   SharedConnectResult, SharedEndpoint, SharedSessionHello, SocketIdentity,
 } from './types.js';
 
@@ -46,7 +48,7 @@ const SESSION_VARIABLES: ReadonlyArray<string | RegExp> = [
   // The shell's per-process bookkeeping and terminal sessions.
   'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM_SESSION_ID', 'WT_SESSION', 'ITERM_SESSION_ID',
   // What a starter adds for the shared process (PKG_EXECPATH: a packaged starter keeps its child the CLI).
-  'WAIRON_SHARED_HEAP_MB', 'WAIRON_SHARED_ATTEMPT', 'PKG_EXECPATH',
+  'WAIRON_SHARED_ATTEMPT', 'PKG_EXECPATH',
 ];
 
 /** Whether a variable is one the deny-list names (names compare case-insensitively on Windows, as the platform does). */
@@ -56,30 +58,14 @@ function isSessionVariable(name: string): boolean {
   return SESSION_VARIABLES.some((entry) => (typeof entry === 'string' ? (win ? entry.toUpperCase() : entry) === spelled : entry.test(spelled)));
 }
 
-/** NODE_OPTIONS without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names (its last occurrence), whitespace normalized; null when nothing is left. */
-function nodeOptionsWithoutStarterFlag(env: NodeJS.ProcessEnv): string | null {
-  const tokens = (env['NODE_OPTIONS'] ?? '').split(/\s+/).filter((t) => t !== '');
-  const mb = env['WAIRON_SHARED_HEAP_MB'];
-  if (mb) {
-    const at = tokens.lastIndexOf(`--max-old-space-size=${mb}`);
-    if (at >= 0) tokens.splice(at, 1);
-  }
-  return tokens.length > 0 ? tokens.join(' ') : null;
-}
-
 /** The key: a hash of the stamp and the environment minus the deny-list, and the names it dropped. */
 function keyOf(stamp: BuildStamp, env: NodeJS.ProcessEnv): { key: string; dropped: string[] } {
   const dropped: string[] = [];
   const kept: Array<[string, string]> = [];
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) continue;
-    if (isSessionVariable(name)) { dropped.push(name); continue; }
-    if (name.toUpperCase() === 'NODE_OPTIONS') {
-      const options = nodeOptionsWithoutStarterFlag(env);
-      if (options !== null) kept.push([name, options]);
-      continue;
-    }
-    kept.push([name, value]);
+    if (isSessionVariable(name)) dropped.push(name);
+    else kept.push([name, value]);
   }
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const hash = crypto.createHash('sha256');
@@ -119,13 +105,10 @@ export function endpoint(): SharedEndpoint {
   return { key, address, runFolder, droppedVariables: dropped, stamp };
 }
 
-/** shared_server_adapter.forgetSessionVariables — remove the dropped names and the starter's heap flag from this process's environment. */
+/** shared_server_adapter.forgetSessionVariables — remove every dropped name from this process's environment, so none reaches a thread or anything one starts. */
 export function forgetSessionVariables(endpoint: SharedEndpoint): void {
-  // Step 1. The flag is read before WAIRON_SHARED_HEAP_MB, which names it, is removed.
-  const options = nodeOptionsWithoutStarterFlag(process.env);
+  // Step 1.
   for (const name of endpoint.droppedVariables) delete process.env[name];
-  if (options === null) delete process.env['NODE_OPTIONS'];
-  else process.env['NODE_OPTIONS'] = options;
   // Step 2.
 }
 
@@ -250,21 +233,16 @@ function takeLock(endpoint: SharedEndpoint): string | null {
   return attempt;
 }
 
-/** The heap limit a shared wairon is started with: a quarter of the machine's memory, at least 4096 and at most 8192 MB. */
-function sharedHeapMb(): number {
-  return Math.min(8192, Math.max(4096, Math.floor(os.totalmem() / 4 / (1024 * 1024))));
-}
-
-/** Start this same build detached with the hidden `mcp shared` command: the handle, or why it could not be started. */
+/**
+ * Start this same build detached with the hidden `mcp shared` command: the handle, or why it could
+ * not be started. No V8 flag is passed: --max-old-space-size would override the limit of every
+ * project's thread at once, and without it each has Node's default limit for itself.
+ */
 async function startSharedProcess(endpoint: SharedEndpoint, attempt: string): Promise<processes.DetachedChild | string> {
   const packaged = typeof (process as { pkg?: unknown }).pkg !== 'undefined';
   const dispatcher = endpoint.stamp.path;
-  const heapMb = sharedHeapMb();
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) env[name] = value;
-  const nodeOptions = (env['NODE_OPTIONS'] ?? '').trim();
-  env['NODE_OPTIONS'] = nodeOptions === '' ? `--max-old-space-size=${heapMb}` : `${nodeOptions} --max-old-space-size=${heapMb}`;
-  env['WAIRON_SHARED_HEAP_MB'] = String(heapMb);
   env['WAIRON_SHARED_ATTEMPT'] = attempt;
   if (packaged) env['PKG_EXECPATH'] = '';
   const command = packaged ? dispatcher : process.execPath;
@@ -530,13 +508,11 @@ function initializeIdOf(journal: RelayJournal): string | null {
 }
 
 function copyJournal(journal: RelayJournal): RelayJournal {
-  return { ...journal, practices: [...journal.practices], inFlight: [...journal.inFlight] };
+  return { ...journal, practices: [...journal.practices], inFlight: [...journal.inFlight], roots: [...journal.roots] };
 }
 
 /** Note a client frame in the journal; answers the id of an sdd_use_practices call when it is one. */
-function noteClientFrame(journal: RelayJournal, line: Buffer): string | null {
-  const frame = frameOf(line);
-  if (frame === null) return null;
+function noteClientFrame(journal: RelayJournal, line: Buffer, frame: Record<string, unknown>): string | null {
   const method = frame['method'];
   if (method === 'initialize' && frame['id'] !== undefined) {
     journal.initializeRequest = Buffer.from(line);
@@ -547,6 +523,12 @@ function noteClientFrame(journal: RelayJournal, line: Buffer): string | null {
     journal.initializedNotification = Buffer.from(line);
     return null;
   }
+  if (method === 'notifications/cancelled') {
+    // The protocol library never answers a cancelled request.
+    const cancelled = JSON.stringify((frame['params'] as { requestId?: unknown } | undefined)?.requestId);
+    journal.inFlight = journal.inFlight.filter((pending) => pending !== cancelled);
+    return null;
+  }
   if (typeof method !== 'string' || frame['id'] === undefined) return null;
   const id = JSON.stringify(frame['id']);
   journal.inFlight.push(id);
@@ -554,11 +536,55 @@ function noteClientFrame(journal: RelayJournal, line: Buffer): string | null {
   return method === 'tools/call' && params?.name === 'sdd_use_practices' ? id : null;
 }
 
+/**
+ * The roots a client frame answers a roots/list request with, when it is such an answer (its request
+ * is then no longer waited for); null for any other frame, an error answer included.
+ */
+function rootsAnsweredBy(frame: Record<string, unknown>, rootsAsked: Set<string>): string[] | null {
+  if (frame['method'] !== undefined || frame['id'] === undefined || !rootsAsked.delete(JSON.stringify(frame['id']))) return null;
+  const roots = (frame['result'] as { roots?: unknown } | undefined)?.roots;
+  if (!Array.isArray(roots)) return null;
+  const uris = roots.map((r) => (r as { uri?: unknown } | null)?.uri);
+  return uris.every((u) => typeof u === 'string') ? uris as string[] : null;
+}
+
+/** Whether the client names the roots it named last, in the same order. */
+function sameRoots(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((uri, i) => uri === b[i]);
+}
+
+/**
+ * What the server gets instead of the client's roots: an answer whose list is empty and that carries
+ * the binding they give, which the session on the project's thread takes without looking at a folder.
+ * The list is there, since the protocol library refuses an answer without one.
+ */
+function bindingAnswer(id: unknown, journal: RelayJournal): Buffer {
+  return Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id, result: { roots: [], _meta: { [BINDING_META]: journal.binding } } })}\n`, 'utf8');
+}
+
+/**
+ * The session's practice entries in a successful sdd_use_practices answer (its `session` field), or
+ * null when it holds none. The tool answers its report as JSON text, which a notice (a stale server's)
+ * may precede or follow: the report runs from the first line that opens an object to the next that closes it.
+ */
+function sessionPracticesIn(answer: unknown): string[] | null {
+  const result = answer as { isError?: unknown; content?: { type?: unknown; text?: unknown }[]; structuredContent?: unknown } | undefined;
+  if (!result || result.isError === true) return null;
+  const text = Array.isArray(result.content) ? result.content[0]?.text : undefined;
+  const report = result.structuredContent ?? objectOf(typeof text === 'string' ? /^\{$[^]*?^\}$/m.exec(text)?.[0] ?? null : null);
+  const session = (report as { session?: unknown } | null)?.session;
+  return Array.isArray(session) && session.every((s) => typeof s === 'string') ? [...session as string[]] : null;
+}
+
 /** Note a server frame in the journal; answers whether it is held back (a replayed initialize's duplicate answer). */
-function noteServerFrame(journal: RelayJournal, line: Buffer, practiceCalls: Set<string>): boolean {
+function noteServerFrame(journal: RelayJournal, line: Buffer, practiceCalls: Set<string>, rootsAsked: Set<string>): boolean {
   const frame = frameOf(line);
-  if (frame === null || frame['method'] !== undefined || frame['id'] === undefined) return false;
+  if (frame === null || frame['id'] === undefined) return false;
   const id = JSON.stringify(frame['id']);
+  if (frame['method'] !== undefined) {
+    if (frame['method'] === 'roots/list') rootsAsked.add(id);
+    return false;
+  }
   if (id === initializeIdOf(journal)) {
     if (journal.initializeAnswered) return true;
     journal.initializeAnswered = true;
@@ -566,65 +592,95 @@ function noteServerFrame(journal: RelayJournal, line: Buffer, practiceCalls: Set
   }
   journal.inFlight = journal.inFlight.filter((pending) => pending !== id);
   if (practiceCalls.delete(id)) {
-    const result = frame['result'] as { isError?: unknown; structuredContent?: { session?: unknown } } | undefined;
-    const session = result?.structuredContent?.session;
-    if (result && result.isError !== true && Array.isArray(session) && session.every((s) => typeof s === 'string')) {
-      journal.practices = [...(session as string[])];
-    }
+    const session = sessionPracticesIn(frame['result']);
+    if (session !== null) journal.practices = session;
   }
   return false;
 }
 
 /**
- * shared_server_adapter.pump — carry whole frames between stdin and the admitted connection until
- * stdin closes (ended) or the connection drops (dropped), keeping the journal. The journal's pending
- * client bytes were sent by replay already: they open the first frame read here.
+ * shared_server_adapter.pump — carry whole frames between stdin and the admitted connection, keeping
+ * the journal, until stdin closes (ended), the connection drops (dropped), or this relay lets go of
+ * it with nothing of the client's unanswered: no frame went either way for parkAfter ms (parked), or
+ * the client's roots bind the session to another project than the one it was bound to when this pump
+ * began (moved). The client's answer to a roots/list request is read here: follow makes the binding
+ * of other roots than the journal holds, and the server gets that binding instead of the roots. The
+ * journal's pending client bytes were sent by replay already: they open the first frame read here.
  */
-export function pump(connection: SharedConnection, journal: RelayJournal): Promise<RelayEnd> {
+export function pump(connection: SharedConnection, journal: RelayJournal, parkAfter: number, follow: RootsFollower): Promise<RelayEnd> {
   return new Promise((resolve) => {
     // Step 1: whole frames only, each way, noting the journal.
     const j = copyJournal(journal);
+    const openedFor = folderKey(j.binding.root);
     const stdin = process.stdin;
     const stdout = process.stdout;
     let clientBuf: Buffer = Buffer.from(j.pendingClientBytes);
     let clientSent = clientBuf.length;
     let serverBuf: Buffer = Buffer.alloc(0);
     const practiceCalls = new Set<string>();
+    const rootsAsked = new Set<string>();
+    let parkTimer: NodeJS.Timeout | null = null;
     let done = false;
 
+    // Nothing of the client's is unanswered or half read: only then may this relay close the connection itself.
+    const settled = (): boolean => j.inFlight.length === 0 && j.initializeAnswered && clientBuf.length === 0;
+    // Each frame starts the park time over; what keeps a session awake when it runs out ends with a frame.
+    const frameWent = (): void => {
+      if (parkTimer) clearTimeout(parkTimer);
+      parkTimer = setTimeout(() => { if (settled()) finish('parked'); }, parkAfter);
+    };
+    const letGoWhenMoved = (): void => {
+      if (!done && settled() && folderKey(j.binding.root) !== openedFor) finish('moved');
+    };
+    // A client frame as the server gets it: an answer with the client's roots becomes one with their binding.
+    const clientFrame = (frame: Buffer): Buffer => {
+      const rest = frame.subarray(clientSent);
+      const line = frame.subarray(0, frame.length - 1);
+      const read = frameOf(line);
+      if (read === null) return rest;
+      const practices = noteClientFrame(j, line, read);
+      if (practices !== null) practiceCalls.add(practices);
+      const roots = rootsAnsweredBy(read, rootsAsked);
+      if (roots === null) return rest;
+      if (!sameRoots(roots, j.roots)) {
+        j.binding = follow(j.binding, roots);
+        j.roots = roots;
+      }
+      // An answer whose first bytes the replay sent already goes on as the client wrote it.
+      return clientSent > 0 ? rest : bindingAnswer(read['id'], j);
+    };
     const onClient = (chunk: Buffer | string): void => {
       clientBuf = Buffer.concat([clientBuf, typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk]);
-      for (;;) {
-        const end = clientBuf.indexOf(10);
-        if (end < 0) return;
+      for (let end = clientBuf.indexOf(10); end >= 0; end = clientBuf.indexOf(10)) {
         const frame = clientBuf.subarray(0, end + 1);
-        const practices = noteClientFrame(j, frame.subarray(0, end));
-        if (practices !== null) practiceCalls.add(practices);
-        if (!connection.write(frame.subarray(clientSent))) {
+        if (!connection.write(clientFrame(frame))) {
           stdin.pause();
           connection.once('drain', () => { if (!done) stdin.resume(); });
         }
         clientSent = 0;
         clientBuf = clientBuf.subarray(end + 1);
+        frameWent();
       }
+      letGoWhenMoved();
     };
     const onServer = (chunk: Buffer): void => {
       serverBuf = Buffer.concat([serverBuf, chunk]);
-      for (;;) {
-        const end = serverBuf.indexOf(10);
-        if (end < 0) return;
+      for (let end = serverBuf.indexOf(10); end >= 0; end = serverBuf.indexOf(10)) {
         const frame = serverBuf.subarray(0, end + 1);
         serverBuf = serverBuf.subarray(end + 1);
-        if (noteServerFrame(j, frame.subarray(0, end), practiceCalls)) continue;
+        frameWent();
+        if (noteServerFrame(j, frame.subarray(0, end), practiceCalls, rootsAsked)) continue;
         if (!stdout.write(frame)) {
           connection.pause();
           stdout.once('drain', () => { if (!done) connection.resume(); });
         }
       }
+      letGoWhenMoved();
     };
-    const finish = (kind: 'ended' | 'dropped'): void => {
+    const finish = (kind: RelayEndKind): void => {
       if (done) return;
       done = true;
+      if (parkTimer) clearTimeout(parkTimer);
       stdin.off('data', onClient);
       stdin.off('end', onStdinEnd);
       connection.off('data', onServer);
@@ -632,10 +688,13 @@ export function pump(connection: SharedConnection, journal: RelayJournal): Promi
       connection.off('end', onDrop);
       stdin.pause();
       j.pendingClientBytes = kind === 'dropped' ? Buffer.from(clientBuf) : Buffer.alloc(0);
-      // Steps 2-3: the session ended: close the connection. A dropped one is gone already.
-      if (kind === 'ended') connection.end();
-      else connection.destroy();
-      // Steps 4-5.
+      // Steps 2-3, 5-6: the session ended, or this relay lets go: close the connection, what was written on it first. A dropped one is gone already.
+      if (kind === 'dropped') connection.destroy();
+      else {
+        connection.end(() => { if (kind !== 'ended') connection.destroy(); });
+        connection.resume();
+      }
+      // Steps 4, 7, 8.
       resolve({ kind, journal: j });
     };
     const onStdinEnd = (): void => finish('ended');
@@ -647,8 +706,36 @@ export function pump(connection: SharedConnection, journal: RelayJournal): Promi
     stdin.on('data', onClient);
     stdin.on('end', onStdinEnd);
     if (stdin.readableEnded) { finish('ended'); return; }
+    frameWent();
     connection.resume();
     stdin.resume();
+  });
+}
+
+/**
+ * shared_server_adapter.awaitClient — wait, holding no connection, for the client's next bytes (true,
+ * left unread for the next pump) or the end of its session (false, at once when stdin ended already).
+ */
+export function awaitClient(): Promise<boolean> {
+  const stdin = process.stdin;
+  return new Promise((resolve) => {
+    const settle = (more: boolean): void => {
+      stdin.off('readable', onReadable);
+      stdin.off('end', onEnd);
+      stdin.off('close', onEnd);
+      resolve(more);
+    };
+    const onReadable = (): void => {
+      if (stdin.readableLength > 0) settle(true);
+      // An empty readable is how an end shows first: reading nothing lets the stream say so.
+      else stdin.read(0);
+    };
+    const onEnd = (): void => settle(false);
+    if (stdin.readableLength > 0) { resolve(true); return; }
+    if (stdin.readableEnded || stdin.destroyed) { resolve(false); return; }
+    stdin.on('readable', onReadable);
+    stdin.on('end', onEnd);
+    stdin.on('close', onEnd);
   });
 }
 

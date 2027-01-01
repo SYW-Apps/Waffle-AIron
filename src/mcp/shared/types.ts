@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The shared wairon's value types: what a relay, the shared server adapter,
-// the session supervision and the hosting portal hand each other. Types only:
+// the supervisions and the hosting portal hand each other. Types only:
 // this module is part of the relay's small bundle (dist/cli/relay.js), so it
 // imports nothing at run time (every import here is a type).
 // ---------------------------------------------------------------------------
@@ -8,6 +8,7 @@
 import type * as net from 'net';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BuildStamp } from '../build.js';
+import type { SessionBinding } from './session-binding.js';
 
 /** shared_endpoint — where the shared wairon of one build and one environment listens for this user. */
 export interface SharedEndpoint {
@@ -23,17 +24,23 @@ export interface SharedEndpoint {
   stamp: BuildStamp;
 }
 
-/** shared_session_hello — what a session tells the wairon that serves it before its first MCP message. */
+/** shared_session_hello — what a session tells the wairon that serves it before its first MCP message, as the session stands then. */
 export interface SharedSessionHello {
-  /** The working folder the session's `wairon mcp serve` was started in, absolute. */
-  launchFolder: string;
-  /** WAIRON_PROJECT_DIR as the session's process saw it, when set. */
-  projectDir?: string;
-  /** The session's id, minted once when its `wairon mcp serve` starts. */
+  /** The session's id, minted once when its `wairon mcp serve` starts and kept for the life of that process. */
   sessionId: string;
   /** The practice entries the session picked so far; empty for a new session. */
   practices: string[];
+  /** Where the session works now: resolved when its `wairon mcp serve` started, followed since whenever the client named its roots. */
+  binding: SessionBinding;
+  /**
+   * For a session its own process takes over from the shared wairon only: the client's roots the
+   * binding was made of (the journal's), so the same roots named again there are not looked at again.
+   */
+  roots?: string[];
 }
+
+/** roots_follower — what the client's workspace roots make of a session's binding (session_binding_resolver.follow), as the relay's pump asks it. */
+export type RootsFollower = (binding: SessionBinding, roots: string[]) => SessionBinding;
 
 /** shared_challenge — the shared wairon's half of the mutual proof. */
 export interface SharedChallenge {
@@ -81,18 +88,64 @@ export interface RelayJournal {
   initializeAnswered: boolean;
   /** The session's initialized notification as the client sent it; null before it was sent. */
   initializedNotification: Buffer | null;
-  /** The ids (the JSON text of each) of the client's requests sent and not answered yet, the initialize excluded. */
+  /** The ids (the JSON text of each) of the client's requests sent and neither answered nor cancelled by the client yet, the initialize excluded. */
   inFlight: string[];
   /** The bytes of a client frame read but not complete when the connection dropped; empty when none. */
   pendingClientBytes: Buffer;
+  /** How many connections dropped while the session's initialize was unanswered. */
+  unansweredDrops: number;
+  /** Where the session works, as the client's last answer to a roots/list request left it. */
+  binding: SessionBinding;
+  /** The client's workspace roots (their URIs) as it named them last; empty before it named any. Named the same again, they are not looked at again. */
+  roots: string[];
 }
 
-/** relay_end_kind — why the frames over one admitted connection stopped. */
-export type RelayEndKind = 'ended' | 'dropped';
+/** What the shared wairon's main thread posts to a project's thread; `session` is the number its supervision gave the connection. */
+export type ToProjectThread =
+  | { kind: 'open'; session: number; hello: SharedSessionHello }
+  | { kind: 'connect'; session: number }
+  | { kind: 'bytes'; session: number; chunk: Uint8Array<ArrayBuffer> }
+  | { kind: 'closed'; session: number }
+  | { kind: 'end' };
+
+/** What a project's thread posts back. */
+export type FromProjectThread =
+  | { kind: 'opened'; session: number; announcement: string }
+  | { kind: 'failed'; session: number; reason: string }
+  | { kind: 'bytes'; session: number; chunk: Uint8Array<ArrayBuffer> }
+  | { kind: 'closed'; session: number };
+
+/** What a project's thread is started with. */
+export interface ProjectThreadData {
+  /** The file the shared wairon was started through: the thread's own process.argv[1], so a CLI child run it starts is this same wairon. */
+  dispatcher: string;
+  /** The build the shared wairon stands for, and with it every server of its threads. */
+  buildStamp: BuildStamp;
+  /** The table of live project threads: one thread id per place, 0 in a free one. */
+  liveThreads: Int32Array;
+}
+
+/**
+ * relay_end_kind — why the frames over one admitted connection stopped: the AI tool ended the session;
+ * the connection closed while the session lasts; or the relay closed it itself, with no request in
+ * flight, because nothing went either way for the park time (parked) or because the client's roots
+ * bind another project than the connection was opened for (moved).
+ */
+export type RelayEndKind = 'ended' | 'dropped' | 'parked' | 'moved';
 
 /** relay_end — how the frames over one admitted connection stopped, with the journal as it stands then. */
 export interface RelayEnd {
   kind: RelayEndKind;
+  journal: RelayJournal;
+}
+
+/** relay_next — what a relay does once the frames over one connection stopped: nothing more, reach the shared wairon again, or have the session served in this process. */
+export type RelayNext = 'over' | 'reach' | 'serve_here';
+
+/** relay_rest — how a relayed session goes on after one connection. */
+export interface RelayRest {
+  next: RelayNext;
+  /** The journal, the requests in flight answered. */
   journal: RelayJournal;
 }
 

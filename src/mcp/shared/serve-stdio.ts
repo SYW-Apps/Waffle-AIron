@@ -9,6 +9,7 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import { serve } from './relay.js';
+import { bind } from './session-binding.js';
 import type { SharedSessionHello } from './types.js';
 import type * as hostingPortal from '../server.js';
 
@@ -33,19 +34,16 @@ function loadFullBundle(): FullBundle {
  * relayed to the shared wairon when shared mode is on, else served here through serveHere.
  */
 export async function startMcpServer(): Promise<void> {
-  // Step 1: the session's hello, its id minted now for the life of this process.
-  const pinned = process.env['WAIRON_PROJECT_DIR'];
-  const hello: SharedSessionHello = {
-    launchFolder: path.resolve(process.cwd()),
-    ...(pinned ? { projectDir: pinned } : {}),
-    sessionId: crypto.randomUUID(),
-    practices: [],
-  };
-  // Step 2: the relay decides first.
+  // Step 1: where this session works, from the folder this process was launched in and the pinned one when set.
+  const binding = bind(process.cwd(), process.env['WAIRON_PROJECT_DIR'] || undefined);
+  // Step 2: the session's hello, its id minted now for the life of this process.
+  const hello: SharedSessionHello = { binding, sessionId: crypto.randomUUID(), practices: [] };
+  // Step 3: the relay decides first.
   const result = await serve(hello);
-  // Steps 3-4: the AI tool ended the relayed session.
+  // Steps 4-5: the AI tool ended the relayed session.
   if (result.outcome === 'relayed') return;
-  // Step 5: the full bundle, loaded only now, serves the session here.
-  await loadFullBundle().serveHere({ ...hello, practices: result.journal.practices }, result.journal, result.buildStamp);
-  // Step 6: the session runs until its transport closes.
+  // Step 6: the full bundle, loaded only now, serves the session here, as the journal leaves it.
+  const { journal } = result;
+  await loadFullBundle().serveHere({ ...hello, binding: journal.binding, practices: journal.practices }, journal, result.buildStamp);
+  // Step 7: the session runs until stdin ends.
 }

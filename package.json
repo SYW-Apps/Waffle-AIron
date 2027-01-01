@@ -78,7 +78,8 @@
     "scripts": [
       "dist/core/validation-runner.js",
       "dist/cli/main.js",
-      "dist/cli/relay.js"
+      "dist/cli/relay.js",
+      "dist/cli/project-thread.js"
     ],
     "outputPath": "bin"
   },

@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { processes } from '../../../src/io/index.js';
 
 // ---------------------------------------------------------------------------
-// mcp_session_supervisor.exitWhenSettled: a process serving here exits with
-// code 0 once its CLI child runs settled — at once with none in flight, only
+// mcp_session_supervisor.exitWhenSettled: a process serving here, and a project
+// thread the shared wairon ends, exits with code 0 once its CLI child runs settled — at once with none in flight, only
 // after a run that a tool call starts just after the hook fired, and at the
 // bound when a run outlasts it. process.exit is stood in for.
 // ---------------------------------------------------------------------------
@@ -17,7 +17,7 @@ const sleep = (ms: number): string[] => ['-e', `setTimeout(() => {}, ${ms})`];
 function standIn(): { supervisor: InstanceType<typeof McpSessionSupervisor>; exits: { code: unknown; at: number }[] } {
   const exits: { code: unknown; at: number }[] = [];
   vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => { exits.push({ code, at: Date.now() }); }) as never);
-  return { supervisor: new McpSessionSupervisor(() => {}), exits };
+  return { supervisor: new McpSessionSupervisor(), exits };
 }
 
 afterEach(() => { vi.restoreAllMocks(); });

@@ -74,9 +74,9 @@ export function validateConfigDir(dir: string, backend: 'claude' | 'gemini'): vo
 
 /**
  * cli_mcp_adapter.serveMcpStdio — hand this process's stdio session to the hosting portal's
- * serveStdio: relayed to the shared wairon in shared mode, else served here. Resolving and
- * announcing the root moved into the session (mcp_session.open), so a relaying process sets no
- * process-wide project root. The thin dispatcher reaches serveStdio for exactly `wairon mcp serve`
+ * serveStdio: relayed to the shared wairon in shared mode, else served here. Which root the session
+ * binds is resolved there (session_binding_resolver.bind) and announced by the session
+ * (mcp_session.open), so a relaying process sets no process-wide project root. The thin dispatcher reaches serveStdio for exactly `wairon mcp serve`
  * without loading this module; this is the route of every other spelling of the command.
  */
 export async function runMcpServe(): Promise<void> {
@@ -109,6 +109,19 @@ export async function runMcpShared(): Promise<void> {
   const { serveShared } = require('../mcp/server.js') as typeof import('../mcp/server.js');
   /* eslint-enable @typescript-eslint/no-require-imports */
   await serveShared();
+}
+
+/**
+ * cli_mcp_adapter.serveMcpProjectThread — the trampoline the full CLI entry (src/cli/main.ts)
+ * re-exports as serveProjectThread, which the entry of a project's worker thread in the shared wairon
+ * reaches by a run-time require of the full bundle. The MCP server module is required only now;
+ * returns once the thread listens, which then runs until the shared wairon ends it.
+ */
+export async function serveMcpProjectThread(): Promise<void> {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { serveProjectThread } = require('../mcp/server.js') as typeof import('../mcp/server.js');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  await serveProjectThread();
 }
 
 // ---------------------------------------------------------------------------
