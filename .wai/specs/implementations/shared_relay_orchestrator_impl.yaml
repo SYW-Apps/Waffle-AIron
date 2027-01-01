@@ -261,10 +261,10 @@ methods:
       - stepNumber: 23
         description: >-
           Hand the session back with its journal and the relay's build stamp: the journal empty when
-          nothing was relayed yet, holding the session's initialization, practice entries and
-          pending client bytes when it was lost mid-way. After a rebuild the caller loads the new
-          build, which serves the session: the guard allows writes and warns that the build changed,
-          and the client keeps its tool list until it reconnects
+          nothing was relayed yet, holding the session's initialization, practice entries, the
+          client's roots and pending client bytes when it was lost mid-way. After a rebuild the
+          caller loads the new build, which serves the session: the guard allows writes and warns
+          that the build changed, and the client keeps its tool list until it reconnects
         type: return
         outcome: serve_here
       - stepNumber: 24
@@ -276,4 +276,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2027-01-01T14:26:18.884Z'
+updatedAt: '2027-01-01T14:40:20.537Z'

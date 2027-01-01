@@ -76,8 +76,9 @@ methods:
       - stepNumber: 2
         title: The rest of the session, here, with its practices
         description: >-
-          Open the session on that transport, its hello carrying the journal's practice entries, the
-          server built by buildServer and not connected yet
+          Open the session on that transport, its hello carrying the journal's practice entries and
+          the client's roots, so it is bound where the client works before the client's next request
+          is read, the server built by buildServer and not connected yet
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: open
@@ -166,4 +167,4 @@ methods:
       answer can be false in exactly the case the re-check exists for.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2027-01-01T14:26:28.902Z'
+updatedAt: '2027-01-01T14:40:19.163Z'

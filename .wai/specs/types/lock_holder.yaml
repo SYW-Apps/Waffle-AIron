@@ -10,9 +10,10 @@ description: >-
   their pids collide or are invisible to each other. The record therefore carries the namespace and
   the local/remote judgement is host AND namespace, shared by the spec-tree write lock
   (spec_file_store.lockTree) and the hosted file lock primitive. Liveness is probed only for a local
-  holder in another process; a remote one, and one in another thread of the judging process (the
-  shared wairon serves each project on a thread of its own, and a thread cannot be asked whether
-  another lives), holds until its lock is older than any write.
+  holder in another process; a remote one holds until its lock is older than any write. One in
+  another thread of the judging process (the shared wairon serves each project on a thread of its
+  own) is looked up in the process's table of live threads, and holds by age alone where there is
+  none.
 fields:
   - name: pid
     type: int
@@ -65,4 +66,4 @@ methods:
 sourcePath: src/utils/lock-holder.ts
 symbol: LockHolder
 createdAt: '2026-10-23T22:16:54.454Z'
-updatedAt: '2027-01-01T14:25:39.862Z'
+updatedAt: '2027-01-01T14:41:24.214Z'

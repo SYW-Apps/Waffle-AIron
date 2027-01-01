@@ -428,7 +428,7 @@ methods:
           sdd_use_practices answer, until stdin closes, the connection drops or the relay lets go.
           It lets go only while no request is in flight, the initialize was answered and no client
           frame is half read: when the park time ran out (a timer each frame starts over), or at the
-          first such moment after the client named another first folder than the connection was
+          first such moment after the client's roots named other folders than the connection was
           opened for. The bytes of a client frame not yet complete when the connection drops go in
           the journal's pending client bytes, and a server frame not complete is discarded
         type: local
@@ -732,4 +732,4 @@ methods:
       bytes and false for an end, at once when stdin already ended.
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2027-01-01T14:26:15.474Z'
+updatedAt: '2027-01-01T14:40:53.240Z'

@@ -41,9 +41,10 @@ methods:
       accepted admission (the session's binding announcement, this process's id and its log file)
       written on the connection as the first frame after the challenge, and only then the session
       connected, so no server frame precedes the admission; the same on every reconnect. Refused as
-      well, each with its reason: a session whose thread would have to be started from a build on
-      disk that is no longer this process's own (the thread would load another build), and one its
-      thread could not open. A refused relay serves its session itself.
+      well, each with its reason: a session one of whose folders does not answer within 2 seconds
+      (an unreachable share), one whose thread would have to be started from a build on disk that is
+      no longer this process's own (the thread would load another build), and one its thread could
+      not open. A refused relay serves its session itself.
     signature: >-
       admit(proof: string, endpointNonce: string, hello: shared_session_hello, connection:
       shared_connection, relayNonce: string): async shared_admission
@@ -121,4 +122,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T13:47:04.735Z'
+updatedAt: '2027-01-01T14:41:01.657Z'

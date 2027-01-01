@@ -20,10 +20,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Run everything that follows inside one read window, the run, its fingerprints and its
-          look-ups: each question about a file or a folder looks at the disk once, so a tree read
-          again under another binding is not looked at file by file again; the window ends when this
-          method answers or throws
+          Run everything that follows inside one read window: the owner's gate, its fingerprints and
+          its look-ups ask the disk about a file or a folder once and answer from that look after,
+          until the looks are let go before the proof, so a tree read again under another binding is
+          not looked at file by file again; the window ends when this method answers or throws
         type: call
         targetComponent: files_adapter
         targetMethod: withReadWindow
@@ -265,10 +265,11 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Run everything that follows inside one read window, the run, its fingerprints and its
-          look-ups: each question about a file or a folder looks at the disk once, so a tree read
-          again under another binding is not looked at file by file again; the window ends when this
-          method answers or throws
+          Run everything that follows inside one read window: the as-complete gate, its fingerprints
+          and its look-ups ask the disk about a file or a folder once and answer from that look
+          after, until the looks are let go before the proof, so a tree read again under another
+          binding is not looked at file by file again; the window ends when this method answers or
+          throws
         type: call
         targetComponent: files_adapter
         targetMethod: withReadWindow
@@ -545,4 +546,4 @@ lint:
         - 'validateAsComplete narrative: 41 steps (30 calls, 4 branches, 5 returns, 2 locals)'
 status: complete
 createdAt: '2026-11-07T15:06:46.318Z'
-updatedAt: '2027-01-01T13:54:41.996Z'
+updatedAt: '2027-01-01T14:41:11.560Z'

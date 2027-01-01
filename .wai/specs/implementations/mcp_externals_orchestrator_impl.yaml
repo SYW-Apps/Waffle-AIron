@@ -159,13 +159,10 @@ lint:
         implementation realized in server.ts.
       evidence:
         - >-
-          src/mcp/server.ts imports the shared wairon's supervisor from ./shared/supervisor.js and
-          handleConnection from ./shared/listener.js, and serveShared constructs the one with the
-          other: the hosting portal is the composition root
-        - >-
-          src/mcp/shared/supervisor.ts takes the router as a constructor argument and runs it on
-          each connection, so the supervision never imports the Portal
-        - src/mcp/shared/listener.ts declares the supervision's admission port the router calls
+          As designed, measured again once src/mcp/shared/supervisor.ts is written (planned with
+          this change): src/mcp/server.ts serveShared constructs the shared wairon's supervisor with
+          handleConnection of ./shared/listener.js, the supervisor runs that router on each
+          connection without importing it, and listener.ts declares the admission port it calls
 status: complete
 createdAt: '2026-09-26T17:50:42.456Z'
-updatedAt: '2027-01-01T14:27:58.278Z'
+updatedAt: '2027-01-01T14:41:12.864Z'

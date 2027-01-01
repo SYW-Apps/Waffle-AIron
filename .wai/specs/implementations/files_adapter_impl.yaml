@@ -176,6 +176,12 @@ methods:
     intent: >-
       Answer the current mark while a window is open, else none. The mark is one counter that only
       grows: it moves when the outermost window opens or ends and each time the looks are dropped.
+  - name: answersWithin
+    narrative: []
+    intent: >-
+      Ask fs.promises.stat for each path at once and race them all against a timer of the bound: a
+      stat that settled either way is an answer. A stat still waiting when the timer fires is left
+      to itself. Never part of a read window or a trace, and never throws.
 status: draft
 createdAt: '2026-10-31T23:15:19.163Z'
-updatedAt: '2027-01-01T13:43:37.540Z'
+updatedAt: '2027-01-01T14:40:57.903Z'

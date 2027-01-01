@@ -200,20 +200,22 @@ methods:
       (dropped). Nothing went either way for parkAfter while no request was in flight, the
       initialize was answered and no client frame was half read (parked: the connection is closed
       here). Or, under the same three conditions, the client's answer to a roots/list request named
-      as its first folder another one than the connection was opened for — the first of the hello's
-      roots, else its pinned folder, else its launch folder (moved: the connection is closed here).
-      Note in the journal the session's initialize request and initialized notification, whether the
-      initialize was answered, the client's roots, the id of every other request in flight (an
-      answer clears its id, and so does the client's own notifications/cancelled, which the protocol
-      library never answers), and the practice entries of each successful sdd_use_practices answer
-      (its `session` field). Only the relay knows that it has sent nothing unanswered, so only the
-      relay lets go: no request is ever lost to it. The bytes of a client frame read but not
-      complete when the connection drops stay in the journal (pendingClientBytes); a server frame
-      not complete when it drops is discarded, its request being in flight and answered as such.
-      Answers the journal as it stands.
+      other folders than the connection was opened for (moved: the connection is closed here). The
+      folders compared are the roots that name one (a file: URI as its path, anything else left
+      out), absolute, in the client's order and as the platform's file system compares paths; an
+      answer that names none changes nothing, so a session is opened again only when the next hello
+      really differs. Note in the journal the session's initialize request and initialized
+      notification, whether the initialize was answered, the client's roots, the id of every other
+      request in flight (an answer clears its id, and so does the client's own
+      notifications/cancelled, which the protocol library never answers), and the practice entries
+      of each successful sdd_use_practices answer (its `session` field). Only the relay knows that
+      it has sent nothing unanswered, so only the relay lets go: no request is ever lost to it. The
+      bytes of a client frame read but not complete when the connection drops stay in the journal
+      (pendingClientBytes); a server frame not complete when it drops is discarded, its request
+      being in flight and answered as such. Answers the journal as it stands.
     signature: >-
       pump(connection: shared_connection, journal: relay_journal, parkAfter: duration, openedFor:
-      string): async relay_end
+      list<string>): async relay_end
     returns: async relay_end
     params:
       - name: connection
@@ -228,8 +230,11 @@ methods:
           How long nothing may go either way, with no request in flight, before the relay closes the
           connection itself
       - name: openedFor
-        type: string
-        description: The folder the connection was opened for, from the hello it was admitted with
+        type: list<string>
+        description: >-
+          The folders the connection was opened for, from the hello it was admitted with: the
+          client's roots when it carried any, else its pinned folder when set, else its launch
+          folder
     effect: io
   - name: replay
     description: >-
@@ -426,4 +431,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2027-01-01T14:25:45.247Z'
+updatedAt: '2027-01-01T14:40:22.924Z'

@@ -841,7 +841,9 @@ methods:
     params:
       - name: options
         type: SpecScanOptions
-        description: How deep into chained subprojects the scan reads
+        description: >-
+          How the scan reads: how deep into chained subprojects, and whether one held a moment ago
+          is compared with the disk first (fresh)
         optional: true
   - name: getLoaderIssues
     description: >-
@@ -2168,4 +2170,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T14:26:46.027Z'
+updatedAt: '2027-01-01T14:41:05.042Z'

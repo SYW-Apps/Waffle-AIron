@@ -300,11 +300,11 @@ methods:
           Serve the workspace scan while it was made under the reading of older configurations bound
           now (or both have none) and the tree's file signature holds: the file store signs every
           walked spec directory's documents and each root's .wai/project.yaml (a document the scan
-          read signed as it stood then), compared at most once per short TTL. Otherwise phase one
-          walks the bound root's spec directories (listed through the file store, step 3), and each
-          member's the same way when the walk reaches it, and the scan is kept with that reading.
-          The project graph, the loader issues, the signature facts and the type-spelling facts are
-          the scan's own and go with it
+          read signed as it stood then), compared at once when the caller asks for a fresh scan,
+          else at most once per short TTL. Otherwise phase one walks the bound root's spec
+          directories (listed through the file store, step 3), and each member's the same way when
+          the walk reaches it, and the scan is kept with that reading. The project graph, the loader
+          issues, the signature facts and the type-spelling facts are the scan's own and go with it
         type: call
         targetComponent: spec_file_store
         targetMethod: treeSignature
@@ -857,4 +857,4 @@ methods:
         targetMethod: forgetFolder
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2027-01-01T14:26:39.703Z'
+updatedAt: '2027-01-01T14:41:20.066Z'

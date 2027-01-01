@@ -21,6 +21,7 @@ dependsOn:
   - shared_server_adapter
   - session_binding_resolver
   - mcp_build_adapter
+  - files_adapter
 settings:
   - name: idlePeriod
     type: duration
@@ -38,4 +39,4 @@ settings:
       reconnects or reopens soon finds the project's specs still read; tests set a short one
 status: complete
 createdAt: '2027-01-01T13:47:03.782Z'
-updatedAt: '2027-01-01T13:47:03.978Z'
+updatedAt: '2027-01-01T14:40:59.532Z'

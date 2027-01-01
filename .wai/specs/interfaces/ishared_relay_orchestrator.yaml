@@ -25,13 +25,13 @@ methods:
       relay's own stamp, when what listens fails the token proof, when the shared wairon refuses the
       session, or when it could not be started or reached within the bound or the admission budget —
       the journal empty when nothing was relayed yet, and holding the session's initialization,
-      practice entries and pending client bytes when it was lost mid-way. Either answer carries the
-      build stamp the relay took of its dispatcher at its start, the build a server built here
-      stands for: after a rebuild the session is then served by the new build, with writes allowed
-      and the guard warning that the build changed. The caller then serves the session here with
-      that journal; the relay itself never builds or serves a session. Known limit: on a
-      pathological machine (a fallback load far beyond 4 s), raise the AI tool's own startup timeout
-      (Codex's startup_timeout_sec, Claude Code's MCP_TIMEOUT).
+      practice entries, the client's roots and pending client bytes when it was lost mid-way. Either
+      answer carries the build stamp the relay took of its dispatcher at its start, the build a
+      server built here stands for: after a rebuild the session is then served by the new build,
+      with writes allowed and the guard warning that the build changed. The caller then serves the
+      session here with that journal; the relay itself never builds or serves a session. Known
+      limit: on a pathological machine (a fallback load far beyond 4 s), raise the AI tool's own
+      startup timeout (Codex's startup_timeout_sec, Claude Code's MCP_TIMEOUT).
     signature: 'serve(hello: shared_session_hello): async relay_result'
     returns: async relay_result
     params:
@@ -60,4 +60,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-25T19:31:43.862Z'
-updatedAt: '2027-01-01T14:26:17.480Z'
+updatedAt: '2027-01-01T14:41:18.635Z'
