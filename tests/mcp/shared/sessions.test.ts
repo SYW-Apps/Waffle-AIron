@@ -140,6 +140,35 @@ describe('a session', () => {
     await tick(50);
     expect(await client.where()).toMatchObject({ root: p, folder: path.join(base, 'plain') });
   });
+
+  it('handles a call that arrives in one piece with the client\'s roots where those roots are, in order', async () => {
+    const [launch, work] = [project('launch'), project('work')];
+    const sessions = new McpSessionSupervisor();
+    // The client answers itself: nothing until the test says so.
+    const client = new Client();
+    client.output.removeAllListeners('data');
+    let written = '';
+    client.output.on('data', (c: Buffer) => { written += c.toString('utf8'); });
+    const transport = client.transport();
+    await sessions.open(hello('s1', { root: launch, folder: launch, how: 'cwd' }), transport, scopeServer);
+    void sessions.connect('s1', transport);
+    await tick();
+    const asked = written.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as Frame).find((f) => f.method === 'roots/list')!;
+    const call = (id: number) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'where', arguments: {} } });
+    // One chunk, as a pipe hands over what was written in quick succession.
+    client.input.write([
+      { jsonrpc: '2.0', id: 'init', method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { roots: { listChanged: true } }, clientInfo: { name: 'c', version: '1' } } },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      call(1),
+      { jsonrpc: '2.0', id: asked.id, result: { roots: [{ uri: uri(work) }] } },
+      call(2), call(3),
+    ].map((f) => `${JSON.stringify(f)}\n`).join(''));
+    await tick(100);
+    const answers = written.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l) as Frame).filter((f) => typeof f.id === 'number' && f.method === undefined && f.id !== asked.id);
+    const rootOf = (f: Frame): string => (JSON.parse((f.result as { content: { text: string }[] }).content[0]!.text) as { root: string }).root;
+    expect(answers.map((f) => f.id)).toEqual([1, 2, 3]);
+    expect(answers.map(rootOf)).toEqual([launch, work, work]);
+  });
 });
 
 describe('a session id a newer connection took over', () => {

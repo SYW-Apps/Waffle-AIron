@@ -135,11 +135,22 @@ export class FramedTransport implements Transport {
   }
 }
 
+/** One message as the inner transport hands it over. */
+type Delivery = [message: JSONRPCMessage, extra: unknown];
+
 /**
  * The session's transport as its server sees it: every message delivered inside the session's
- * scope; everything else is the transport's own.
+ * scope, in the order the client sent them. The client's answer about its roots can move that scope,
+ * which the session does once the promise it waits on is settled, so what came after that answer, in
+ * the same chunk maybe, is held until then: a call is never handled in the project the answer leaves.
+ * Everything else is the transport's own.
  */
 export class ScopedTransport implements Transport {
+  /** The ids of the roots/list requests the client has not answered yet, as JSON text. */
+  private readonly rootsAsked = new Set<string>();
+  /** What came after an answer about the roots the session has not taken yet; null when nothing is held. */
+  private held: Delivery[] | null = null;
+
   constructor(private readonly inner: Transport, private readonly inScope: <T>(fn: () => T) => T) {}
 
   get onclose(): (() => void) | undefined { return this.inner.onclose; }
@@ -147,14 +158,39 @@ export class ScopedTransport implements Transport {
   get onerror(): ((error: Error) => void) | undefined { return this.inner.onerror; }
   set onerror(handler: ((error: Error) => void) | undefined) { this.inner.onerror = handler; }
   set onmessage(handler: ((message: JSONRPCMessage, extra?: unknown) => void) | undefined) {
-    this.inner.onmessage = handler
-      ? (message, extra) => this.inScope(() => (handler as (m: JSONRPCMessage, e?: unknown) => void)(message, extra))
-      : undefined;
+    const inner = this.inner as { onmessage?: (message: JSONRPCMessage, extra?: unknown) => void };
+    if (!handler) { inner.onmessage = undefined; return; }
+    const deliver = (queue: Delivery[]): void => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const [message, extra] = next;
+        const moves = this.answersRoots(message);
+        this.inScope(() => handler(message, extra));
+        if (!moves) continue;
+        // The session takes the answer in the promise callbacks that follow: all of them run before the next turn.
+        this.held = queue;
+        setImmediate(() => { this.held = null; deliver(queue); });
+        return;
+      }
+    };
+    inner.onmessage = (message, extra) => {
+      if (this.held) this.held.push([message, extra]);
+      else deliver([[message, extra]]);
+    };
   }
   get onmessage(): ((message: JSONRPCMessage, extra?: unknown) => void) | undefined { return this.inner.onmessage as never; }
 
   start(): Promise<void> { return this.inner.start(); }
-  send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> { return this.inner.send(message, options); }
+  send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
+    const m = message as { id?: unknown; method?: unknown };
+    if (m.method === 'roots/list' && m.id !== undefined) this.rootsAsked.add(JSON.stringify(m.id));
+    return this.inner.send(message, options);
+  }
   close(): Promise<void> { return this.inner.close(); }
   setProtocolVersion(version: string): void { this.inner.setProtocolVersion?.(version); }
+
+  /** Whether a message is the client's answer to one of the roots/list requests, which is then no longer waited for. */
+  private answersRoots(message: JSONRPCMessage): boolean {
+    const m = message as { id?: unknown; method?: unknown };
+    return m.method === undefined && m.id !== undefined && this.rootsAsked.delete(JSON.stringify(m.id));
+  }
 }
