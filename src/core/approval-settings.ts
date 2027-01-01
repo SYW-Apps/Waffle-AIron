@@ -1,5 +1,6 @@
 import * as os from 'os';
 import * as path from 'path';
+import { threadId } from 'worker_threads';
 import { files } from '../io/index.js';
 import type { FindingSeverity } from './reviews.js';
 
@@ -144,7 +145,7 @@ export class ApprovalSettingsStore {
   save(file: ApprovalSettingsFile): void {
     const target = settingsFile();
     files.ensureDir(path.dirname(target));
-    const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+    const temp = `${target}.${process.pid}.${threadId}.${Date.now()}.tmp`;
     files.writeText(temp, JSON.stringify(file, null, 2) + '\n');
     files.rename(temp, target);
   }

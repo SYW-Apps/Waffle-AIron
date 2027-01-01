@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { threadId } from 'worker_threads';
 import { files } from '../io/index.js';
 import { getProjectRoot, placedCheckpointFolder, recordPlaced } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
@@ -150,7 +151,7 @@ export const checkpointStore = {
     }
     // Step 6 (temp): make a temporary sibling folder in the checkpoint folder (the folder made first when absent).
     makeFolders(dir);
-    const temp = path.join(dir, `${TEMP_PREFIX}${name}-${process.pid}-${Date.now().toString(36)}`);
+    const temp = path.join(dir, `${TEMP_PREFIX}${name}-${process.pid}-${threadId}-${Date.now().toString(36)}`);
     files.makeDir(temp);
     try {
       // Step 8: for each archive, in the order of the checkpoint's projects.
