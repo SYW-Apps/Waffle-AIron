@@ -104,6 +104,11 @@ methods:
         description: Done
         type: return
         outcome: lost
+  - name: isGone
+    narrative: []
+    intent: >-
+      Answer the mark the worker's exit, a failed start and an end without a worker each set, before
+      the supervision is told. It is never taken back: a thread starts one worker in its life.
 status: complete
 createdAt: '2027-01-01T13:46:34.105Z'
-updatedAt: '2027-01-01T16:37:45.357Z'
+updatedAt: '2027-01-01T17:23:48.703Z'

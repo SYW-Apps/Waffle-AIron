@@ -105,7 +105,7 @@ methods:
         settings:
           - idlePeriod
       - stepNumber: 13
-        description: The listener keeps the process running until idleExpired ends it
+        description: The listener keeps the process running until idleExpired or stop ends it
         type: return
         outcome: serving
       - stepNumber: 14
@@ -187,16 +187,24 @@ methods:
   - name: admit
     narrative:
       - stepNumber: 1
+        description: >-
+          Does this process run on? Once stop has begun no session is taken: a thread started now
+          would be one stop does not know of
+        type: branch
+        condition: stop has not begun
+        onTrueStep: 2
+        onFalseStep: 18
+      - stepNumber: 2
         description: Is the relay's proof right over the two nonces this connection exchanged?
         type: call
         targetComponent: shared_server_adapter
         targetMethod: checkProof
-      - stepNumber: 2
+      - stepNumber: 3
         description: Admit it?
         type: branch
         condition: the proof is right
-        onFalseStep: 14
-      - stepNumber: 3
+        onFalseStep: 15
+      - stepNumber: 4
         description: >-
           Number the connection and hear of when it closes, under the project folder the hello says
           the session binds, before anything is waited for: a relay that leaves at any moment from
@@ -204,16 +212,16 @@ methods:
         type: register
         targetComponent: shared_wairon_supervisor
         targetMethod: sessionClosed
-      - stepNumber: 4
+      - stepNumber: 5
         description: Does the project's thread run, one that is not ending?
         type: branch
         condition: a thread is held for the root
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: Use it
         type: jump
-        toStep: 9
-      - stepNumber: 6
+        toStep: 10
+      - stepNumber: 7
         label: fresh
         title: Never start a thread from another build
         description: >-
@@ -222,64 +230,71 @@ methods:
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 7
+      - stepNumber: 8
         description: Is the build on disk still this process's own?
         type: branch
         condition: the build is not stale
-        onFalseStep: 15
-      - stepNumber: 8
+        onFalseStep: 16
+      - stepNumber: 9
         description: Hold a new project thread for the root, to hear of when its worker ends
         type: register
         targetComponent: shared_wairon_supervisor
         targetMethod: threadEnded
-      - stepNumber: 9
+      - stepNumber: 10
         label: open
         description: Count the session under its root, which stops the thread's linger and the idle countdown
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: Open the session on the project's thread, its server not connected
         type: call
         targetComponent: project_thread
         targetMethod: openSession
         catches:
           - error: the session could not be opened on the project's thread
-            step: 16
-      - stepNumber: 11
+            step: 17
+      - stepNumber: 12
         title: The admission is the first frame
         description: >-
           Write the accepted admission on the connection (the session's binding announcement, this
           process's id and the log file of its start), before any frame of the session's server
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Only now connect the session and carry its bytes; its rescope runs once the relay forwards
           frames
         type: call
         targetComponent: project_thread
         targetMethod: connectSession
-      - stepNumber: 13
+      - stepNumber: 14
         description: 'Answer accepted: the admission already written'
         type: return
         outcome: admitted
-      - stepNumber: 14
+      - stepNumber: 15
         label: refuse
         description: >-
           Log the refusal (never the token) and answer refused, the reason being that the proof
           failed; the connection is closed after the answer
         type: return
         outcome: refused
-      - stepNumber: 15
+      - stepNumber: 16
         label: stale
         description: >-
           Answer refused, the reason being that the build on disk changed since this shared wairon
           started, so the relay serves the session itself
         type: return
         outcome: refused
-      - stepNumber: 16
+      - stepNumber: 17
         label: unopened
         description: Answer refused with the thread's reason; the closing connection uncounts the session
         type: return
         outcome: refused
+      - stepNumber: 18
+        label: ending
+        description: >-
+          Close the connection unanswered, which its relay reads as unreachable: it reaches again,
+          and another shared wairon is started
+        type: throw
+        error: the shared wairon is ending
   - name: sessionClosed
     narrative:
       - stepNumber: 1
@@ -332,10 +347,11 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Forget the thread when it is still the one held for its root, and stop its linger: it is
-          when it says that it has no worker any more, since a fresh one may be held under the same
-          root already
-        type: local
+          Is the thread held for this root the one that ended? Forget it when it is, and stop its
+          linger; a fresh one held there runs on
+        type: call
+        targetComponent: project_thread
+        targetMethod: isGone
       - stepNumber: 2
         title: An ended thread's memory goes back to the system
         description: >-
@@ -445,4 +461,4 @@ methods:
         outcome: ended
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T16:37:49.143Z'
+updatedAt: '2027-01-01T17:23:50.139Z'

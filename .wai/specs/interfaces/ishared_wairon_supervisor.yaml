@@ -13,9 +13,10 @@ methods:
       of this start, listen on the endpoint (on Windows a pipe name another process holds fails the
       listen with EADDRINUSE), and then write the connection token (never before the bind, so a
       process that lost the start race leaves the winner's token alone); then keep the process
-      running until it has had no project thread for the idle period. A listener that cannot bind
-      because another shared wairon already listens there ends the process quietly; any other bind
-      failure is recorded under its start attempt for the waiting relays and ends the process.
+      running until it has had no project thread for the idle period, or a termination signal ends
+      it (stop). A listener that cannot bind because another shared wairon already listens there
+      ends the process quietly; any other bind failure is recorded under its start attempt for the
+      waiting relays and ends the process.
     signature: 'serveShared(): async void'
     returns: async void
     params: []
@@ -45,7 +46,8 @@ methods:
       folder, so a share that is gone never holds it. Refused as well, each with its reason: a
       session whose thread would have to be started from a build on disk that is no longer this
       process's own (the thread would load another build), and one its thread could not open. A
-      refused relay serves its session itself.
+      refused relay serves its session itself. Once stop has begun nobody is admitted: the
+      connection is closed unanswered, and its relay reaches again.
     signature: >-
       admit(proof: string, endpointNonce: string, hello: shared_session_hello, connection:
       shared_connection, relayNonce: string): async shared_admission
@@ -127,12 +129,15 @@ methods:
       stop listening and remove the token file and the socket, let every project thread finish what
       its calls are doing, at most 10 seconds for all of them together, and exit. Ending the process
       at once would cut a thread in the middle of a write of several files, or a review between its
-      validation and its record. What takes longer than that is cut. A thread that is done closes
-      its connections, so its relays go on with another wairon while the others finish.
+      validation and its record. What takes longer: a validation is cut, and a lock, promotion,
+      checkpoint or reset goes on by itself, as the child process it is, though its client is told
+      that the call stopped (a second one then finds the lock record written, or waits for the tree
+      lock). A thread that is done closes its connections, so its relays go on with another wairon
+      while the others finish.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T16:37:47.610Z'
+updatedAt: '2027-01-01T17:23:34.309Z'

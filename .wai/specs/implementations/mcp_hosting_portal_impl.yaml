@@ -162,7 +162,7 @@ methods:
         targetComponent: shared_wairon_supervisor
         targetMethod: serveShared
       - stepNumber: 2
-        description: The listener runs until the idle period ends the process
+        description: The listener runs until the idle period or a termination signal ends the process
         type: return
         outcome: serving
   - name: serveHere
@@ -286,4 +286,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T16:38:35.253Z'
+updatedAt: '2027-01-01T17:23:52.182Z'
