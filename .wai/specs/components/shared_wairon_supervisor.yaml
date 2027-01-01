@@ -10,9 +10,10 @@ description: >-
   the folder its hello names, started when none runs; a thread with no session for the linger is
   ended; one that ended unasked is forgotten, and the next session of that project gets a fresh one.
   Once a thread is gone it gives the thread's memory back to the system. With no thread left for the
-  idle period it ends the process. Owns the live threads, how many sessions each holds, the token it
-  issued, the log file of its start and its timers (live handles, no domain state); holds no
-  persistence.
+  idle period it ends the process, as it does on a termination signal once its threads finished
+  their calls, at most 10 seconds later. Owns the live threads, how many sessions each holds, the
+  token it issued, the log file of its start and its timers (live handles, no domain state); holds
+  no persistence.
 subsystem: sdd_mcp
 componentType: Supervisor
 owns: []
@@ -37,4 +38,4 @@ settings:
       reconnects or reopens soon finds the project's specs still read; tests set a short one
 status: complete
 createdAt: '2027-01-01T13:47:03.782Z'
-updatedAt: '2027-01-01T15:00:59.198Z'
+updatedAt: '2027-01-01T17:23:35.995Z'

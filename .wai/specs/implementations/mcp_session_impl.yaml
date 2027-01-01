@@ -79,9 +79,9 @@ methods:
         targetMethod: follow
       - stepNumber: 4
         description: >-
-          Bind the session's scope to the binding settled, unchanged for roots named again, and log
-          on stderr the choice, or that none of the client's roots holds a .wai and the project is
-          kept
+          Bind the session's scope to the binding settled, and log on stderr the choice, or that
+          none of the client's roots holds a .wai and the project is kept; for roots named again the
+          binding stays as it is and nothing is logged
         type: local
       - stepNumber: 5
         description: The binding stands for every message from now on
@@ -124,4 +124,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T16:37:50.675Z'
+updatedAt: '2027-01-01T17:23:53.743Z'
