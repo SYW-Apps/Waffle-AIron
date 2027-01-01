@@ -212,8 +212,9 @@ methods:
           record carries `upgraded`, one line says what `wairon upgrade` did with the approval from
           the earlier major: carried it over without a review, or could not carry it, so it reads
           stale until one `wairon lock`. Then take the direct members (parent = the root) that are
-          drifted or never approved: each is the member's to lock, named so the parent knows, never
-          this project's drift
+          drifted or not locked yet: each is the member's to lock, named with its state in the words
+          the status report uses (drifted, not locked yet) so the parent knows, never this project's
+          drift
         type: local
       - stepNumber: 6
         description: Compare the tree against what was approved
@@ -257,7 +258,7 @@ methods:
           is not empty, one more line says the approval holds and what the inputs owe, each debt's
           sentence with the command that clears it (`wairon externals pin <alias>`, `wairon packs
           sync`, a member's own lock) — never drift, and never phrased as a change of the design.
-          Members that are merely drifted or never approved are named but are not this project's
+          Members that are merely drifted or not locked yet are named but are not this project's
           drift.
         type: return
         outcome: verdict
@@ -459,4 +460,4 @@ lint:
           sha256 key and the 8192-entry, oldest-first bound are owed by the implementer.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-26T12:47:36.122Z'
+updatedAt: '2027-01-01T03:57:35.717Z'

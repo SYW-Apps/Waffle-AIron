@@ -20,7 +20,7 @@ fields:
       approved (an effect a contract inherits from another project's method included,
       interface_spec.designView), or an approval part of its policy moved (rule tuning, composition,
       network, pack selections). Never a member, a pin or the wairon release: none of them is part
-      of the approval. A member that is drifted or never approved, and the inputs the build owes,
+      of the approval. A member that is drifted or not locked yet, and the inputs the build owes,
       are named in the text but are not this project's drift.
     optional: false
   - name: moved
@@ -34,4 +34,4 @@ fields:
 methods: []
 sourcePath: src/core/approval.ts
 createdAt: '2026-09-23T12:24:05.267Z'
-updatedAt: '2026-12-26T18:32:27.688Z'
+updatedAt: '2027-01-01T03:57:43.462Z'

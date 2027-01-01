@@ -88,7 +88,7 @@ methods:
       judged there: the root's own entry decides drift and names what moved (the specs, else the
       policy parts in partsMoved, else the owed project id), and lists what its build inputs owe
       (ProjectApproval.inputs) as a separate line that is never drift; each direct member that is
-      drifted or never approved is named as the member's to lock, never as this project's drift.
+      drifted or not locked yet is named as the member's to lock, never as this project's drift.
       Without approvals it reports the own-spec diff alone. Published rather than kept private
       because every presenter needs the same answer — the terminal, the MCP status tool, the dev
       page — and two renderings of "has this drifted" that can disagree is precisely the thing a
@@ -203,4 +203,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-31T19:52:34.717Z'
+updatedAt: '2027-01-01T03:57:37.855Z'
