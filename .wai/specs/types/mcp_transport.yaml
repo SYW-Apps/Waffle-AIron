@@ -8,8 +8,9 @@ description: >-
   per line, as the MCP stdio transport frames it) for one connection to the shared endpoint and for
   this process's stdio primed with a lost session's replayed frames; and the library's
   StdioServerTransport, for plain stdio in serveHere. ScopedTransport, beside FramedTransport, wraps
-  either so every message is delivered inside its session's scope. An opaque handle — its interface
-  is the library's, an implementation choice, so no contract depends on its members.
+  either so every message is delivered inside its session's scope, and what follows the client's
+  answer about its roots only once the session has taken that answer. An opaque handle — its
+  interface is the library's, an implementation choice, so no contract depends on its members.
 status: complete
 subsystem: sdd_mcp
 fields: []
@@ -38,4 +39,4 @@ lint:
           imcp_session_supervisor.open, .connect and .close, and ishared_server_adapter.resumeHere
           only pass it on, answer it or compare its identity.
 createdAt: '2026-12-25T19:30:35.733Z'
-updatedAt: '2027-01-01T14:27:58.116Z'
+updatedAt: '2027-01-01T18:24:47.306Z'
