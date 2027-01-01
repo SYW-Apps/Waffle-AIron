@@ -4,12 +4,13 @@
 // is handed (the one stdio session of `wairon mcp serve`, or each session whose
 // bytes the thread carries), counts it live until its transport closes, and
 // closes it then. It also ends what it runs in once the client is gone and the
-// CLI child runs have settled: a process serving its one session, or a thread
+// CLI child runs and the validations its calls wait for have settled: a process serving its one session, or a thread
 // the shared wairon ends. Out of memory is not caught: it ends the process, or
 // the thread, that ran into it.
 // ---------------------------------------------------------------------------
 
 import * as processes from '../../io/process.js';
+import { settleBackground } from '../adapters/validator.js';
 import * as server from './server-adapter.js';
 import { McpSession } from './session.js';
 import { FramedTransport, type McpTransport } from './transport.js';
@@ -84,20 +85,26 @@ export class McpSessionSupervisor {
   /**
    * mcp_session_supervisor.exitWhenSettled — end what this supervision runs in once its client went
    * away (a process serving its one session here), or once the shared wairon ends it (a project's
-   * thread, where the exit ends that thread only): wait for the CLI child runs in flight, within the
-   * bound (ms), then exit 0.
+   * thread, where the exit ends that thread only): wait for the CLI child runs and the validations its
+   * calls wait for, within the bound (ms), then exit 0.
    */
   async exitWhenSettled(bound: number): Promise<void> {
     const deadline = Date.now() + bound;
-    // Step 1: the runs in flight at the call.
-    await processes.settled(bound);
-    // Steps 2-4: a tool call delivered but not yet dispatched starts its run a few microtasks later.
+    const settle = async (): Promise<boolean> => {
+      const runs = await processes.settled(Math.max(0, deadline - Date.now()));
+      const validations = await settleBackground(Math.max(0, deadline - Date.now()));
+      return runs || validations;
+    };
+    // Steps 1-2: what is in flight at the call.
+    await settle();
+    // Steps 3-6: a tool call delivered but not yet dispatched starts its run a few microtasks later, and
+    // one whose validation answered does its write then.
     let waited: boolean;
     do {
       await new Promise<void>((resolve) => setImmediate(resolve));
-      waited = await processes.settled(Math.max(0, deadline - Date.now()));
+      waited = await settle();
     } while (waited && Date.now() < deadline);
-    // Steps 5-6: no session is closed and nothing is drained.
+    // Steps 7-8: no session is closed and nothing is drained.
     process.exit(0);
   }
 }

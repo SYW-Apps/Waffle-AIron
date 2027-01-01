@@ -338,6 +338,16 @@ export function warm(options?: ValidationOptions): void {
   validationRunner.run('owner', options).catch(() => undefined);
 }
 
+/**
+ * validator_portal.settleBackground — wait until no run of the validation thread
+ * waits or is in flight, at most the bound (ms); whether there was any. For a
+ * process, or a project's thread, that is about to end: a call that waits for a
+ * validation may write once it has its answer.
+ */
+export function settleBackground(bound: number): Promise<boolean> {
+  return validationRunner.settled(bound);
+}
+
 /** validator_portal.stopBackground — stop the validation thread when it runs. */
 export function stopBackground(): Promise<void> {
   return validationRunner.stop();

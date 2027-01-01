@@ -26,7 +26,7 @@ function reporting(reports: LockRunReport[], act: LockRunner = () => ''): LockRu
 const LOCAL: LockRunReport[] = [{ route: 'local' }];
 /** A run that failed with this output. */
 const fails = (stdout: string, stderr: string): LockRunner => () => { throw Object.assign(new Error('exit 1'), { stdout, stderr }); };
-import { computeApprovalId } from '../../src/core/validation.js';
+import { computeApprovalId, settleBackground } from '../../src/core/validation.js';
 import { captureApprovedSpecs } from '../../src/core/approval.js';
 import { writeLockRecord, type LockRecord } from '../../src/core/lockfile.js';
 import * as portal from '../../src/core/index.js';
@@ -158,7 +158,7 @@ describe('approval tools', () => {
       try {
         const reviewing = client.callTool({ name: 'sdd_review', arguments: { report: REPORT } });
         // The validation runs on its own thread: this process goes on, and another session writes meanwhile.
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        while (!(await settleBackground(0))) await new Promise((resolve) => setTimeout(resolve, 1));
         updateSpec('component', 'worker', { description: 'another worker' });
         const result = await reviewing;
         expect(result.isError).toBe(true);

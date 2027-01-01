@@ -3,10 +3,16 @@ import { processes } from '../../../src/io/index.js';
 
 // ---------------------------------------------------------------------------
 // mcp_session_supervisor.exitWhenSettled: a process serving here, and a project
-// thread the shared wairon ends, exits with code 0 once its CLI child runs settled — at once with none in flight, only
-// after a run that a tool call starts just after the hook fired, and at the
-// bound when a run outlasts it. process.exit is stood in for.
+// thread the shared wairon ends, exits with code 0 once its CLI child runs and
+// the validations its calls wait for settled — at once with none in flight, only
+// after a run that a tool call starts just after the hook fired, after what a
+// call does with its validation's answer, and at the bound when a run outlasts
+// it. process.exit is stood in for.
 // ---------------------------------------------------------------------------
+
+/** The validations in flight, as the validator answers them: each await of settleBackground takes the next. */
+const validations = vi.hoisted(() => ({ next: [] as Array<() => Promise<boolean>> }));
+vi.mock('../../../src/mcp/adapters/validator.js', () => ({ settleBackground: () => (validations.next.shift() ?? (async () => false))() }));
 
 const { McpSessionSupervisor } = await import('../../../src/mcp/shared/sessions.js');
 
@@ -45,6 +51,23 @@ describe('mcp_session_supervisor.exitWhenSettled', () => {
     expect(exits[0]!.code).toBe(0);
     expect(ended).toBeGreaterThan(0);
     expect(exits[0]!.at).toBeGreaterThanOrEqual(ended);
+  });
+
+  it('waits for a validation, and for what its call does with the answer', async () => {
+    const { supervisor, exits } = standIn();
+    let answered = (): void => {};
+    const validation = new Promise<void>((resolve) => { answered = resolve; });
+    let recorded = 0;
+    // The call that waits for the validation writes once it has the answer, as a review does.
+    void validation.then(() => undefined).then(() => undefined).then(() => { recorded = Date.now(); });
+    validations.next = [() => validation.then(() => true)];
+    const exiting = supervisor.exitWhenSettled(60_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(exits).toHaveLength(0);
+    answered();
+    await exiting;
+    expect(exits).toHaveLength(1);
+    expect(recorded).toBeGreaterThan(0);
   });
 
   it('exits at the bound when a run outlasts it', async () => {

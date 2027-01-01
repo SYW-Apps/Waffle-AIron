@@ -219,6 +219,23 @@ describe('a project\'s thread', () => {
     expect(said.join('')).not.toMatch(/the thread of the project/);
   });
 
+  it('ended with a session, when the shared wairon stops, closes its connection after what was written to it', async () => {
+    const inside = await sharedWairon();
+    const result = await reach('s1', 'p');
+    expect(result.outcome, result.reason ?? '').toBe('admitted');
+    const connection = result.connection!;
+    sockets.push(connection);
+    let got = '';
+    connection.on('data', (c: Buffer) => { got += c.toString('latin1'); });
+    const over = new Promise<void>((resolve) => connection.once('end', resolve));
+    connection.write('the last answer');
+    await vi.waitFor(() => expect(got).toContain('the last answer'), 3000);
+    const [held] = [...inside.threads.values()];
+    await held!.thread.end();
+    await over;
+    expect(held!.thread.isGone).toBe(true);
+  });
+
   it('asked to end before it ever ran is gone at once, and told so', async () => {
     const { ProjectThread } = await import('../../../src/mcp/shared/project-thread.js');
     let ended = 0;

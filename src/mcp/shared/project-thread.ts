@@ -123,7 +123,10 @@ export class ProjectThread {
     // Step 3: the bytes flow until either side closes.
   }
 
-  /** project_thread.end — end the thread, which has no session: it waits for the CLI child runs it started, then exits. */
+  /**
+   * project_thread.end — end the thread: it waits for the CLI child runs and the validations its calls
+   * wait for, then exits. The connections it still carries, when the shared wairon itself stops, end with it.
+   */
   async end(): Promise<void> {
     // Step 1: marked as asked, posted, and the worker's exit waited for; one that outlasts the bound is terminated.
     this.endAsked = true;
@@ -137,6 +140,7 @@ export class ProjectThread {
     this.post(worker, { kind: 'end' });
     await exited;
     clearTimeout(timer);
+    await this.release();
     // Step 2.
   }
 
@@ -153,6 +157,20 @@ export class ProjectThread {
       else connection.destroy();
     }
     // Step 2.
+  }
+
+  /** End every connection an ended worker still carried, after what was written to it: its relay goes on with another wairon. */
+  private async release(): Promise<void> {
+    const held = [...this.carried.values()];
+    this.carried.clear();
+    await Promise.all(held.map(({ connection, opening, forget }) => {
+      forget();
+      opening?.reject(new Error('the shared wairon ends'));
+      return new Promise<void>((resolve) => {
+        connection.once('close', () => resolve());
+        connection.end(() => resolve());
+      });
+    }));
   }
 
   /** Start the worker, its id in the table before anything is posted to it. Throws, this thread then gone, when it cannot be started. */

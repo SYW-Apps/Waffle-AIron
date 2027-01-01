@@ -76,18 +76,47 @@ describe('validation runner', () => {
     });
   }, 120000);
 
-  it('shares one job among identical concurrent runs', async () => {
+  it('shares a run that waits among identical callers, and never one that has begun', async () => {
     await runWithProjectRoot(root, async () => {
-      const a = gateRunner.run('owner');
-      const b = gateRunner.run('owner');
+      const begun = gateRunner.run('owner');
+      const waiting = gateRunner.run('owner');
+      const joined = gateRunner.run('owner');
       const other = gateRunner.run('as_complete');
-      const [resultA, resultB, resultOther] = await Promise.all([a, b, other]);
-      // One job answered both identical runs: they resolve to the very same result object.
-      expect(resultB).toBe(resultA);
-      expect(resultOther).not.toBe(resultA);
-      // The key is released once the run settles.
-      const next = await gateRunner.run('owner');
-      expect(next).not.toBe(resultA);
+      const [a, b, c, d] = await Promise.all([begun, waiting, joined, other]);
+      // One job answered the two callers that came while it waited: the very same result object.
+      expect(c).toBe(b);
+      expect(b).not.toBe(a);
+      expect(d).not.toBe(b);
+      expect(await gateRunner.run('owner')).not.toBe(b);
+    });
+  }, 120000);
+
+  it('answers a caller for the tree as it stands at its call, whatever run is in flight', async () => {
+    await runWithProjectRoot(root, async () => {
+      // The thread up and its memory warm, so the next run begins at once.
+      await gateRunner.run('owner');
+      const before = gateRunner.run('owner');
+      saveComponentSpec({
+        id: 'late', name: 'Late', description: 'written while a run is in flight', subsystem: 'dom',
+        componentType: 'Orchestrator', dependsOn: ['ghostbbb'], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+      } as ComponentSpec);
+      const after = await gateRunner.run('owner');
+      expect(after.issues.some((i) => i.message.includes('ghostbbb'))).toBe(true);
+      await before;
+    });
+  }, 120000);
+
+  it('says when no run is left, and waits for those there are, within the bound', async () => {
+    await runWithProjectRoot(root, async () => {
+      expect(await gateRunner.settled(60_000)).toBe(false);
+      let ended = 0;
+      const runs = [gateRunner.run('owner'), gateRunner.run('as_complete')].map((run) => run.then(() => { ended += 1; }));
+      expect(await gateRunner.settled(1)).toBe(true);
+      expect(ended).toBe(0);
+      expect(await gateRunner.settled(60_000)).toBe(true);
+      await Promise.all(runs);
+      expect(ended).toBe(2);
+      expect(await gateRunner.settled(60_000)).toBe(false);
     });
   }, 120000);
 
@@ -101,8 +130,9 @@ describe('validation runner', () => {
     await runWithProjectRoot(root, async () => {
       await gateRunner.run('owner');
       const pending = expect(gateRunner.run('as_complete')).rejects.toThrow();
+      const behind = expect(gateRunner.run('owner')).rejects.toThrow(/was stopped/);
       await gateRunner.stop();
-      await pending;
+      await Promise.all([pending, behind]);
       const again = await gateRunner.run('owner');
       expect(again.issues.length).toBeGreaterThan(0);
     });

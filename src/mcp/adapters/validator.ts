@@ -14,6 +14,8 @@ export { searchSpecs, findReferences } from '../../core/validation.js';
 // adviseNetwork: the family root's network findings on a member validated on
 // its own, each marked advisory — what sdd_validate_tree appends beside them.
 export { adviseNetwork } from '../../core/validation.js';
+// settleBackground: wait for the validations the calls of this process, or project thread, wait for — asked before it ends.
+export { settleBackground } from '../../core/validation.js';
 // listRules: the active rule set, each rule saying whether it judges the design or
 // the code — sdd_review keeps the design half, as the lock does.
 export { listRules } from '../../core/validation.js';
