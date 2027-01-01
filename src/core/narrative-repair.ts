@@ -1,5 +1,6 @@
 import * as path from 'path';
 import { files } from '../io/index.js';
+import { WAIRON_MAJOR } from '../config/defaults.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import { YamlSyntaxError } from '../utils/errors.js';
 import { parseYaml } from '../utils/yaml.js';
@@ -112,7 +113,10 @@ export interface DetailRetirement {
   applied: boolean;
   /** The implementations whose `detail` was removed, by id. */
   rewritten: string[];
-  /** Each method, "<implementation>.<method>", whose written steps are now binding. */
+  /**
+   * Each method, "<implementation>.<method>", whose written steps are now binding: in a tree an earlier major wrote,
+   * every one that had not stated full or calls-only; in one of this major, only those of a file that held `detail`.
+   */
   nowBinding: string[];
   /** Each subsystem, by id, whose designDepth of `narratives` became `implementations`. */
   depthsMoved: string[];
@@ -148,7 +152,8 @@ function readStoredDetail(document: unknown, implementationId: string): { holds:
     if (method === null) continue;
     if (method.detail !== undefined) holds = true;
     const steps = Array.isArray(method.narrative) ? method.narrative : [];
-    if (steps.length > 0 && !bindsSteps(method.detail) && !bindsSteps(doc.detail) && typeof method.name === 'string') {
+    // A method's own value decided for it, else its implementation's.
+    if (steps.length > 0 && !bindsSteps(method.detail ?? doc.detail) && typeof method.name === 'string') {
       nowBinding.push(`${implementationId}.${method.name}`);
     }
   }
@@ -200,13 +205,16 @@ function moveRulesDepth(apply: boolean): boolean {
   }
 }
 
-/** Whether the bound project's configuration is refused; one that has none is not. */
-function configurationRefused(): boolean {
+/**
+ * Whether the bound project's configuration is refused (one that has none is not), and whether an earlier major wrote
+ * the tree: a configuration that states no major is one's, one that does not read is taken as this major's.
+ */
+function readConfiguration(): { refused: boolean; olderTree: boolean } {
   try {
-    projectConfigRepository.load();
-    return false;
+    const config = projectConfigRepository.load();
+    return { refused: false, olderTree: config !== null && (config.waironMajor ?? 0) < WAIRON_MAJOR };
   } catch {
-    return true;
+    return { refused: true, olderTree: false };
   }
 }
 
@@ -220,8 +228,10 @@ function configurationRefused(): boolean {
  * `narratives` there is what makes it unreadable: a caller runs this before it
  * first reads the configuration. One refused for another reason ends an applied
  * run there, no spec written. Each method with written steps that was not
- * binding before is listed, never rewritten. Idempotent; without apply nothing
- * is written.
+ * binding before is listed, never rewritten: in a tree an earlier major wrote
+ * whether or not its file holds the key, since a method that stated no detail
+ * left its other routes open there. Idempotent; without apply nothing is
+ * written.
  */
 export function retireNarrativeDetail(apply: boolean): DetailRetirement {
   // Step 1: the project-wide depth, moved on the document itself: nothing else of the project reads until it does.
@@ -229,7 +239,8 @@ export function retireNarrativeDetail(apply: boolean): DetailRetirement {
   // A moved depth makes the configuration readable, and with it the parts it declares: the specs are read afresh.
   if (apply && rulesDepthNarratives) invalidateSpecCache();
   // Steps 2-4: a project whose configuration is refused for another reason has its specs left alone.
-  if (apply && configurationRefused()) {
+  const { refused, olderTree } = readConfiguration();
+  if (apply && refused) {
     return { applied: apply, rewritten: [], nowBinding: [], depthsMoved: [], rulesDepthNarratives };
   }
 
@@ -247,9 +258,9 @@ export function retireNarrativeDetail(apply: boolean): DetailRetirement {
     } catch {
       continue;
     }
+    if (stored.holds || olderTree) nowBinding.push(...stored.nowBinding);
     if (!stored.holds) continue;
     rewritten.push(impl.id);
-    nowBinding.push(...stored.nowBinding);
     if (apply) saveImplementationSpec(withoutDetail(impl));
   }
 

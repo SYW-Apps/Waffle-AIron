@@ -10,7 +10,7 @@
 
 /** Each local way, as the core writes it, with the hosted way that takes its place. */
 const HOSTED_ROUTES: readonly (readonly [RegExp, string])[] = [
-  [/never approved \(`wairon lock` approves the design\)/g, "never approved (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)"],
+  [/not locked yet \(`wairon lock` approves and locks the design\)/g, "not locked yet (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)"],
   [/\(`wairon lock` re-approves\)/g, "(an approver re-approves it on the project's review page)"],
   [/`wairon lock` re-approves the unchanged design( under it)?\./g, "An approver re-approves the unchanged design$1 on the project's review page."],
   [/approve it with `wairon review approve`(?: or the Approve button of the dev page \([^)]*\)| or the dev page)\./g, "an approver approves it on the project's review page, or locks it themselves."],

@@ -288,6 +288,19 @@ export function typeMatchesRef(type: Pick<TypeSpec, 'id' | 'subsystem'>, ref: st
   return matchTypeRef(ref, qualifiedTypeId(type));
 }
 
+/**
+ * type_spec.ownerComponent — the id of the component its componentClass names,
+ * read in the project that owns the type ('' for the bound project): the loader
+ * qualifies a type's id and never this link, so another project's type must not
+ * find the bound project's component of the same bare id. One it writes with
+ * `::` names a third project by an alias of its own, which nothing here reads. Pure.
+ */
+export function typeOwnerComponent(type: Pick<TypeSpec, 'componentClass'>, project: string): string | undefined {
+  const named = type.componentClass;
+  if (!named || project === '') return named || undefined;
+  return named.includes('::') ? undefined : `${project}::${named}`;
+}
+
 /** type_ref_outcome — how one written type reference resolved. */
 export type TypeRefOutcome = 'resolved' | 'ambiguous' | 'none';
 

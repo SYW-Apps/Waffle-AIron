@@ -100,7 +100,7 @@ export async function runLogin(url: string, options: RemoteCommandOptions = {}):
   const token = (options.token ?? process.env['WAIRON_REMOTE_TOKEN'] ?? '').trim();
   if (!token) {
     throw new WaironError(
-      'Pass the token with --token (or WAIRON_REMOTE_TOKEN). Mint one in the hosted web UI under Tokens.',
+      'Pass the token with --token (or WAIRON_REMOTE_TOKEN). Mint one in the hosted web UI under Agents.',
     );
   }
   // Step 2: verify it against the instance before storing, when a project was
@@ -125,7 +125,7 @@ export async function runLogout(url?: string): Promise<void> {
     forgetCredential(instance);
     // Step 3: say plainly what this did NOT do.
     logger.success(`Forgot the stored credential for ${instance}.`);
-    logger.warn('This is local only — the token is NOT revoked. Revoke it in the hosted web UI under Tokens.');
+    logger.warn('This is local only — the token is NOT revoked. Revoke it in the hosted web UI under Agents.');
     return;
   }
   // Step 4: list the instances this machine holds a credential for.

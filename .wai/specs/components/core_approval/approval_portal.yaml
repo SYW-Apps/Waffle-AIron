@@ -3,9 +3,10 @@ name: Approval Portal
 description: >-
   Published approval surface of sdd_core: the gate identity of the tree (state ids), the committed
   lock record and the lock state it implies, the approval verdict and diff against the approved
-  specs, the approved snapshot a lock captures, the chained children's pins, and the local approver
-  identity. Every caller that asks "is this design the approved one, and what changed since" reaches
-  core here. In-process today: realized by src/core/index.ts alongside core's other portals.
+  specs, the approved snapshot a lock captures, the approvals of the member projects a lock records,
+  and the local approver identity. Every caller that asks "is this design the approved one, and what
+  changed since" reaches core here. In-process today: realized by src/core/index.ts alongside core's
+  other portals.
 subsystem: sdd_core
 group: core_approval
 componentType: Portal
@@ -26,4 +27,4 @@ invokedBy:
     verdict) in their own process
 status: complete
 createdAt: '2026-09-25T17:32:17.292Z'
-updatedAt: '2026-12-22T01:40:24.944Z'
+updatedAt: '2026-12-31T20:13:52.703Z'

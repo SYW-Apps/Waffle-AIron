@@ -276,10 +276,11 @@ methods:
       and nothing else changes: no reference, export, external or lock entry, the same verdict. With
       `as: project`, into a member PROJECT instead, family-wide and all-or-nothing — the move
       followed by a promote: what crosses the new boundary exported and imported, references
-      respelled `alias::name`, the new member's external for this project pinned, and every other
-      family project's references checked to still resolve (a reference that would need a component
-      made public refuses the plan). dryRun answers the plan and writes nothing; run it first and
-      show the plan. Never locks: the answer names the projects to re-lock.
+      respelled `alias::name`, this project declared as the new member's external where it uses it
+      (read live, never pinned), and every other family project's references checked to still
+      resolve (a reference that would need a component made public refuses the plan). dryRun answers
+      the plan and writes nothing; run it first and show the plan. Never locks: the answer names the
+      projects to re-lock.
     signature: >-
       externalizeSubsystem(subsystem: string, path: string, as?: string, dryRun?: bool):
       FamilyMigrationReport
@@ -973,11 +974,12 @@ methods:
   - name: detachMember
     description: >-
       Tool: take a member out of the family; the bound project and every family consumer then reach
-      it as an external by path, pinned. No reference text changes. Refused (audience-too-narrow,
-      each export named with its users) while a family project uses an export the member gives the
-      family alone, unless widen is set: then exactly those used exports are widened to the instance
-      audience in the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan
-      and writes nothing. Never locks.
+      it as an external: by path and read live in a checkout, by its hosted id (pinned when a pin is
+      owed) on a hosted server. No reference text changes. Refused (audience-too-narrow, each export
+      named with its users) while a family project uses an export the member gives the family alone,
+      unless widen is set: then exactly those used exports are widened to the instance audience in
+      the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan and writes
+      nothing. Never locks.
     signature: 'detachMember(alias: string, widen?: bool, dryRun?: bool): FamilyMigrationReport'
     returns: FamilyMigrationReport
     params:
@@ -1028,12 +1030,12 @@ methods:
     description: >-
       Tool: promote a part of the bound project to an independent project in place (stage 8) — its
       files stay where they are; it gets an id, an L0 exporting exactly what the rest of the project
-      uses of it, its references across the new boundary respelled `alias::name`, the parent
-      declared as its external, and pins on both sides. Refused (each reason listed) for a part
-      fetched from git, a trusted link that would cross the new boundary, a used component its
-      subsystem does not publish, or an id already taken. All-or-nothing; dryRun answers the plan
-      and writes nothing — run it first and show the plan. Never locks: the answer names the project
-      to re-lock and the new one to lock.
+      uses of it, its references across the new boundary respelled `alias::name`, and the parent
+      declared as its external where it uses it (read live, so neither side pins the other). Refused
+      (each reason listed) for a part fetched from git, a trusted link that would cross the new
+      boundary, a used component its subsystem does not publish, or an id already taken.
+      All-or-nothing; dryRun answers the plan and writes nothing — run it first and show the plan.
+      Never locks: the answer names the project to re-lock and the new one to lock.
     signature: 'promoteMember(alias: string, id?: string, dryRun?: bool): FamilyMigrationReport'
     returns: FamilyMigrationReport
     params:
@@ -2012,4 +2014,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:32:34.973Z'
+updatedAt: '2026-12-31T18:53:21.695Z'

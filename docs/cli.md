@@ -104,8 +104,7 @@ subsystem; `--no-recursive` shows this project without its members; `--all` list
 every spec that moved since the approval instead of the first few.
 Each member project prints as `[Project] alias (id)` holding its own subsystems,
 with its **approval state** computed at the member's own root (`approved`,
-`drifted`, `never`) and how this project's lock pinned it (`matches`, `moved`,
-`unpinned`). The report closes with this project's own state. Asked at the parent
+`drifted` or `not locked yet`). The report closes with this project's own state. Asked at the parent
 or at the member, the answer is the same. When an external moved in its live
 producer, drifted or could not be compared, an **Externals** section follows
 the verdict (the same advisory comparison `validate` prints); it never changes
@@ -174,20 +173,28 @@ warnings as errors (notices are printed and counted, never fatal).
   none, and a TypeScript or JavaScript file that imports none of the project's
   code uses nothing. A file no checker reads, such as a Python test, uses a name
   by writing it, and an exported class is used wherever its name is written.
-  What a method's narrative says about its calls is judged by how much it
-  states. **Stated detail is binding:** a method whose `detail` (`full` or
-  `calls-only`) is set on the method or its implementation, or that declares
-  `calls`, has said its narrative is the whole list, so any call its own body
+  What a method's narrative says about its calls is judged by what is written.
+  **Written steps are binding:** a method with narrative steps, or one that
+  declares `calls`, has said its list is the whole one, so any call its own body
   makes into another component's contract that no step names is
-  `UNNARRATED_CALL`. **Unstated detail is open, never assumed:** without a
-  stated detail, leaving out a verb of a collaborator the narrative names is
-  still `UNNARRATED_CALL`, but a call to another collaborator the component
-  depends on, or any such call from a method at `intent` or with no narrative,
-  is a route the design allows without saying the method takes it. That is the
-  `OPEN_ROUTE_CALL` notice, which names each one and never fails `--ci`. A
-  design can stay loose and still see every route its code takes to a modelled
-  collaborator; state the detail where the narrative should be complete. Both
-  findings see calls into contract methods only: a call into code no contract
+  `UNNARRATED_CALL`. A call into another project's code (a member's or a sibling
+  external's library) is never that for the other project's component, since its
+  components are not matched to its code here (one through a port your own code
+  declares, which a step's call goes through too, is judged as that step's
+  target, when the port writes out both methods itself: methods it takes over
+  whole with `extends` or `Pick<...>` land in the other project's code). A landing of the same call on your own code is judged as always, also
+  on a class of yours that only fits an interface a member inside your project
+  folder declares. Where that class is never the one called, import the member by
+  its package name instead of a path into its folder, so the interface comes from
+  its built declarations. A call into another project's code under the name
+  of a verb it exports that no step names is the notice
+  `CALL_TARGET_UNJUDGED`, when the project is on disk and its types resolve (a
+  library not built yet, or installed from a registry, is not seen). **A method with neither is open:** a call to a collaborator the
+  component depends on is a route the design allows without saying the method
+  takes it. That is the `OPEN_ROUTE_CALL` notice, which names each one and never
+  fails `--ci`. A design can stay loose and still see every route its code takes
+  to a modelled collaborator; write the steps where the list should be complete.
+  Both findings see calls into contract methods only: a call into code no contract
   declares (a function in a file no spec names, such as a publisher nothing
   models) is not seen, so their counts are a lower bound, and unmodelled
   behaviour is the reviewer's to find. Calls inside helpers are what a
@@ -1772,7 +1779,7 @@ widen it (`EXPORT_WIDENS_AUDIENCE`).
 | Command | Description |
 |---------|-------------|
 | `wairon member add <alias> <source> [--project] [--description <text>] [--report]` | Create a member at `<source>` (`path` inside this project, `../<name>` — a sibling checkout ONE level up, any deeper climb refused — or `git-url[#commit]`) and declare it by the shorthand; `--report` prints what it would create, refused exactly as the write would be, and writes nothing. A **part** by default: a specs folder (and, outside this project, its `partOf`). With `--project` a project: its `project.yaml` declaring `<alias>` as its id and its L0, each only when absent. A git member is never scaffolded: it is pinned at the commit given, else the default branch head, and its content decides what it is. A git project is read from outside its family, at audience `instance`: one whose L0 exports its names only more narrowly (`project`, `department`) is refused, naming the audience it exports at and the one it is read at — widen the producer's export, or make it a path member. Then pin it (`wairon externals pin <alias>`), and a pin of a name exported too narrowly says so instead of calling it gone |
-| `wairon member promote <alias> [--id <id>]` | Make a part an independent project **in place**: its id, an L0 exporting exactly what this project uses of it, references across the new boundary respelled `alias::name` (`<parent id>::name` the other way), the parent declared as its external, pins on both sides. Refused for a part fetched from git, a trustedLink that would cross the boundary, a component used across it that its subsystem does not publish, or an id already taken |
+| `wairon member promote <alias> [--id <id>]` | Make a part an independent project **in place**: its id, an L0 exporting exactly what this project uses of it, references across the new boundary respelled `alias::name` (`<parent id>::name` the other way), the parent declared as its external where it uses it. Both are read live, so neither pins the other. Refused for a part fetched from git, a trustedLink that would cross the boundary, a component used across it that its subsystem does not publish, or an id already taken |
 | `wairon member demote <alias> [--home <subsystem>] [--packs adopt\|drop]` | Make a project member a part **in place** — promote's inverse: its own metadata goes home (as `internalize` sends it), its L0, lock and pins end, references across the old boundary become local ids. Refused while another family project consumes it, or for a member fetched from git |
 | `wairon member update <alias> [--description <text>] [--ref <ref> \| --commit <sha>] [--report]` | With `--description`, set (empty clears) any member's description, kept exactly as given and outside the approval; alone it moves no pin. Else move a git member's pinned commit to its ref's head (or the ref or commit given), printing the spec files it adds, changes and removes; `--report` writes nothing. The only way a git member's content changes; this project's lock reads stale until re-locked when the content moved |
 | `wairon member move <alias> <path>` | Move a contained member's directory and point its `members` entry there (a legacy L1 mount is moved into `members` first) |
@@ -2123,7 +2130,7 @@ decision is recorded as theirs, and their `approval:decide` grant is checked as 
 | `wairon host project list` | List hosted projects |
 | `wairon host project destroy --id <id>` | Remove a project and its tree |
 | `wairon host demo [--id <id>] [--unit <unitId>] [--force]` | Provision a project seeded with an example spec tree (default id and unit `demo`; the unit is created if absent), so the canvas has content |
-| `wairon host permission set --user <userId> --capability <cap> [--value yes\|approval\|no\|inherit] [--project <id> [--subsystem <id>] \| --unit <unitId> \| --instance]` | Set one assignment. Capabilities: `project:read`, `project:create`, `project:write`, `project:admin`, `approval:decide`. The scope defaults to the instance |
+| `wairon host permission set --user <userId> --capability <cap> [--value yes\|approval\|no\|inherit] [--project <id> [--subsystem <id>] \| --unit <unitId> \| --instance]` | Set one assignment. Capabilities: `project:read`, `project:create`, `project:write`, `project:admin`, `approval:decide`, `share:create`, `stage:promote`. The scope defaults to the instance |
 | `wairon host permission list [--user <userId>] [scope flags]` / `remove --id <assignmentId>` | List or remove assignments |
 | `wairon host user list` / `add --user <id> [--name <n>] [--email <e>] [--unit <unitId>]` / `set-status --user <id> --status active|inactive` | List the hosted users (a subject that holds grants but has no user record is marked "no user record"), create an active user record (an id that already holds a record is refused: add never replaces one, which would drop its role bindings), or set a user's status (`inactive` revokes the user's API keys and web sessions, and the command says so; setting a user back to `active` restores none, and the command says new keys are minted with `wairon host key mint`) |
 | `wairon host key mint --project <id\|*> --owner <userId> [--label <label>]` | Mint an API key acting as the owner's live permissions (plaintext shown once). The project must exist (`*` aside); a token naming a project covers its members, and a member is named by its own record id. A key never narrows to a subsystem: confine a person to one with `wairon host permission set --project <id> --subsystem <id>`. Without `--owner` (the legacy `--role editor\|admin` mint) the key resolves to **zero** permissions and the command warns |
@@ -2213,9 +2220,12 @@ The `/web/*` routes are the browser app's own backend, not an API: they answer
 a signed-in browser session. An API key belongs on `/mcp` (what `wairon mcp
 install --hosted` configures), and administration scripts use `wairon host`.
 Wherever it is sent, a key acts as its owner and never more: a key narrowed to
-projects (`--project`) is refused every permission outside them, including on
-`/web/*` and the admin API, and never holds the instance administrator's
-bypass, whoever owns it. When an AI tool connects to `/mcp` naming a project
+projects (`--project`, or any key minted in the UI under Agents) is refused
+every permission outside them, whoever owns it, including on `/web/*` and the
+admin API. Inside them it may do what its owner may do: a write key the built-in
+administrator makes for a project may do everything in that project, approving
+and locking its design in the administrator's name included. Give an AI tool a
+key of a user who holds only the permissions it needs, or a read-only one. When an AI tool connects to `/mcp` naming a project
 the key is not narrowed to, the refusal adds one sentence — "This key is
 narrowed to its projects, and this project is not one of them." — and says the
 same for a project that does not exist, so it never tells whether a project is

@@ -48,6 +48,10 @@ export const asyncConformanceRule: SddRule = {
 
   check(ctx: RuleContext): void {
     const code = ctx.codeIndex();
+    // The contract methods whose signature source was looked for and not found.
+    const sources = ctx.signatureFacts?.sources ?? [];
+    const unresolved = new Set(sources.map((fact) => `${fact.interfaceId}#${fact.method}`));
+    for (const fact of sources) if (fact.outcome === 'resolved') unresolved.delete(`${fact.interfaceId}#${fact.method}`);
 
     for (const { implementation, method, component, sourceFile, draftContext } of signatureMethods(ctx)) {
       // ---- 0. the conformance dial: off is no realization check at all ----
@@ -86,6 +90,8 @@ export const asyncConformanceRule: SddRule = {
       // ---- 3. read both sides ----
       // The contract's returns is canonical once loaded; one that does not
       // read cleanly is type-expressions' finding, and says nothing here.
+      // One whose signatureFrom did not resolve has none, and the finding on its source names it.
+      if (unresolved.has(`${implementation.contract}#${method.name}`)) continue;
       const returns = parseTypeExpression(contractMethod.returns, 'returns');
       if (!returns.expression) continue;
       const contractAsync = returns.expression.form === 'async';

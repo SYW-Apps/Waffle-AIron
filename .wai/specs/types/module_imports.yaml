@@ -24,7 +24,13 @@ fields:
       the checker resolves it: what an import of a name from its file, and a name taken through a
       barrel, are read from. Absent when it imports none
     optional: true
+  - name: typeOnly
+    type: list<string>
+    description: >-
+      Those of files the file reaches by type-only imports or exports alone, which are erased at run
+      time. Absent when there is none
+    optional: true
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-10-08T08:30:19.357Z'
-updatedAt: '2026-10-29T09:43:53.820Z'
+updatedAt: '2026-12-31T18:32:43.371Z'

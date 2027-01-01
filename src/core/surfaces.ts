@@ -893,7 +893,7 @@ export function pinExternals(aliases?: string[], versions?: ProducerStageVersion
         lockChanged = true;
       }
       const removed = removePin(external.alias);
-      pins.push({ alias: external.alias, outcome: 'unchanged', project: external.project, usedNames: 0, unexported: [], detail: earlier || removed ? 'read live, never pinned; the pin an earlier wairon recorded for it was removed' : 'read live, never pinned' });
+      pins.push({ alias: external.alias, outcome: 'unchanged', project: external.project, usedNames: 0, unexported: [], detail: earlier || removed ? 'read live, never pinned; the pin an earlier wairon recorded for it was removed' : 'read live, never pinned: nothing to re-pin, and `wairon externals status` says whether its uses still fit' });
       continue;
     }
     // Steps 14-16: the hosted, git or staged producer, from its approved state (a staged one from its stage's version).

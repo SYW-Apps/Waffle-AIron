@@ -1,0 +1,27 @@
+kind: value-object
+id: foreign_call_target_fact
+name: ForeignCallTargetFact
+description: >-
+  One place a call the type checker resolved lands in ANOTHER project's code: a folder holding its
+  own .wai/project.yaml that is not the analyzed root (a member, a sibling external), its source and
+  its build output alike. A declaration in a dependency folder names no project and is no such
+  landing.
+status: complete
+subsystem: sdd_validator
+fields:
+  - name: project
+    type: string
+    description: That project's folder, relative to the analyzed root
+    optional: false
+  - name: module
+    type: string
+    description: The file holding the declaration, relative to that project's folder
+    optional: false
+  - name: member
+    type: string
+    description: The declared name of the method or function the call reaches
+    optional: false
+methods: []
+sourcePath: src/models/code-model.ts
+createdAt: '2026-12-31T17:54:19.139Z'
+updatedAt: '2026-12-31T19:17:35.808Z'

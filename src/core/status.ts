@@ -98,14 +98,18 @@ function approvalTag(entry: ProjectApproval | undefined): string {
   return ` [${words}${moved}]`;
 }
 
-/** An approval state in words: `never` alone read like a template with a word missing. */
-const APPROVAL_WORDS: Record<ProjectApproval['state'], string> = { approved: 'approved', drifted: 'drifted', never: 'never approved' };
+/** A member's state in words, of its lock record as the root's own sentence is. */
+const APPROVAL_WORDS: Record<ProjectApproval['state'], string> = { approved: 'approved', drifted: 'drifted', never: 'not locked yet' };
 
-/** The root's own state as the report's closing sentence. */
+/**
+ * The root's own state as the report's closing sentence. It speaks of the lock
+ * record, which the state is read from: a design a person approved whose lock is
+ * still to be taken is not locked yet, never "never approved".
+ */
 const OWN_APPROVAL_WORDS: Record<ProjectApproval['state'], string> = {
   approved: 'approved',
-  drifted: 'drifted — its approval no longer covers this tree (`wairon lock` re-approves)',
-  never: 'never approved (`wairon lock` approves the design)',
+  drifted: 'drifted — its lock no longer covers this tree (`wairon lock` re-approves)',
+  never: 'not locked yet (`wairon lock` approves and locks the design)',
 };
 
 /**

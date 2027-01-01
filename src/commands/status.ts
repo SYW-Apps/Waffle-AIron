@@ -14,7 +14,7 @@ import { LockRecordUnreadableError } from '../utils/errors.js';
 // and `sdd_get_status` disagreed about whether the tree had moved away from its
 // lock. There is one renderer now, and this file only says what the colours are.
 import { getStatusReport, approvalVerdict } from './adapters/core.js';
-// The pin tree: every project's approval state, computed by the validator at
+// The approvals: every project's approval state, computed by the validator at
 // that project's own root, so a member's state here is the one its own status prints.
 import { familyApprovals } from './validate.js';
 // The advisory live comparison of the externals, printed in its own section
@@ -116,7 +116,7 @@ export async function runStatus(options: StatusOptions = {}, listAll = false): P
   // when the tree below may not read.
   printPendingTransactions();
 
-  // Step 3: ask the validator for the pin tree, each project at its own root.
+  // Step 3: ask the validator for the approvals, each project at its own root.
   // A tree that will not load has no states to print: the report below says why.
   let approvals;
   try {

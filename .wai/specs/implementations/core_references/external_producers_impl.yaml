@@ -477,7 +477,9 @@ methods:
         outcome: approved_revision
       - stepNumber: 13
         label: no-commit
-        description: Refuse naming the ref, or that no approval of this project was ever committed
+        description: >-
+          Refuse naming the ref, or that no commit this clone holds ever wrote the approval: none
+          was committed, or the clone is shallow and its history has to be fetched first
         type: throw
         error: no such commit, or no approval committed
       - stepNumber: 14
@@ -906,4 +908,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-26T12:14:02.973Z'
+updatedAt: '2026-12-31T16:49:27.513Z'

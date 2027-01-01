@@ -2885,6 +2885,11 @@ export function specChanges(before: unknown, after: unknown, prefix = '', whole 
       after.forEach((item, i) => {
         if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item, whole) });
       });
+      // An entry kept under its text whose own fields moved (a boundary given a description).
+      before.forEach((item, i) => {
+        const match = after[afterPlain.indexOf(beforePlain[i])];
+        if (field === 'boundaries' && match !== undefined) changes.push(...specChanges(item, match, at(String(beforePlain[i])), whole));
+      });
       changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[], whole));
       // The same values in the same order, written in another form (text and { description }).
       if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) });
@@ -2959,14 +2964,24 @@ function itemExcerpt(field: string, item: unknown, whole = false): string {
   return summarizeValue({ ...head, ...rest }, whole);
 }
 
-/** The identity a change report compares a plain-value list by: the value as text, a requirement object by its description. */
+/**
+ * The L0 lists whose entries are written as text or as an object, with the
+ * object's field that text is: the two forms of one entry share one identity.
+ */
+const TEXT_ENTRY_KEY: Readonly<Record<string, string>> = { globalRequirements: 'description', boundaries: 'name' };
+
+/** The text of an entry written as an object in one of those lists; null for anything else. */
+function textEntryOf(field: string, value: unknown): string | null {
+  const key = Object.prototype.hasOwnProperty.call(TEXT_ENTRY_KEY, field) ? TEXT_ENTRY_KEY[field] : undefined;
+  if (key === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const text = (value as Record<string, unknown>)[key];
+  return typeof text === 'string' ? text : null;
+}
+
+/** The identity a change report compares a plain-value list by: the value as text, a requirement or a boundary object by its text. */
 function plainReportKey(field: string, value: unknown): string | null {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (field === 'globalRequirements' && value !== null && typeof value === 'object' && !Array.isArray(value)
-    && typeof (value as Record<string, unknown>).description === 'string') {
-    return (value as Record<string, unknown>).description as string;
-  }
-  return null;
+  return textEntryOf(field, value);
 }
 
 /** A `reordered` change when the elements both lists hold appear in another order; none otherwise. */
@@ -3379,7 +3394,7 @@ export function ineffectiveDeltaPaths(
       // changed nothing.
       const plain = d.filter((x) => typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean');
       if (plain.length > 0) {
-        const text = (v: unknown): string => (v && typeof v === 'object' ? String((v as Record<string, unknown>).description ?? JSON.stringify(v)) : String(v));
+        const text = (v: unknown): string => plainReportKey(field, v) ?? JSON.stringify(v);
         const holds = (list: unknown, x: unknown): boolean => Array.isArray(list) && list.some((y) => text(y) === String(x));
         // A list the write reordered was acted on: its values were held, their order was not.
         const order = (list: unknown): string[] => (Array.isArray(list) ? list.map(text) : []);
@@ -3396,9 +3411,9 @@ export function ineffectiveDeltaPaths(
       for (const element of d) {
         if (carriesEditMarker(element)) continue;      // its own refusals and notices cover it
         if (plain.includes(element)) continue;           // judged above, value by value
-        // A requirement written as text and one written as { description } are one
-        // requirement: both spellings are matched by their text.
-        const identityOf = (v: unknown): string | null => field === 'globalRequirements' ? plainReportKey(field, v) : reportIdentityOf(field, v);
+        // A requirement (or a boundary) written as text and one written as an object
+        // are one entry: both spellings are matched by their text.
+        const identityOf = (v: unknown): string | null => plainReportKey(field, v) ?? reportIdentityOf(field, v);
         const key = identityOf(element);
         if (key === null) {                             // no identity: compared as written
           if (!same(m, d)) say(path, 'the level does not keep this value, so the write dropped it');
@@ -7605,31 +7620,29 @@ export class SpecWorkspace {
      * value leaves only by an explicit removal marker `{ value, action:
      * 'delete' }` (or `remove: true`) — a requirement also by `{ description,
      * action: 'delete' }`, since a requirement written as text and one written
-     * as `{ description }` are the same requirement. `[]` still clears.
+     * as `{ description }` are the same requirement, and a boundary likewise by
+     * its name. `[]` still clears.
      */
     const isPlainValue = (v: unknown): v is string | number | boolean =>
       typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
-    /** A requirement written as an object: its text is its identity. */
-    const isRequirementObject = (field: string, v: unknown): boolean =>
-      field === 'globalRequirements' && !!v && typeof v === 'object' && !Array.isArray(v)
-      && typeof (v as Record<string, unknown>).description === 'string';
+    /** A requirement or a boundary written as an object: its text is its identity. */
+    const isTextEntry = (field: string, v: unknown): boolean => textEntryOf(field, v) !== null;
     /** A removal (or addition) marker addressing a plain value: `{ value, action?, remove? }`. */
     const isValueMarker = (v: unknown): boolean =>
       !!v && typeof v === 'object' && !Array.isArray(v) && isPlainValue((v as Record<string, unknown>).value)
       // Only the marker's own keys: a switch case carries `value` too, and is an element, not a marker.
       && Object.keys(v as Record<string, unknown>).every((k) => k === 'value' || k === 'action' || k === 'remove');
-    /** The identity a plain-value list matches by: the value as text, a requirement object by its description. */
+    /** The identity a plain-value list matches by: the value as text, a requirement or a boundary object by its text. */
     const plainKeyOf = (field: string, v: unknown): string | null => {
       if (isPlainValue(v)) return String(v);
       if (isValueMarker(v)) return String((v as Record<string, unknown>).value);
-      if (isRequirementObject(field, v)) return String((v as Record<string, unknown>).description);
-      return null;
+      return textEntryOf(field, v);
     };
-    /** Whether a stored list and a delta for it are a list of plain values (requirements: text or objects). */
+    /** Whether a stored list and a delta for it are a list of plain values (requirements and boundaries: text or objects). */
     const isPlainValueList = (field: string, stored: unknown, delta: unknown[]): boolean => {
       if (stored !== undefined && !Array.isArray(stored)) return false;
       const before = (stored ?? []) as unknown[];
-      const plain = (v: unknown): boolean => isPlainValue(v) || isRequirementObject(field, v);
+      const plain = (v: unknown): boolean => isPlainValue(v) || isTextEntry(field, v);
       if (!before.every(plain)) return false;
       if (!delta.every((d) => plain(d) || isValueMarker(d))) return false;
       // A list of requirement objects with a delta of them is the identified merge's already.
@@ -7656,15 +7669,28 @@ export class SpecWorkspace {
           out.splice(at, 1);
           continue;
         }
-        if (at >= 0) continue; // held already: restating a value never loses or duplicates it
-        // A requirement written as `{ description }` beside requirements that
-        // are all text is stored as text, the form its siblings take — never
-        // the one object in a list of strings. Anywhere else it stays as written.
-        const textOnly = stored.length > 0 && stored.every(isPlainValue);
-        out.push(isValueMarker(deltaItem) ? (deltaItem as Record<string, unknown>).value
-          : isRequirementObject(field, deltaItem)
-            ? (textOnly ? (deltaItem as Record<string, unknown>).description : { description: (deltaItem as Record<string, unknown>).description })
-            : deltaItem);
+        if (at >= 0) {
+          // Held already: restating a value never loses or duplicates it. A
+          // boundary restated with a description takes it, whichever form it
+          // is stored in; one that states nothing more stays as it is.
+          if (field !== 'boundaries' || !isTextEntry(field, deltaItem)) continue;
+          const held = isPlainValue(out[at]) ? { name: String(out[at]) } : (out[at] as Record<string, unknown>);
+          const { action, remove, ...stated } = deltaItem as Record<string, unknown>;
+          const next = withUnset({ ...held, ...stated }, deltaItem);
+          if (!isPlainValue(out[at]) || Object.keys(next).length > 1) out[at] = next;
+          continue;
+        }
+        // An entry written as an object that says no more than its text, beside
+        // entries that are all text, is stored as text, the form its siblings
+        // take — never the one object in a list of strings. Anywhere else it
+        // stays as written.
+        if (isValueMarker(deltaItem)) out.push((deltaItem as Record<string, unknown>).value);
+        else if (isTextEntry(field, deltaItem)) {
+          const { action, remove, unset, ...stated } = deltaItem as Record<string, unknown>;
+          const written = field === 'globalRequirements' ? { description: stated.description } : stated;
+          const textOnly = stored.length > 0 && stored.every(isPlainValue) && Object.keys(written).length === 1;
+          out.push(textOnly ? key : written);
+        } else out.push(deltaItem);
       }
       return out;
     };
@@ -7683,7 +7709,7 @@ export class SpecWorkspace {
       if (field === 'guards') return guardsInDeltaOrder(stored, delta, merged);
       if (delta.length < 2 || delta.length !== stored.length || merged.length !== stored.length) return merged;
       if (delta.some(carriesEditMarker)) return merged;
-      const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isRequirementObject(field, v));
+      const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isTextEntry(field, v));
       const keyOf = (v: unknown): string | null => (plain ? plainKeyOf(field, v) : identityKeyOf(field, v));
       const order = delta.map(keyOf);
       if (order.some((k) => k === null) || new Set(order).size !== order.length) return merged;
@@ -7731,6 +7757,24 @@ export class SpecWorkspace {
       );
     };
 
+    /**
+     * Refuse an add or delete marker in a list that would be REPLACED by the
+     * delta, because its elements and the delta's cannot be matched: the marker
+     * would be stripped, the element it names kept, and every element the delta
+     * does not name lost, under a report of success.
+     */
+    const assertNoLostMarker = (field: string, stored: unknown[], delta: unknown[]): void => {
+      const marked = delta.find(carriesEditMarker);
+      if (marked === undefined) return;
+      const textList = stored.length > 0 && stored.every(isPlainValue);
+      throw new Error(
+        `Refusing the ${field} delta: ${JSON.stringify(marked)} names no entry of this list by a key it is matched by. `
+        + (textList
+          ? `The list holds plain values: remove one with { value: "<entry>", action: "delete" }. It holds: ${stored.map((v) => `"${String(v)}"`).join(', ')}.`
+          : 'Its entries carry no identity a delta can address: restate the whole list as it should be, without a marker.'),
+      );
+    };
+
     /** Keys whose merge the enclosing level performs itself, so the generic one must not. */
     const NO_NESTED_MERGE: ReadonlySet<string> = new Set(['ext', 'narrative', 'unset']);
 
@@ -7761,7 +7805,10 @@ export class SpecWorkspace {
           out[key] = inDeltaOrder(key, stored, value, mergePlainValues(key, stored, value));
           continue;
         }
-        if (!isIdentifiedArray(key, stored, value)) continue;
+        if (!isIdentifiedArray(key, stored, value)) {
+          assertNoLostMarker(key, stored, value);
+          continue;
+        }
         out[key] = inDeltaOrder(key, stored, value, mergeIdentifiedArray(key, stored, value));
       }
       return out;
@@ -8266,13 +8313,16 @@ export class SpecWorkspace {
           // A list of plain values merges: values appended when absent, a marked
           // value removed, nothing the delta did not name lost.
           res[key] = inDeltaOrder(key, existing[key] ?? [], value, mergePlainValues(key, existing[key] ?? [], value));
-        } else if (Array.isArray(value) && value.length > 0 && Array.isArray(existing[key])
-                   && isIdentifiedArray(key, existing[key], value)) {
+        } else if (Array.isArray(value) && value.length > 0 && (existing[key] === undefined || Array.isArray(existing[key]))
+                   && isIdentifiedArray(key, existing[key] ?? [], value)) {
           // Every other array whose elements carry an identity: upsert by it and
           // honour delete markers, instead of replacing the list wholesale and
-          // silently dropping whatever the delta did not mention.
-          res[key] = inDeltaOrder(key, existing[key], value, mergeIdentifiedArray(key, existing[key], value));
+          // silently dropping whatever the delta did not mention. An absent list
+          // merges as an empty one, so a delete addressed at nothing is refused
+          // rather than stored as the element it names.
+          res[key] = inDeltaOrder(key, existing[key] ?? [], value, mergeIdentifiedArray(key, existing[key] ?? [], value));
         } else if (Array.isArray(value)) {
+          assertNoLostMarker(key, Array.isArray(existing[key]) ? existing[key] : [], value);
           // No per-element identity (a list of plain strings), or an explicitly
           // EMPTY array. Empty stays a wholesale clear on purpose: under upsert
           // semantics it would otherwise mean "change nothing", leaving no way to

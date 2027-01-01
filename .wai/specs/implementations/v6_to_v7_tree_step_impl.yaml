@@ -224,9 +224,12 @@ methods:
           approval for one re-lock; and a rules.designDepth of `narratives` in project.yaml is named
           as moved the same way, a design change too, since the project's rules are part of the
           policy its approval covers (the record's own change above already names the rules part, so
-          one re-lock settles both). Each method whose written steps become binding is reported for
-          its author, never rewritten: its steps are now the whole list of what it calls. A project
-          that declares no detail and no narratives depth plans nothing here
+          one re-lock settles both). The methods whose written steps become binding are reported for
+          their author, never rewritten, in one entry for the project that counts them, lists them
+          by implementation, and says that their steps are now the whole list of what each calls and
+          that, in a language whose calls wairon reads (TypeScript, JavaScript, Python and Rust),
+          UNNARRATED_CALL names each one whose code calls more. A project that declares no detail
+          and no narratives depth has nothing rewritten here
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: retireNarrativeDetail
@@ -477,4 +480,4 @@ lint:
           25 it had)
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-26T18:58:11.002Z'
+updatedAt: '2026-12-31T18:33:24.028Z'

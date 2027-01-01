@@ -39,8 +39,10 @@ const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'du
  * When the merge would not leave them in the draft's order (an item edited in
  * place is a removal plus an append; a reorder), every stored element is
  * removed and the draft re-added in order — one atomic delta, applied element
- * by element. A list mixing shapes (a text item beside an object) has no
- * uniform identity; the server replaces it wholesale, so the whole draft goes.
+ * by element. A boundary written as text and one written as an object of that
+ * name are one entry, as a requirement's two forms are, so a list mixing them
+ * merges too. Any other list mixing shapes has no uniform identity; the server
+ * replaces it wholesale, so the whole draft goes.
  */
 
 const isPlain = (v: unknown): v is string | number | boolean =>
@@ -88,6 +90,13 @@ function shapeOf(field: string, stored: unknown[], draft: unknown[]): Shape {
       },
     };
   }
+  if (field === 'boundaries' && both.every((v) => isPlain(v) || objectIdentity(field, v as Record<string, unknown>) !== null)) {
+    return {
+      kind: 'identified',
+      key: (v) => (isPlain(v) ? String(v) : objectIdentity(field, v as Record<string, unknown>)!),
+      marker: (v) => (isPlain(v) ? { value: v, action: 'delete' } : { name: (v as Record<string, unknown>).name, action: 'delete' }),
+    };
+  }
   return { kind: 'wholesale' };
 }
 
@@ -119,7 +128,9 @@ export function listDelta(field: string, stored: unknown[] | undefined, draft: u
     ...after.map(shape.key).filter((k) => !storedByKey.has(k)),
   ];
   const wanted = after.map(shape.key);
-  if (jeq(merged, wanted)) return [...removals, ...writes];
+  // An object the draft turned back into its text is not merged into it: it is removed and added.
+  const madeText = writes.some((v) => isPlain(v) && isObject(storedByKey.get(shape.key(v))));
+  if (jeq(merged, wanted) && !madeText) return [...removals, ...writes];
   // Not the draft's order: remove every stored element, then add the draft in order.
   return [...before.map(shape.marker), ...after];
 }

@@ -61,7 +61,7 @@ describe('the narrative detail retirement in the v6 to v7 upgrade', () => {
       expect(detail.map((c) => c.spec).sort()).toEqual(['shop-core', 'shop-db-impl']);
       // Removing `detail` moves no approved digest; a moved designDepth is design.
       expect(detail.map((c) => [c.spec, c.design]).sort()).toEqual([['shop-core', true], ['shop-db-impl', false]]);
-      expect(step.reported.join('\n')).toMatch(/shop-db-impl\.load: its written steps are now binding/);
+      expect(step.reported.filter((r) => r.startsWith('narratives:'))).toEqual([expect.stringMatching(/the written steps of 1 method\(s\) are now binding.*The methods: shop-db-impl \(load\)\.$/)]);
     } finally {
       upgrade.discard(plan);
     }
@@ -82,6 +82,26 @@ describe('the narrative detail retirement in the v6 to v7 upgrade', () => {
     expect(impl.detail).toBeUndefined();
     expect((impl.methods as Array<Record<string, unknown>>)[0].detail).toBeUndefined();
     expect(stored(subFile(root)).designDepth).toBe('implementations');
+  });
+
+  it('lists the methods that become binding in a project that never stated detail: wairon 6 left their other calls open too', () => {
+    const root = projectWithDetail();
+    const impl = stored(implFile(root));
+    delete impl.detail;
+    impl.methods = [
+      { name: 'load', narrative: [{ stepNumber: 1, description: 'loads', type: 'local' }] },
+      { name: 'save', narrative: [{ stepNumber: 1, description: 'saves', type: 'local' }] },
+      { name: 'open', narrative: [], intent: 'Opens it' },
+    ];
+    writeYamlFile(implFile(root), impl);
+    writeV6Lock(root);
+    const plan = upgrade.plan(root);
+    try {
+      expect(plan.steps[0].changes.filter((c) => c.description.startsWith('detail:'))).toEqual([]);
+      expect(plan.steps[0].reported.filter((r) => r.startsWith('narratives:'))).toEqual([expect.stringMatching(/of 2 method\(s\).*shop-db-impl \(load, save\)\.$/)]);
+    } finally {
+      upgrade.discard(plan);
+    }
   });
 
   it('plans nothing for a project that declares no detail', () => {

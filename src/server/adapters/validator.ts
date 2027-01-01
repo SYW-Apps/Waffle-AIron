@@ -22,7 +22,7 @@ import { runWithProjectRoot } from '../../utils/fs.js';
 // rule severities and projectType, read through the host core adapter.
 // ---------------------------------------------------------------------------
 export { computeApprovalId, resolvedPacks, builtinProfileIds, builtinProjectKinds } from '../../core/validation.js';
-// host_validator_adapter.familyApprovals — the bound tree's pin tree (its own
+// host_validator_adapter.familyApprovals — the bound tree's approvals (its own
 // approval state and each member's, each at the member's own root). The hosted
 // lock asks with depth 1 for the direct members it records; the caller has
 // already bound a root it is entitled to reach.

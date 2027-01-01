@@ -298,16 +298,17 @@ methods:
       is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a notice
       naming each one, so every route is seen and none fails the gate. One call landing on several
       components (a function they share by identity) is said once, under a component the design
-      routes to. A port the method calls a claimed target through (an interface no class realizes,
-      as a collaborator whose code is planned or in another project is typed) is that target's
-      component, so another verb called on it is a call into the same component, said even where its
-      contract does not declare the verb. Neither finding judges a call made inside a helper the
-      function calls (one statement, one local step), a call to a component the design does not list
-      as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write
-      said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read
-      its calls (Python), a claim is judged forward by name, by absence only: it is realized by any
-      call of the function (closed over everything it reaches) under a name the target is realized
-      by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
+      routes to. A port the method calls a claimed target through (an interface this project's own
+      code declares and no class realizes, as a collaborator whose code is planned or in another
+      project is typed) is that target's component, so another verb called on it is a call into the
+      same component, said even where its contract does not declare the verb. Neither finding judges
+      a call made inside a helper the function calls (one statement, one local step), a call to a
+      component the design does not list as a dependency at all (whether that edge is owed is
+      dependency-conformance's to judge), or a reference taken as a value; a write said as one is
+      UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read its calls
+      (Python), a claim is judged forward by name, by absence only: it is realized by any call of
+      the function (closed over everything it reaches) under a name the target is realized by,
+      whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
       name (a target in another language, or with no file, is not judged; one whose code has not
       begun is judged all the same, since the caller's code exists and a call it makes under none of
       those names is missing whatever the target's state); and the call sites of the method's body,
@@ -391,8 +392,12 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A call into code no contract declares (a function in a file no spec names, a helper
-          no contract lists) is not seen, so a count of this finding is a lower bound
+          not. Of a call that lands in another project's code, no component of that project is
+          accused (CALL_TARGET_UNJUDGED says it), while a landing on a component of this project is
+          judged as on any other call; one through this project's own port, where a claim goes
+          through that port, is judged as that claim's target. A call into code no contract declares
+          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
+          of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -407,7 +412,12 @@ methods:
           A narrative call step or declared call naming another project's component (alias::name):
           the function makes the call by name, but this project's gate does not read that project's
           code, so where the call lands is not judged here. A claimed call made under none of the
-          target's names is CALL_STEP_UNREALIZED
+          target's names is CALL_STEP_UNREALIZED. Said the other way round too: a call the function
+          makes into another project's code, under the name of a verb that project exports, where no
+          narrative step or declared call names a method of that name, or of the name the call is
+          written with, on any component; a call inside a helper, a function taken as a value, a
+          file no type checker reads (Python, Rust), a library that is not on disk or whose types do
+          not resolve, and one copied into node_modules are not seen
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
@@ -623,9 +633,10 @@ methods:
         severity: warning
         summary: >-
           A source file imports a name from ANOTHER project's source that the project does not
-          export — code reaching into its internals past its surface, which no pin and no binding
-          compares (a write into its Store through it included); a declared binding module is the
-          sanctioned place for that reach
+          export, or reads one off a namespace import of its package (`ns.name`, `ns['name']`; not
+          one destructured or read off another name for it) — code reaching into its internals past
+          its surface, which no pin and no binding compares (a write into its Store through it
+          included); a declared binding module is the sanctioned place for that reach
       - code: CROSS_PROJECT_IMPORT_UNRESOLVED
         severity: warning
         summary: >-
@@ -684,12 +695,13 @@ methods:
   - name: integrationSimWiring
     description: >-
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
-      transitively over the analyzed module set, exact grade only — must reach at least one of the
-      component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (a dependency whose implementations reach an
-      external system that is not a runtime entry is exempt: its contract-faithful fake stands in
-      for the external system and is sanctioned; a reach of a runtime entry documents the stack and
-      exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.
+      transitively over the analyzed module set and the project files its imports pull in that no
+      spec names, exact grade only — must reach at least one of the component's own source modules
+      (its implementation's or a method's) and at least one source module of each direct
+      dependsOn/owns component (a dependency whose implementations reach an external system that is
+      not a runtime entry is exempt: its contract-faithful fake stands in for the external system
+      and is sanctioned; a reach of a runtime entry documents the stack and exempts nothing).
+      Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1790,4 +1802,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-26T16:51:22.400Z'
+updatedAt: '2026-12-31T20:13:49.732Z'

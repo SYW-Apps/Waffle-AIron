@@ -99,8 +99,8 @@ methods:
       - name: approvals
         type: list<ProjectApproval>
         description: >-
-          The pin tree from validator_portal.familyApprovals: the root's own entry and its members'.
-          Omitted: no member or upgrade note.
+          The approvals from validator_portal.familyApprovals: the root's own entry and its
+          members'. Omitted: no member or upgrade note.
         optional: true
     guarantees:
       - idempotent
@@ -203,4 +203,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-26T12:47:39.960Z'
+updatedAt: '2026-12-31T19:52:34.717Z'

@@ -1,3 +1,4 @@
+import { posix } from 'path';
 import {
   aliasTargetOf,
   bodySitesOf,
@@ -20,6 +21,7 @@ import {
   type CallSiteFact,
   type CodeModel,
   type ComponentSpec,
+  type ForeignCallTargetFact,
   type ImplementationSpec,
   type InterfaceSpec,
   type MethodImplementation,
@@ -1279,4 +1281,46 @@ export function signatureNameAt(
   return names.find((n) => (component?.abstract === true
     ? declaredReading(facts, n, component) !== undefined
     : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];
+}
+
+/** The projects of the family by their folder, per run: what a landing in another project's code is looked up by. */
+const projectsByFolderMemo = new WeakMap<RuleContext, Map<string, string>>();
+const folderKey = (dir: string): string => posix.normalize(dir.replace(/\\/g, '/')).replace(/\/$/, '').toLowerCase();
+
+/** Whether a file, by its path from the analyzed root, is another project's: outside the root, or in a member project's folder inside it (a part's folder is this project's own). */
+const memberFoldersMemo = new WeakMap<RuleContext, string[]>();
+export function inAnotherProject(ctx: RuleContext, file: string): boolean {
+  if (file.startsWith('../')) return true;
+  let members = memberFoldersMemo.get(ctx);
+  if (!members) {
+    const root = `${folderKey(ctx.codeModel.projectRoot)}/`;
+    members = (ctx.projectFamily?.nodes ?? []).flatMap((node) => {
+      const at = node.namespace !== '' && node.directory ? `${folderKey(node.directory)}/` : '';
+      return at.length > root.length && at.startsWith(root) ? [at.slice(root.length)] : [];
+    });
+    memberFoldersMemo.set(ctx, members);
+  }
+  const path = file.toLowerCase();
+  return members.some((folder) => path.startsWith(folder));
+}
+
+/**
+ * The verbs another project exports under the name of a call into its code (resolved_call_fact.foreign), each as
+ * `component.method`: the project by its folder in the family, its components by its L0 export table as this run
+ * loaded it, the method under one of its code names. The NAME only: that project's code is not read, so whether the
+ * call is one of them is not known here, and no component of that project is accused on it. Empty when no exported verb has that name.
+ */
+export function foreignVerbsNamed(ctx: RuleContext, target: ForeignCallTargetFact): string[] {
+  let projects = projectsByFolderMemo.get(ctx);
+  if (!projects) {
+    projects = new Map((ctx.projectFamily?.nodes ?? []).flatMap((node) => (node.namespace !== '' && node.directory ? [[folderKey(node.directory), node.namespace] as const] : [])));
+    projectsByFolderMemo.set(ctx, projects);
+  }
+  const project = projects.get(folderKey(posix.join(ctx.codeModel.projectRoot.replace(/\\/g, '/'), target.project)));
+  if (project === undefined) return [];
+  const table = (ctx.exportTables ?? []).find((t) => t.level === 'project' && t.owner === project);
+  return [...new Set((table?.entries ?? []).flatMap((entry) => (entry.component ? [entry.component] : [])))].flatMap((id) => {
+    const verb = contractMethodsByCodeName(ctx, id).get(target.member);
+    return verb === undefined ? [] : [`${id}.${verb}`];
+  });
 }

@@ -447,15 +447,18 @@ methods:
           component by its contract methods and their code symbols), else the pinned snapshot of the
           external it is (its types, exported types and interfaces with their methods), else none;
           every name the import binds that is not among them — compared with case and separators set
-          aside, a namespace or side-effect import never being one — is reported once per file and
-          specifier as CROSS_PROJECT_SOURCE_IMPORT (warning; site `<file> -> <specifier>`; units the
-          names): code reaching into that project's internals past its surface, naming the data
-          component of that project the module realizes when it realizes one, since a write through
-          it is the shortcut past the other project's surface into its held state. Judge Python
-          imports for UNDECLARED_DEPENDENCY over a graph of their own, from the imports the Python
-          reader read (source_file_facts.reads): relative ones from the importing file's package,
-          absolute ones from its folder or any folder above it, to a module or a package's
-          `__init__.py`.
+          aside, a side-effect import never being one — is reported once per file and specifier as
+          CROSS_PROJECT_SOURCE_IMPORT (warning; site `<file> -> <specifier>`; units the names): code
+          reaching into that project's internals past its surface, naming the data component of that
+          project the module realizes when it realizes one, since a write through it is the shortcut
+          past the other project's surface into its held state. A namespace import takes the module
+          itself and each name the file reads off it (cross_project_import_fact says in which
+          spellings); the module itself is published only where the project publishes something and
+          the specifier is its package itself (`accounts`, `@acme/accounts`), whose entry is what it
+          publishes, never a file or a path inside it. Judge Python imports for
+          UNDECLARED_DEPENDENCY over a graph of their own, from the imports the Python reader read
+          (source_file_facts.reads): relative ones from the importing file's package, absolute ones
+          from its folder or any folder above it, to a module or a package's `__init__.py`.
         type: local
     symbol: check
     exportedVia: dependencyConformanceRule
@@ -879,11 +882,17 @@ methods:
       - stepNumber: 7
         description: >-
           deps = the distinct ids of comp.dependsOn then comp.owns that ctx.componentMap resolves.
-          reach = graph.reachFrom(simPath): the paths reached from the normalized simPath by
-          following the imports and re-exports of each reached analyzed file transitively, every
-          specifier resolved against the graph's closed set. ownFiles = modulesOf(comp.id). missing
-          starts with the component's own module when ownFiles is non-empty and reach holds none of
-          them
+          reach = the paths reached from the normalized simPath by following the imports and
+          re-exports of each reached analyzed file transitively (graph.reachFrom), every specifier
+          resolved against the graph's closed set. That set holds analyzed files only, so an import
+          of a project file the run did not analyze (a composition root no spec names) is no edge of
+          it: from each reached file the walk also follows what the type checker read it imports
+          (code_model.reachedImports), an analyzed file's into such unanalyzed files alone, an
+          unanalyzed file's into any project file, and goes on from there. A file reached by
+          type-only imports alone (module_imports.typeOnly) is not followed: it is erased at run
+          time, and a file that fakes a module may still name its type. ownFiles =
+          modulesOf(comp.id). missing starts with the component's own module when ownFiles is
+          non-empty and reach holds none of them
         type: local
       - stepNumber: 8
         label: depLoop
@@ -1437,9 +1446,10 @@ methods:
         description: >-
           Only exact analysis grade fires (weaker grades never guess). A method that CLAIMS no call
           — no narrative steps and no declared calls — is open: there is nothing to prove forward,
-          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21), never
-          charged with a colocated call or an unnarrated write it had no list to declare in. open =
-          the method claims no call. Otherwise continue with the next method
+          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21) and for
+          its calls into another project's code (the notice of step 21), never charged with a
+          colocated call or an unnarrated write it had no list to declare in. open = the method
+          claims no call. Otherwise continue with the next method
         type: branch
         condition: the entry names a sourceFile, and facts exist with status analyzed at analysisGrade exact
         onFalseStep: 3
@@ -1743,7 +1753,8 @@ methods:
           for crossings, every call of a function that forwards by identity to a modelled method
           written in another file. A same-file target is the colocated direction's subject and never
           counted twice. For an open method writes and unresolvedWrites are empty: it claims
-          nothing, and the converse reads only its routes
+          nothing, and the converse reads only its routes and its calls into another project's code
+          (step 21)
         type: local
       - stepNumber: 21
         label: writeReport
@@ -1766,21 +1777,39 @@ methods:
           units the claims), naming the two languages and the binding as what crosses it — never as
           an unrealized call no code could clear. Read the converse for every call too: a call
           written in the function's OWN body that the checker lands on a contract method of another
-          component — or on a port a claimed target is called through (an interface no class
-          realizes), read as that target's component — that no step and no declared call names and
-          no write finding already says, one call landing on several components said once under a
-          component the design routes to. Where the method STATES its calls
-          (method_implementation.statesCalls: written narrative steps, or declared calls) every such
-          call is UNNARRATED_CALL (warning; site the method; units the targets). Where it states
-          neither, it is open: one to a collaborator its component depends on (or a member of a
-          pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
-          design leaves open, said, never failed. A call inside a helper, to a component the design
-          does not list as a dependency, or taken as a value is neither finding's. In a file read
-          without a checker but with its calls read (Python, Rust), the forward direction is judged
-          by absence: a claim on a component of this project in the caller's language — whether or
-          not the target's code has begun, since the caller's code exists and a call it does not
-          make is missing whatever the target's state — that no call of the function — closed over
-          the helpers of its file — makes under a name the target is realized by is
+          component — or on a port of this project a claimed target is called through (an interface
+          no class realizes, declared in this project's own code and never in another project's
+          folder, a member project's inside this root included), read as that target's component —
+          that no step and no declared call names and no write finding already says, one call
+          landing on several components said once under a component the design routes to. Where the
+          method STATES its calls (method_implementation.statesCalls: written narrative steps, or
+          declared calls) every such call is UNNARRATED_CALL (warning; site the method; units the
+          targets). Where it states neither, it is open: one to a collaborator its component depends
+          on (or a member of a pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and
+          units): a route the design leaves open, said, never failed. A call inside a helper, to a
+          component the design does not list as a dependency, or taken as a value is neither
+          finding's. A call of that body that lands in another project's code
+          (resolved_call_fact.foreign; one through a port this project's own code declares, and a
+          claim goes through, is judged above as that claim's target) is neither's for that project:
+          its components are not matched to its code here, so which of them the call is, or whether
+          it is one, is not known, and none of them is accused on it. Every other landing of the
+          same call is judged as on any call: one on this project's own object or class whose member
+          only takes its type from that project, and one on a class of this project that fits a
+          shape a member project inside this root declares, which the checker lands the call on
+          though it may never reach it. The call is said: where a component that project exports
+          (found by the project's folder in ctx.projectFamily and its table in ctx.exportTables)
+          declares a contract method under the called name, one of its code names, and no step or
+          declared call of the method names, on whatever component, a method of that name or of the
+          name the call is written with (its own Adapter forwarding the library's function, under
+          the same name or another, is what the method then calls), it is CALL_TARGET_UNJUDGED
+          (notice; site the method; units the verbs of that name), one finding per method naming
+          each call as written, the project and file it lands in and the verbs carrying its name,
+          whether or not the design lists that component as a dependency. In a file read without a
+          checker but with its calls read (Python, Rust), the forward direction is judged by
+          absence: a claim on a component of this project in the caller's language — whether or not
+          the target's code has begun, since the caller's code exists and a call it does not make is
+          missing whatever the target's state — that no call of the function — closed over the
+          helpers of its file — makes under a name the target is realized by is
           CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
           converse is judged in both: the body's call sites, closed over its file's helpers and
           stopping at another modelled method, land through what the code declares — an import
@@ -2673,7 +2702,9 @@ methods:
           `async def` in Python — or a return annotated as something awaited: a Promise, a
           PromiseLike or an alias of either, resolved through the checker, or a Python Awaitable or
           Coroutine), or each declared signature completes later from
-          member_signature_fact.completesLater
+          member_signature_fact.completesLater. A contract method whose signatureFrom did not
+          resolve (ctx.signatureFacts holds facts for it and none resolved) has no returns to read:
+          it is left alone, since the finding on its source already names it
         type: local
       - stepNumber: 4
         description: >-
@@ -3264,4 +3295,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-26T15:42:08.838Z'
+updatedAt: '2026-12-31T20:13:46.535Z'
