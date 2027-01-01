@@ -68,19 +68,20 @@ methods:
   - name: connect
     description: >-
       Connect the opened session's server to its transport so that every message runs inside the
-      session's scope, each begun in the order the client sent them (a call still running holds no
-      later one), then prefer the client's workspace roots (rescope, whose roots/list request is the
-      server's first frame of its own) and follow them whenever they change. A call the client sends
-      after its answer about its roots runs in the project that answer gives, however close behind
-      it arrives; one sent before it, in the project the session had. An answer that comes after the
-      protocol library gave up waiting for it (60 seconds) counts for nothing, and the session keeps
-      its project. Called only after the admission is written, on the first connection and on every
-      reconnect, and after the primed stdio transport is set up for a resumed session; it then runs
-      until its transport closes.
+      session's scope, handed to it in the order the client sent them (calls overlap: one still
+      running holds no later one), then prefer the client's workspace roots (rescope, whose
+      roots/list request is the server's first frame of its own) and follow them whenever they
+      change. A call the client sends after its answer about its roots runs in the project that
+      answer gives, however close behind it arrives; one sent before it, in the project the session
+      had. An answer that comes after the protocol library gave up waiting for it (60 seconds)
+      changes nothing here; the relay of a session of the shared wairon reads it all the same, and
+      opens the session in the project it gives (shared_server_adapter.pump). Called only after the
+      admission is written, on the first connection and on every reconnect, and after the primed
+      stdio transport is set up for a resumed session; it then runs until its transport closes.
     signature: 'connect(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T18:45:20.038Z'
+updatedAt: '2027-01-01T18:55:15.370Z'
