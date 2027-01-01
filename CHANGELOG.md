@@ -216,6 +216,8 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 
 - **`wairon mcp serve` ends when its AI tool does.** It kept running after the tool closed its input. It now exits once a running lock, promotion, checkpoint, reset or review has finished.
 
+- **A session's first calls run in the right project.** When an AI tool started wairon in one folder and named another as its workspace, a call sent at the same moment as that answer ran in the first folder's project. It now waits for the switch.
+
 - **`sdd_validate_tree` and `sdd_review` no longer block a session's other calls** while a family is validated. `sdd_review` refuses a report when the design changed while it was validated: review it as it stands now.
 
 - **Data blocks: writes go to the Store, an Index does no IO, and a Portal's direct read is said.**
