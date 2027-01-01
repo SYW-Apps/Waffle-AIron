@@ -334,8 +334,11 @@ export function validateAsCompleteAsync(options?: ValidationOptions): Promise<Va
  * validation thread without waiting; a failure is ignored (the page asks again).
  */
 export function warm(options?: ValidationOptions): void {
-  validationRunner.run('as_complete', options).catch(() => undefined);
-  validationRunner.run('owner', options).catch(() => undefined);
+  // The owner's gate is asked for only once the first one answered: a page that asks for the as-complete
+  // gate meanwhile then waits for that run alone. After a failure (a stopped thread) nothing more starts.
+  validationRunner.run('as_complete', options)
+    .then(() => validationRunner.run('owner', options))
+    .catch(() => undefined);
 }
 
 /**

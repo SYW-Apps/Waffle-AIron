@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { validateProject, validateAsComplete, validateFamily, validateProjectAsync, validateAsCompleteAsync, validateFamilyAsync, stopBackground } from '../../src/core/validation.js';
+import { validateProject, validateAsComplete, validateFamily, warm, validateProjectAsync, validateAsCompleteAsync, validateFamilyAsync, stopBackground } from '../../src/core/validation.js';
 import * as threadHost from '../../src/core/validation-runner.js';
 import * as gateRunner from '../../src/core/validation-gate-runner.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -117,6 +117,16 @@ describe('validation runner', () => {
       await Promise.all(runs);
       expect(ended).toBe(2);
       expect(await gateRunner.settled(60_000)).toBe(false);
+    });
+  }, 120000);
+
+  it('warms both gates, a page asking meanwhile served before the second one', async () => {
+    await runWithProjectRoot(root, async () => {
+      warm();
+      await validateAsCompleteAsync();
+      // The owner's gate of the warming is still to come.
+      expect(await gateRunner.settled(0)).toBe(true);
+      expect(await gateRunner.settled(60_000)).toBe(true);
     });
   }, 120000);
 
