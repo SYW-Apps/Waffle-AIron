@@ -6,12 +6,9 @@ import type { ReachModel } from '../models/reach.js';
 import * as familyValidator from './family-validation.js';
 import * as validationMemo from './validation-memo.js';
 import * as validationRunner from './validation-gate-runner.js';
-import * as codeModelLoader from './lookup/code-model-loader.js';
-import type { ValidationLimits } from './validation-gate-runner.js';
-import type { RootRelease } from '../utils/root-release.js';
-export type { ValidationLimits, RootRelease };
 import type { SddRule } from './rules/index.js';
 import * as specValidator from './spec-validator.js';
+import { getHostedLookup, getRequestParentReach } from '../utils/fs.js';
 
 // validator_portal: the write-boundary half of the rule set — judge one
 // component before it is written. The spec validator realizes it in
@@ -347,33 +344,16 @@ export function stopBackground(): Promise<void> {
 }
 
 /**
- * validator_portal.releaseRoot — give back the memory the validator holds for
- * the roots released, never under a root still held: this process's
- * remembered runs, code models and file digests, and the same inside every
- * live validation thread (which also releases the workspaces its jobs looked
- * up only for the release's session). The threads release in the background,
- * each after the jobs before it; a failure there only keeps memory held.
+ * validator_portal.validateFamilyAsync — the family run, run on the validation
+ * thread so a serving process keeps answering while a family is judged. A
+ * hosted request's reach is a lookup only this thread can answer, so its run
+ * stays here.
  */
-export function releaseRoot(release: RootRelease): void {
-  // Step 1: this process's remembered runs for the roots to release.
-  validationMemo.releaseRemembered(release);
-  // Step 2: this process's code models and file digests under them.
-  codeModelLoader.releaseRoot(release);
-  // Step 3: every live validation thread releases them too.
-  validationRunner.releaseRoot(release).catch(() => undefined);
-  // Step 4: released.
-}
-
-/**
- * validator_portal.limitValidation — set how this process runs its validation
- * threads from now on (how many at once, whether one ends when idle, the heap
- * limit of each); until called, one thread that lives as long as the process,
- * with Node's default heap.
- */
-export function limitValidation(limits: ValidationLimits): void {
-  // Step 1: hand the limits to the validation runner.
-  validationRunner.limit(limits);
-  // Step 2: limited.
+export async function validateFamilyAsync(options: ValidationOptions): Promise<ValidationResult> {
+  // Steps 1-3: a run without a reach of its own leaves this thread.
+  if (getHostedLookup() === null && getRequestParentReach() === null) return await validationRunner.run('family', options);
+  // Steps 4-5: a hosted request's runs here, within its reach.
+  return familyValidator.run(options);
 }
 
 /**

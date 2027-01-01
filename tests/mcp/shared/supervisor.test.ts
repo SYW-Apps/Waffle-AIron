@@ -14,7 +14,7 @@ import * as path from 'path';
 // project-thread.test.ts runs the real ones.
 // ---------------------------------------------------------------------------
 
-const seam = vi.hoisted(() => ({ stale: false, failOpen: '' }));
+const seam = vi.hoisted(() => ({ stale: false, failOpen: '', busy: null as Promise<void> | null }));
 
 vi.mock('../../../src/mcp/shared/server-adapter.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -44,7 +44,8 @@ vi.mock('../../../src/mcp/shared/project-thread.js', () => {
       this.connected.push(session);
       this.connections.get(session)!.write(`${JSON.stringify({ from: 'the session' })}\n`);
     }
-    async end(): Promise<void> { this.endAsked = true; this.stop(); }
+    /** A worker reads the request to end only when the call it runs is over. */
+    async end(): Promise<void> { this.endAsked = true; await seam.busy; this.stop(); }
     /** The worker is gone, asked or unasked. */
     stop(): void { this.isGone = true; this.onEnded(); }
   }
@@ -75,6 +76,7 @@ beforeEach(() => {
   process.env['WAIRON_SHARED_IDLE'] = '1h';
   seam.stale = false;
   seam.failOpen = '';
+  seam.busy = null;
   ProjectThread.all.length = 0;
   exits = [];
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -266,6 +268,40 @@ describe('the end of the shared wairon', () => {
     expect(exits).toEqual([0]);
     expect(adapter.readToken(ep)).toBeNull();
     expect((await adapter.connect(ep, hello('s2'), false, Date.now() + 1000)).outcome).toBe('unreachable');
+  });
+
+  it('a stop takes no new session and waits for the call each thread runs', async () => {
+    const supervisor = await sharedWairon();
+    const ep = adapter.endpoint();
+    await admitted('s1');
+    await admitted('s2', path.join(base, 'q'));
+    let finish = (): void => {};
+    seam.busy = new Promise<void>((resolve) => { finish = resolve; });
+    const stopped = supervisor.stop();
+    expect(adapter.readToken(ep)).toBeNull();
+    expect((await reach('s3')).outcome).toBe('unreachable');
+    expect(ProjectThread.all.map((thread) => thread.endAsked)).toEqual([true, true]);
+    expect(exits).toEqual([]);
+    finish();
+    await stopped;
+    expect(ProjectThread.all.every((thread) => thread.isGone)).toBe(true);
+    expect(exits).toEqual([0]);
+  });
+
+  it('a stop waits at most ten seconds for a thread that does not finish', async () => {
+    const supervisor = await sharedWairon();
+    await admitted('s1');
+    seam.busy = new Promise<void>(() => { /* never over */ });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      void supervisor.stop();
+      await vi.advanceTimersByTimeAsync(9_900);
+      expect(exits).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(exits).toEqual([0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reaches the collector without a start flag to give an ended thread\'s memory back', async () => {

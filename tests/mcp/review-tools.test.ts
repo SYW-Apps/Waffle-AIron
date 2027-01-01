@@ -151,6 +151,22 @@ describe('approval tools', () => {
       } finally { await client.close(); }
     });
 
+    it('refuses a report when the design changed while it was validated, and records nothing', async () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true });
+      const client = await connect(createMcpServer());
+      try {
+        const reviewing = client.callTool({ name: 'sdd_review', arguments: { report: REPORT } });
+        // The validation runs on its own thread: this process goes on, and another session writes meanwhile.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        updateSpec('component', 'worker', { description: 'another worker' });
+        const result = await reviewing;
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('the design changed while it was validated');
+        expect(portal.lockReadiness(identity(), 'someone-else').agentReview).toBeNull();
+      } finally { await client.close(); }
+    }, 60_000);
+
     it('records the findings under the client name with a derived verdict, for the design as it stands', async () => {
       root = project();
       portal.configureApproval('project', { agentReview: true });

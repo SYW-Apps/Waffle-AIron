@@ -102,9 +102,6 @@ export {
   scanAllSpecs,
   // spec_tree_portal scanInputs: what that read looked at, for a caller that remembers a result computed from it.
   scanInputs,
-  // spec_tree_portal releaseSession: give back what the spec tree holds only for a closed
-  // session, in a long-lived process serving many sessions (the shared MCP wairon).
-  releaseSession,
   getLoaderIssues,
   // spec_tree_portal findChainingParent: the walk up from a root the caller
   // names. Not gated on any request's reach — resolveChainingParent above is —

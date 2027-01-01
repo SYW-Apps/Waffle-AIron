@@ -31,6 +31,9 @@ const threadLingerMs = (): number => durationSetting('WAIRON_SHARED_THREAD_LINGE
  */
 const RECLAIM_AFTER_MS = 30_000;
 
+/** How long a stop waits for all project threads together to finish the call each is running. */
+const STOP_BOUND_MS = 10_000;
+
 /**
  * What the shared endpoint's listener runs on each connection: the shared endpoint portal's router,
  * handed to the supervision by whoever builds it, so this module never imports the Portal that calls it.
@@ -93,10 +96,11 @@ export class SharedWaironSupervisor {
     // Step 8: could the listener bind?
     if (unbound !== null) return this.endUnbound(ep, unbound, attempt);
     listener.on('error', (e) => process.stderr.write(`[wairon mcp] listener error: ${e.message}\n`));
+    // Step 11: a termination signal ends it.
     this.onSignals();
-    // Step 11: no session has arrived yet.
+    // Step 12: no session has arrived yet.
     this.armIdle();
-    // Step 12: the listener keeps the process running until idleExpired ends it.
+    // Step 13: the listener keeps the process running until idleExpired ends it.
   }
 
   /** shared_wairon_supervisor.prove — this shared wairon's proof of the token over a relay's nonce. */
@@ -229,6 +233,21 @@ export class SharedWaironSupervisor {
     process.exit(0);
   }
 
+  /**
+   * shared_wairon_supervisor.stop — a signal tells the process to end: every project thread finishes the
+   * call it is running first, so no write of several files is cut half way, for at most STOP_BOUND_MS together.
+   */
+  async stop(): Promise<void> {
+    // Steps 1-3: no session is taken from here on; a second signal finds no handler of ours and ends the process at once.
+    this.shutdown();
+    // Step 4: a thread reads the request to end only when the call it runs is over.
+    const threads = [...this.ending, ...[...this.threads.values()].map((held) => held.thread)];
+    const bound = new Promise<void>((resolve) => { setTimeout(resolve, STOP_BOUND_MS); });
+    await Promise.race([Promise.all(threads.map((thread) => thread.end())), bound]);
+    // Steps 5-6.
+    process.exit(0);
+  }
+
   /** Hold a new thread for a project folder, to hear of when its worker ends. */
   private hold(root: string, ep: SharedEndpoint): HeldThread {
     const build = { dispatcher: process.argv[1] ?? ep.stamp.path, buildStamp: ep.stamp };
@@ -237,14 +256,14 @@ export class SharedWaironSupervisor {
     return held;
   }
 
-  /** Steps 13-16 of serveShared: end a process that could not listen. */
+  /** Steps 14-17 of serveShared: end a process that could not listen. */
   private endUnbound(ep: SharedEndpoint, unbound: NodeJS.ErrnoException, attempt: string): void {
     if (unbound.code === 'EADDRINUSE') {
-      // Step 14: another shared wairon already listens here: end quietly, its token left alone.
+      // Step 15: another shared wairon already listens here: end quietly, its token left alone.
       process.stderr.write(`[wairon mcp] another shared wairon already serves ${ep.address}; this one ends\n`);
       process.exit(0);
     } else {
-      // Steps 15-16: the bind error recorded under this start attempt, then the end.
+      // Steps 16-17: the bind error recorded under this start attempt, then the end.
       server.recordStartFailure(ep, unbound.message, attempt);
       process.stderr.write(`[wairon mcp] the shared wairon could not listen on ${ep.address}: ${unbound.message}\n`);
       process.exit(1);
@@ -286,11 +305,13 @@ export class SharedWaironSupervisor {
     server.clearEndpoint(serving.ep, serving.token);
   }
 
-  /** The same care on every other exit: a signal ends the process only after shutdown. */
+  /** A termination signal stops the process once; any signal after it has its default effect, the end at once. */
   private onSignals(): void {
-    const end = (): void => { this.shutdown(); process.exit(0); };
-    process.once('SIGTERM', end);
-    process.once('SIGINT', end);
-    process.once('SIGHUP', end);
+    const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+    const end = (): void => {
+      for (const signal of signals) process.removeListener(signal, end);
+      void this.stop();
+    };
+    for (const signal of signals) process.on(signal, end);
   }
 }

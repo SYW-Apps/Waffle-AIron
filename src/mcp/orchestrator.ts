@@ -210,24 +210,30 @@ function ignoredLines(readiness: LockReadiness): string[] {
  * this session's report as the agent review of the design as it stands. The reviewer
  * sends no verdict: it is derived from the findings against the review gate in force.
  */
-export function reviewDesign(client: string, session: string, report: ReviewReport): CallToolResult {
+export async function reviewDesign(client: string, session: string, report: ReviewReport): Promise<CallToolResult> {
   try {
-    // Step 1: validate as the lock will.
+    // Step 1: the identity of the design as it stands, before it is validated.
+    const validated = currentApprovalId();
+    // Step 2: validate as the lock will.
     const config = loadProjectConfig();
     if (!config) throw new ProjectNotInitializedError();
-    const result = validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
-    // Steps 2-4: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
+    const result = await validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
+    // Steps 3-5: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
     const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
     const errors = result.issues.filter((i) => !codeCodes.has(i.code) && i.severity === 'error');
     if (errors.length > 0) {
       const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
       return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
     }
-    // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, report);
-    // Step 7: the review gate in force, the findings are marked against.
+    // Steps 6-8: the validation ran beside other sessions, which may have written meanwhile.
+    if (currentApprovalId() !== validated) {
+      return errText('sdd_review refused: the design changed while it was validated, so your report is not about the design as it stands now. Nothing was recorded. Read what changed and review again.');
+    }
+    // Step 9: the review recorded for it.
+    const review = recordAgentReview(validated, client, session, report);
+    // Step 10: the review gate in force, the findings are marked against.
     const gate: FindingSeverity = lockReadiness(review.stateId, session).settings.reviewGate;
-    // Step 8: the answer, the review's summary: never the per-spec digests the store keeps beside it.
+    // Step 11: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
     const findings = summary.report?.findings ?? [];
     const round = summary.round !== undefined ? ` It is round ${summary.round} of the review series${summary.kind ? `, a ${summary.kind} round` : ''}.` : '';

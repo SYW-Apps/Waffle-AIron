@@ -29,15 +29,14 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, getRequestSessionId, boundOlderConfigReading, configDocumentAsRead, type OlderConfigReading, type WriteReach } from '../utils/fs.js';
-import type { RootRelease } from '../utils/root-release.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, boundOlderConfigReading, configDocumentAsRead, type OlderConfigReading, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
 // icore_orchestrator readLockRecord: the lock store's read, bound by identity and
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
-import { canonicalPath, commitAcross, forgetSpecDocuments, forgetSpecDocumentsUnder, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, readWindowMark, removeSpecFile, releaseRoot as releaseRootFiles, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { canonicalPath, commitAcross, forgetSpecDocuments, forgetSpecDocumentsUnder, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, readWindowMark, removeSpecFile, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -9752,18 +9751,7 @@ function refusedMoveSummary(
 
 const workspaces = new Map<string, SpecWorkspace>();
 
-/**
- * Who looked each workspace up, by its key: the MCP sessions whose scope did,
- * and whether any lookup ran outside every session's scope. A workspace a
- * session-less lookup opened is never released by a session.
- */
-const workspaceNotes = new Map<string, { sessions: Set<string>; unscoped: boolean }>();
-
-/**
- * The workspace for an explicit project root (created on first use). The
- * scope's session id is noted with it (none outside a session's scope), so a
- * closed session's release knows which workspaces it alone opened.
- */
+/** The workspace for an explicit project root (created on first use). */
 export function workspaceFor(rootDir: string): SpecWorkspace {
   const key = path.resolve(rootDir);
   let ws = workspaces.get(key);
@@ -9771,7 +9759,6 @@ export function workspaceFor(rootDir: string): SpecWorkspace {
     ws = new SpecWorkspace(key);
     workspaces.set(key, ws);
   }
-  noteLookup(key);
   return ws;
 }
 
@@ -9780,59 +9767,11 @@ export function heldWorkspaceRoots(): string[] {
   return [...workspaces.keys()];
 }
 
-/** Note the current scope's session (or that the lookup ran outside any session) with the workspace under `key`. */
-function noteLookup(key: string): void {
-  let note = workspaceNotes.get(key);
-  if (!note) {
-    note = { sessions: new Set(), unscoped: false };
-    workspaceNotes.set(key, note);
-  }
-  const session = getRequestSessionId();
-  if (session === null) note.unscoped = true;
-  else note.sessions.add(session);
-}
-
-/**
- * spec_index.releaseSession — release what a closed session opened: its id is
- * removed from every workspace, and each workspace that was noted with it and
- * is noted with no session any more (and was never looked up outside a
- * session's scope) is evicted, the file store forgetting its kept document
- * parses under no root still held. The next read under such a root builds a
- * fresh workspace from disk. Idempotent; nothing on disk changes.
- */
-function indexReleaseSession(session: string): RootRelease {
-  // Step 1: evict the workspaces only this session held; every other one is kept.
-  const roots: string[] = [];
-  for (const [key, note] of workspaceNotes) {
-    if (!note.sessions.delete(session) || note.sessions.size > 0 || note.unscoped) continue;
-    workspaceNotes.delete(key);
-    workspaces.delete(key);
-    roots.push(key);
-  }
-  forgetServedBindingOf(roots);
-  const release: RootRelease = { roots, keep: [...workspaces.keys()], session };
-  // Step 2: the kept parses under the released roots go, never under a kept root.
-  releaseRootFiles(release);
-  // Step 3: answer the release.
-  return release;
-}
-
 /** Forget the last served binding when it is a released root's, so nothing in this module keeps an evicted workspace's binding. */
 function forgetServedBindingOf(roots: string[]): void {
   if (lastServedBinding === null || roots.length === 0) return;
   const served = typeof lastServedBinding === 'string' ? lastServedBinding : (lastServedBinding as { root?: string }).root;
   if (served !== undefined && roots.includes(path.resolve(served))) lastServedBinding = null;
-}
-
-/**
- * core_orchestrator.releaseSession / spec_loader.releaseSession — give back
- * the memory the spec repository holds only for a closed session (the
- * workspaces and kept document parses looked up in its scope and in no other
- * session's); forwarded 1:1 to the index read face. Answers the roots released
- * and the roots still held.
- */
-export function releaseSession(session: string): RootRelease {
-  return indexReleaseSession(session);
 }
 
 /**
@@ -9846,10 +9785,7 @@ export function forgetFolder(directory: string): void {
   // Step 1: the workspaces under the folder, and the last served binding when it is one of theirs.
   const folder = path.resolve(directory);
   const roots = [...workspaces.keys()].filter((root) => root === folder || root.startsWith(folder + path.sep));
-  for (const root of roots) {
-    workspaces.delete(root);
-    workspaceNotes.delete(root);
-  }
+  for (const root of roots) workspaces.delete(root);
   forgetServedBindingOf(roots);
   // Step 2: the kept parses of the documents under it.
   forgetSpecDocumentsUnder(folder);

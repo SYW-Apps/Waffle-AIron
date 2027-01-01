@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { validateProject, validateAsComplete, validateProjectAsync, validateAsCompleteAsync, stopBackground } from '../../src/core/validation.js';
+import { validateProject, validateAsComplete, validateFamily, validateProjectAsync, validateAsCompleteAsync, validateFamilyAsync, stopBackground } from '../../src/core/validation.js';
 import * as threadHost from '../../src/core/validation-runner.js';
 import * as gateRunner from '../../src/core/validation-gate-runner.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -62,6 +62,20 @@ describe('validation runner', () => {
     });
   }, 120000);
 
+  it('answers the family run as the synchronous one does, without holding the calling thread', async () => {
+    await runWithProjectRoot(root, async () => {
+      let turns = 0;
+      const beat = setInterval(() => { turns += 1; }, 5);
+      try {
+        const family = await validateFamilyAsync({ family: true });
+        // The caller's own timers ran while the family was judged elsewhere.
+        expect(turns).toBeGreaterThan(5);
+        expect(family.issues).toEqual(validateFamily({ family: true }).issues);
+        expect(family.issues.some((i) => i.message.includes('ghostaaa'))).toBe(true);
+      } finally { clearInterval(beat); }
+    });
+  }, 120000);
+
   it('shares one job among identical concurrent runs', async () => {
     await runWithProjectRoot(root, async () => {
       const a = gateRunner.run('owner');
@@ -103,6 +117,8 @@ describe('validation runner', () => {
         expect(here.issues.map((i) => i.code)).toEqual(validateProject().issues.map((i) => i.code));
         const complete = await gateRunner.run('as_complete');
         expect(complete.issues.map((i) => i.code)).toEqual(validateAsComplete().issues.map((i) => i.code));
+        const family = await gateRunner.run('family', { family: true });
+        expect(family.issues.map((i) => i.code)).toEqual(validateFamily({ family: true }).issues.map((i) => i.code));
       });
     } finally {
       threadHost.simulateMissingWorkerEntry(false);

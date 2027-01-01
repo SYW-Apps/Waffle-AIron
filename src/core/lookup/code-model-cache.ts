@@ -1,6 +1,4 @@
-import * as path from 'path';
 import type { CachedCodeModel } from '../../models/lookup.js';
-import type { RootRelease } from '../../utils/root-release.js';
 
 /**
  * An in-process map from resolved project root to its one entry, in the order
@@ -30,12 +28,4 @@ export function put(root: string, entry: CachedCodeModel): void {
     if (held.size <= HELD_ROOTS) return;
     held.delete(oldest);
   }
-}
-
-/** code_model_cache.releaseRoot — drop the entry held for each root to release; its next reader rebuilds it. */
-export function releaseRoot(release: RootRelease): void {
-  // Step 1: delete the entry of each root to release from the held map.
-  const released = new Set(release.roots.map((r) => path.resolve(r)));
-  for (const root of [...held.keys()]) if (released.has(path.resolve(root))) held.delete(root);
-  // Step 2: done.
 }
