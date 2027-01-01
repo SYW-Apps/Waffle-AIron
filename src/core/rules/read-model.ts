@@ -1,3 +1,4 @@
+import { posix } from 'path';
 import {
   aliasTargetOf,
   bodySitesOf,
@@ -20,6 +21,7 @@ import {
   type CallSiteFact,
   type CodeModel,
   type ComponentSpec,
+  type ForeignCallTargetFact,
   type ImplementationSpec,
   type InterfaceSpec,
   type MethodImplementation,
@@ -964,6 +966,26 @@ export function isLocalEntry(
 }
 
 /**
+ * Whether a method's signature source (`signatureFrom`) reaches a project this
+ * run could not read: signature-sources' step unread-producer, which leaves the
+ * source unjudged, and the reason implements-contracts and
+ * implements-consistency compare nothing it would have carried. The run's own
+ * resolution decides, asked for the contract that stores the method as the scan
+ * recorded the reference: at `signatureFrom` with the source up to its method,
+ * or at `type` with the whole of one that names no method. A source inside this
+ * project has none recorded, and is never unread.
+ */
+export function signatureSourceUnread(ctx: RuleContext, interfaceId: string, source: string | undefined): boolean {
+  if (source === undefined) return false;
+  const dot = source.lastIndexOf('.');
+  const namesMethod = dot > 0 && dot < source.length - 1;
+  const outcome = (namesMethod
+    ? ctx.resolveCrossProject(interfaceId, 'signatureFrom', source.slice(0, dot))
+    : ctx.resolveCrossProject(interfaceId, 'type', source))?.outcome;
+  return outcome === 'unavailable' || outcome === 'unpinned';
+}
+
+/**
  * The two chain queries of rule_context, read from the contracts' `implements`
  * entries on first ask and kept. A path stops at a component already visited,
  * so a cyclic design answers instead of looping.
@@ -1259,4 +1281,46 @@ export function signatureNameAt(
   return names.find((n) => (component?.abstract === true
     ? declaredReading(facts, n, component) !== undefined
     : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];
+}
+
+/** The projects of the family by their folder, per run: what a landing in another project's code is looked up by. */
+const projectsByFolderMemo = new WeakMap<RuleContext, Map<string, string>>();
+const folderKey = (dir: string): string => posix.normalize(dir.replace(/\\/g, '/')).replace(/\/$/, '').toLowerCase();
+
+/** Whether a file, by its path from the analyzed root, is another project's: outside the root, or in a member project's folder inside it (a part's folder is this project's own). */
+const memberFoldersMemo = new WeakMap<RuleContext, string[]>();
+export function inAnotherProject(ctx: RuleContext, file: string): boolean {
+  if (file.startsWith('../')) return true;
+  let members = memberFoldersMemo.get(ctx);
+  if (!members) {
+    const root = `${folderKey(ctx.codeModel.projectRoot)}/`;
+    members = (ctx.projectFamily?.nodes ?? []).flatMap((node) => {
+      const at = node.namespace !== '' && node.directory ? `${folderKey(node.directory)}/` : '';
+      return at.length > root.length && at.startsWith(root) ? [at.slice(root.length)] : [];
+    });
+    memberFoldersMemo.set(ctx, members);
+  }
+  const path = file.toLowerCase();
+  return members.some((folder) => path.startsWith(folder));
+}
+
+/**
+ * The verbs another project exports under the name of a call into its code (resolved_call_fact.foreign), each as
+ * `component.method`: the project by its folder in the family, its components by its L0 export table as this run
+ * loaded it, the method under one of its code names. The NAME only: that project's code is not read, so whether the
+ * call is one of them is not known here, and no component of that project is accused on it. Empty when no exported verb has that name.
+ */
+export function foreignVerbsNamed(ctx: RuleContext, target: ForeignCallTargetFact): string[] {
+  let projects = projectsByFolderMemo.get(ctx);
+  if (!projects) {
+    projects = new Map((ctx.projectFamily?.nodes ?? []).flatMap((node) => (node.namespace !== '' && node.directory ? [[folderKey(node.directory), node.namespace] as const] : [])));
+    projectsByFolderMemo.set(ctx, projects);
+  }
+  const project = projects.get(folderKey(posix.join(ctx.codeModel.projectRoot.replace(/\\/g, '/'), target.project)));
+  if (project === undefined) return [];
+  const table = (ctx.exportTables ?? []).find((t) => t.level === 'project' && t.owner === project);
+  return [...new Set((table?.entries ?? []).flatMap((entry) => (entry.component ? [entry.component] : [])))].flatMap((id) => {
+    const verb = contractMethodsByCodeName(ctx, id).get(target.member);
+    return verb === undefined ? [] : [`${id}.${verb}`];
+  });
 }

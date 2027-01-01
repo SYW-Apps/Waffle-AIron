@@ -6,7 +6,8 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { writeSpecFile } from '../../src/core/spec-files.js';
-import { invalidateSpecCache, listProjectRoots, saveComponentSpec, loadComponentSpec, PartReadOnly } from '../../src/core/specs.js';
+import { invalidateSpecCache, listProjectRoots, saveComponentSpec, loadComponentSpec, PartReadOnly, deleteSpec, loadInterfaceSpecs } from '../../src/core/specs.js';
+import { deleteSpec as authoringDelete } from '../../src/core/authoring.js';
 import { projectFamilyGraph } from '../../src/core/project-family.js';
 import { validateProject, validateAsComplete, validateFamily, computeApprovalId, type ValidationIssue, type ValidationResult } from '../../src/core/validation.js';
 import { computeOwnDesignStateId as computeOwnStateId } from '../../src/core/statehash.js';
@@ -341,6 +342,28 @@ describe('the git fetch cache: content-addressed, immutable, offline', () => {
     expect(fs.readdirSync(part.directory!, { recursive: true }).sort()).toEqual(before);
     // A NEW component in the git part's subsystem goes where its subsystem lives: refused too.
     expect(() => saveComponentSpec({ ...planner, id: 'waitlist-keeper', name: 'waitlist-keeper' })).toThrow(PartReadOnly);
+  });
+
+  it('refuses a deletion of a git part\'s spec for a dry run as for the deletion, removing nothing', () => {
+    const root = clinic('git');
+    bind(root);
+    const part = listProjectRoots()[0].parts[0];
+    const before = fs.readdirSync(part.directory!, { recursive: true }).sort();
+    const contracts = loadInterfaceSpecs().filter((i) => i.component === 'appointment-planner');
+    expect(() => deleteSpec('component', 'appointment-planner', true)).toThrow(PartReadOnly);
+    expect(() => deleteSpec('component', 'appointment-planner')).toThrow(PartReadOnly);
+    expect(() => authoringDelete('component', 'appointment-planner', true, true)).toThrow(PartReadOnly);
+    expect(fs.readdirSync(part.directory!, { recursive: true }).sort()).toEqual(before);
+    expect(loadInterfaceSpecs().filter((i) => i.component === 'appointment-planner')).toHaveLength(contracts.length);
+  });
+
+  it('answers a dry run of a writable spec and removes nothing', () => {
+    const root = clinic('contained');
+    bind(root);
+    expect(deleteSpec('component', 'appointment-planner', true)).toBe(true);
+    expect(deleteSpec('component', 'no-such-component', true)).toBe(false);
+    bind(root);
+    expect(loadComponentSpec('appointment-planner')).not.toBeNull();
   });
 
   it('writes a contained or sibling part\'s spec back to its file in the part', () => {

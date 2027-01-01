@@ -221,6 +221,12 @@ methods:
     description: Write the bound configuration whole as given (forwarded to the registry).
     signatureFrom: project_config_store.overwrite
     effect: write
+  - name: replaceValue
+    description: >-
+      Replace one scalar of the document, only when it holds the given value as written, read before
+      any schema parsing; answers whether it did. A dry run writes nothing.
+    signatureFrom: project_config_store.replaceValue
+    effect: write
 status: complete
 createdAt: '2026-09-13T11:09:45.386Z'
-updatedAt: '2026-12-23T20:46:45.351Z'
+updatedAt: '2026-12-26T16:52:01.991Z'

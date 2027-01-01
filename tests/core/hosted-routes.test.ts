@@ -148,9 +148,9 @@ describe('approval_portal.hostedRoutes on the core\'s own sentences', () => {
     root = project();
     const approvals = (state: ProjectApproval['state']): ProjectApproval[] => [{ key: '', state, inputs: [] } as unknown as ProjectApproval];
     hosted(portal.getStatusReport({ approvals: approvals('never') }).text,
-      "this project is never approved (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)");
+      "this project is not locked yet (an approver approves it on the project's review page, or locks it themselves with sdd_host_lock_project)");
     hosted(portal.getStatusReport({ approvals: approvals('drifted') }).text,
-      "its approval no longer covers this tree (an approver re-approves it on the project's review page)");
+      "its lock no longer covers this tree (an approver re-approves it on the project's review page)");
   });
 
   it('leaves a text that names no local way as it is', () => {

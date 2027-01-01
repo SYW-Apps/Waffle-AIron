@@ -67,7 +67,8 @@ fields:
     description: >-
       The design findings the deletion brings, read off a rehearsal on a copy of the tree: each
       error, warning and notice the result reports that the tree does not report now, as `<severity>
-      <CODE> [spec] message`. Empty when it brings none or the rehearsal could not run
+      <CODE> [spec] message`. Absent when findingsChecked is false; empty when the rehearsal found
+      none
     optional: true
   - name: testsSearched
     type: bool
@@ -87,7 +88,15 @@ fields:
       is never a dangling reference and never refuses the deletion. On a dry run, the entries it
       would drop.
     optional: true
+  - name: findingsChecked
+    type: bool
+    description: >-
+      Whether this answer judged the findings the deletion brings. True when the rehearsal ran
+      (every deletion and every dry run rehearses) and `findings` is the complete delta. False when
+      the rehearsal failed: the answer then says the findings were not checked and names
+      sdd_validate_tree, never an empty list that reads as none
+    optional: false
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-24T22:20:44.394Z'
-updatedAt: '2026-12-01T20:18:05.677Z'
+updatedAt: '2026-12-26T15:17:16.687Z'

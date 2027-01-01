@@ -33,7 +33,8 @@ methods:
       *.yaml/*.yml target is parsed as YAML (throwing on a missing or empty file); any other target
       is required as a CommonJS module and its default/module export used (carrying programmatic
       rules). Any read/require/parse failure propagates to the caller, which records it as an
-      EXTENSION_LOAD_ERROR.
+      EXTENSION_LOAD_ERROR; a manifest the pack schema refuses propagates as each refused field's
+      `<dotted path>: <reason>`, joined with `; `, never the schema's issue list.
   - name: packInstallLockFile
     narrative: []
     intent: >-
@@ -94,4 +95,4 @@ lint:
         - src/core/spec-validator.ts:715 records the thrown error as EXTENSION_LOAD_ERROR
 status: complete
 createdAt: '2026-07-14T19:00:52.644Z'
-updatedAt: '2026-12-11T12:04:50.817Z'
+updatedAt: '2026-12-26T17:37:20.574Z'

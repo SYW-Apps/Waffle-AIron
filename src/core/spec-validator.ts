@@ -71,6 +71,7 @@ import {
   type TestsToRevisit,
 } from './source-analysis.js';
 import { getProjectRoot, pathExists } from '../utils/fs.js';
+import { PacksNotLoaded } from '../utils/errors.js';
 import { aiPathsAt } from '../config/paths.js';
 import { approvalKeyIn } from '../models/project-family.js';
 import {
@@ -381,7 +382,7 @@ const NOT_CHECKED_EVER = [
   'libraries and platform I/O a component uses (a file read, fetch, an HTTP client, a helper class no component realizes) — a library a component uses is not compared beyond a bound technology\'s packages',
 ];
 const READING_CHECKS: Record<string, string> = {
-  params: 'params', returns: 'returns (where annotated)', members: 'public members', imports: 'imports', calls: 'calls (claimed calls found by name, through declared receivers; calls the narrative does not have are not reported)',
+  params: 'params', returns: 'returns (where annotated)', members: 'public members', imports: 'imports', calls: 'calls (claimed calls found by name; a call the narrative does not name is reported only where the code declares its receiver)',
   routes: 'routes', types: 'data types (of declarative data classes)',
 };
 
@@ -559,7 +560,7 @@ function runOwnersGate(
   let treatAllAsComplete = false;
   let packSelections: PackSelection[] | undefined;
 
-  if (rulesOrOptions && ('scopeSubsystem' in rulesOrOptions || 'memberDepth' in rulesOrOptions || 'rules' in rulesOrOptions || 'projectType' in rulesOrOptions || 'extensions' in rulesOrOptions || 'treatAllAsComplete' in rulesOrOptions || 'family' in rulesOrOptions || 'packSelections' in rulesOrOptions)) {
+  if (rulesOrOptions && ('scopeSubsystem' in rulesOrOptions || 'memberDepth' in rulesOrOptions || 'rules' in rulesOrOptions || 'projectType' in rulesOrOptions || 'extensions' in rulesOrOptions || 'treatAllAsComplete' in rulesOrOptions || 'family' in rulesOrOptions || 'packSelections' in rulesOrOptions || 'rehearsal' in rulesOrOptions)) {
     const opts = rulesOrOptions as ValidationOptions;
     rules = opts.rules;
     projectType = opts.projectType ?? 'backend';
@@ -1383,14 +1384,17 @@ function packSelectionsOf(config: NonNullable<ReturnType<typeof loadProjectConfi
  * recorded pack). Writes nothing.
  */
 export function resolvedPacks(): Record<string, LockedPack> {
-  // Step 1: the project's own pack selections.
-  const config = loadProjectConfig();
-  const selected = (config?.extensions?.packs ?? []).map((entry) => (typeof entry === 'object' ? entry : undefined));
-  // Step 2: the packs those selections name, as loaded.
+  // Step 1: the project's own pack entries, in configured order.
+  const configured = loadProjectConfig()?.extensions?.packs ?? [];
+  // Step 2: the packs those entries name, as loaded.
   const extensions = loadProjectExtensions();
+  // A load that failed as a whole is never a project without packs.
+  const whole = extensions.failures.find((f) => f.pack === undefined);
+  if (whole) throw new PacksNotLoaded(whole.reason);
   // Step 3: each loaded pack's doctrine digest.
   const digests = packContents(extensions);
-  // Step 4: one LockedPack per selection that loaded.
+  // Step 4: one LockedPack per pack that loaded, by the pack's own name; a
+  // later entry that gives the same pack stands for it.
   const out: Record<string, LockedPack> = {};
   const root = getProjectRoot();
   for (const pack of extensions.packs) {
@@ -1398,7 +1402,10 @@ export function resolvedPacks(): Record<string, LockedPack> {
     if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
-    const selection = selected.find((s) => s?.name === pack.name);
+    // Read against the entry the loader recorded the pack for, never a selection of the
+    // pack's name: the loader answers one record per configured entry, in their order.
+    const entry = configured[extensions.entries.findIndex((e) => e.pack === pack)];
+    const selection = typeof entry === 'object' ? entry : undefined;
     // The bundled path relative to the project root: the record is committed,
     // and an absolute path (or one inside an upgrade's rehearsal copy) would
     // differ per checkout. A bundle ref is absolute, a path ref as written.

@@ -109,9 +109,10 @@ methods:
       `members`, and nothing else changes (no reference, export, external or pin; the same verdict).
       With `--as project` into a member PROJECT instead, family-wide and all-or-nothing: the move
       followed by a promote — what crosses the new boundary exported and imported, references
-      respelled `alias::name`, the new member's external for this project pinned; a reference that
-      would need a component made public refuses the plan. It keeps its name because it acts on a
-      subsystem. Source code is moved by the user. Through runMigration.
+      respelled `alias::name`, this project declared as the new member's external where it uses it
+      (read live, never pinned); a reference that would need a component made public refuses the
+      plan. It keeps its name because it acts on a subsystem. Source code is moved by the user.
+      Through runMigration.
     signature: 'runSubsystemExternalize(id: string, options?: MigrationCommandOptions): async void'
     returns: async void
     params:
@@ -342,15 +343,20 @@ methods:
       the tree was written by, unfinished family-migration transactions, spec conformance by its
       owner's gate, generated guides and skills, the lock, MCP registration). With --fix it first
       resolves every unfinished family-migration transaction under the root, then — on a tree the
-      running major wrote — applies the repairs it can: regenerating stale guides, context and
-      skills, repairing foreign narrative-step fields, stored signatures and type spellings, moving
-      the component allows of UNUSED_METHOD that wairon 6.0.0 left behind onto the contract methods
-      that fire (each keeping its reason), and registering the MCP server, for the project and each
-      member below it. A tree another major wrote is not repaired: `wairon upgrade` moves it. A
-      repair that would write OUTSIDE the project root — a machine-wide MCP configuration such as
-      Antigravity's global mcp_config.json, the legacy global plugin — is listed in its own plan and
-      written only once confirmed (--yes with --global for a non-interactive run), each replaced
-      file backed up beside itself.
+      running major wrote — applies the repairs it can: retiring the narrative detail and the
+      `narratives` design depth before it reads the configuration that value makes unreadable,
+      regenerating stale guides, context and skills, repairing foreign narrative-step fields, stored
+      signatures and type spellings, moving the component allows of UNUSED_METHOD that wairon 6.0.0
+      left behind onto the contract methods that fire (each keeping its reason), and registering the
+      MCP server, for the project and each member below it. A tree another major wrote is not
+      repaired: `wairon upgrade` moves it, and a member another major wrote is named with that
+      command. The health check names a retired value the same way and writes nothing: a
+      configuration it cannot read is reported with the fields to change, the checks that need it
+      are left out, and the report still ends with its summary. A repair that would write OUTSIDE
+      the project root — a machine-wide MCP configuration such as Antigravity's global
+      mcp_config.json, the legacy global plugin — is listed in its own plan and written only once
+      confirmed (--yes with --global for a non-interactive run), each replaced file backed up beside
+      itself.
     signature: 'runDoctor(options?: DoctorOptions): async void'
     returns: async void
     params:
@@ -472,8 +478,8 @@ methods:
   - name: localStatus
     description: >-
       The local spec tree's completeness dashboard, printed to the terminal: a heading, the core
-      report marked up in the terminal's own colours with each member's approval state and pin (the
-      pin tree, computed by the validator at each project's own root so it agrees with the member's
+      report marked up in the terminal's own colours with each member's own approval state (the
+      approvals, computed by the validator at each project's own root so it agrees with the member's
       own status), the lock's verdict underneath, and — when any external moved live, drifted or
       could not be compared — an Externals section from the advisory live comparison
       (validator_portal.adviseExternals) naming what moved, who uses it and the fix, while the pin
@@ -603,7 +609,8 @@ methods:
       writes nothing; exit 1 on a refusal, 2 when the moved external could not be pinned) and
       consumers (the projects that consume this one, --search for those outside the family).
       `--json` prints the structured answer instead of the table, with the same exit code. A pin
-      refreshes a build input and never moves the approval.
+      refreshes a build input and never moves the approval, unless it changes an effect a contract
+      inherits from the producer's method (interface_spec.designView).
     signature: 'runExternals(action: string, aliases: list<string>, options?: ExternalsOptions): async void'
     returns: async void
     params:
@@ -690,7 +697,7 @@ methods:
   - name: runMemberDetach
     description: >-
       `wairon member detach <alias> [--widen] [--report] [--yes]`: take a member out of the family;
-      the current project and every family consumer then reach it as an external by path, pinned.
+      the current project and every family consumer then reach it as an external by path, read live.
       Refused while a family project uses an export the member gives the family alone, unless
       --widen: then exactly those exports are widened to the instance audience, shown in the plan.
       Through runMigration.
@@ -720,8 +727,9 @@ methods:
     description: >-
       `wairon member promote <alias> [--id <id>] [--report] [--yes]` (stage 8): a part becomes an
       independent project in place — its id, an export table for exactly what the rest of the
-      project uses, references respelled `alias::name`, pins on both sides, its own lock to take.
-      Plan first, confirmed, all-or-nothing, never locks. Through runMigration.
+      project uses, references respelled `alias::name`, the parent declared as its external where it
+      uses it (read live, so neither side pins the other), its own lock to take. Plan first,
+      confirmed, all-or-nothing, never locks. Through runMigration.
     signature: >-
       runMemberPromote(alias: string, options: MigrationCommandOptions & { id?: string }):
       Promise<void>
@@ -1314,4 +1322,4 @@ methods:
     params: []
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T22:37:25.243Z'
+updatedAt: '2026-12-31T19:33:45.028Z'

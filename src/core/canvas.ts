@@ -13,7 +13,7 @@ import {
   graph,
 } from './specs.js';
 import type { ValidationIssue } from './validation.js';
-import { deriveTypeSignature, familyNode, parseTypeExpression, typeIsMany, writtenTypeRefs, isOwnComponentEntry, matchTypeRef, qualifiedTypeId, refTail, methodTypeRefs, relationHealth, type ExternalStatus, type ProjectNode, type ProjectRelations, type RelationHealth } from '../models/index.js';
+import { deriveTypeSignature, familyNode, parseTypeExpression, typeIsMany, writtenTypeRefs, isOwnComponentEntry, matchTypeRef, qualifiedTypeId, refTail, methodTypeRefs, relationHealth, typeOwnerComponent, type ExternalStatus, type ProjectNode, type ProjectRelations, type RelationHealth } from '../models/index.js';
 import { buildDrawioXml, buildExcalidrawScene } from './diagram-export.js';
 
 // ---------------------------------------------------------------------------
@@ -771,7 +771,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
     ...(t.holds !== undefined && t.wire?.format !== undefined ? { wireFormat: t.wire.format } : {}),
     usedBy: usedByFor(t),
-    ...(t.componentClass ? { componentClass: t.componentClass } : {}),
+    ...(typeOwnerComponent(t, ownerOfSpec(t.id)) ? { componentClass: typeOwnerComponent(t, ownerOfSpec(t.id)) } : {}),
     ...(t.database ? { database: t.database } : {}),
     ...(t.table ? { table: t.table } : {}),
     ...(t.linkedEntity ? { linkedEntity: t.linkedEntity } : {}),

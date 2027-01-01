@@ -668,7 +668,10 @@ methods:
           shown, how many are omitted, and the warning that a write REPLACES the method list, so
           re-authoring from this answer would remove every method left out. Answer with the STORED
           spec and the derived markers beside it, so nothing derived can be mistaken for something
-          stored and written back; the text rendering folds them in, as it always has
+          stored and written back: for each method that takes its signature from a source, the
+          resolvedSignatures entry holds the params, returns and text in force, and the effect in
+          force when it has one, which the stored form shows only when the method states it. The
+          text rendering folds them in, as it always has
         type: return
         outcome: SpecReadResult
     symbol: sdd_get_spec
@@ -721,7 +724,7 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Ask the validator for the pin tree: this project's own approval state and each member's,
+          Ask the validator for the approvals: this project's own approval state and each member's,
           every one computed at that project's OWN root, so the states printed here are the ones
           status prints from the member's root (status-agrees). The hosted data plane has already
           bound a root within the credential's reach
@@ -730,8 +733,8 @@ methods:
         targetMethod: familyApprovals
       - stepNumber: 2
         description: >-
-          Ask core for the completeness report through the adapter, handing it the pin tree so each
-          [Project] line carries its member's approval state and pin. Statically bound, never a lazy
+          Ask core for the completeness report through the adapter, handing it the approvals so each
+          [Project] line carries its member's own approval state. Statically bound, never a lazy
           require: this server is bundled, and a runtime require of a command file resolves against
           the bundle's own directory — which worked from the CLI, whose bundle happened to contain
           that file, and answered "Cannot find module" on the hosted data plane instead of the
@@ -1661,4 +1664,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-25T22:37:49.480Z'
+updatedAt: '2026-12-31T19:52:24.458Z'

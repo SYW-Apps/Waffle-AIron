@@ -328,10 +328,11 @@ methods:
         description: >-
           Turn each method into its stored form (method_signature.storedForm()): a method naming a
           signatureFrom keeps the source and drops the params, returns and signature the loader
-          resolved into it; a method with params stores the text they derive, from its canonical
-          types (the save step writes every type position canonical); a prose method is written as
-          it is. So a rename, a move or a lock that re-saves a loaded contract never writes a
-          source's params back, and no stored text can disagree with its params
+          resolved into it, and the effect when the loader took that from the source; a method with
+          params stores the text they derive, from its canonical types (the save step writes every
+          type position canonical); a prose method is written as it is. So a rename, a move or a
+          lock that re-saves a loaded contract never writes a source's params or effect back, and no
+          stored text can disagree with its params
         type: local
       - stepNumber: 2
         description: >-
@@ -487,23 +488,41 @@ methods:
           path
         type: local
       - stepNumber: 2
+        description: Is the home read-only?
+        type: branch
+        condition: the home lies in the git fetch cache (a part fetched from git)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse before anything is removed, naming the part's repository and commit, as save does
+        type: throw
+        error: PartReadOnly
+      - stepNumber: 4
         description: >-
           Inside a hosted request, may the request change this spec? Ask the request's write reach
           (write_reach.permits) with the document's project root and the owning subsystem the stored
           spec names, exactly as save does
         type: branch
         condition: a hosted request's write reach does not permit the spec's root and owning subsystem
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 5
         description: Refuse before anything is removed, naming the subsystem and the rung that decided it
         type: throw
         error: SubsystemWriteDenied
-      - stepNumber: 4
+      - stepNumber: 6
+        description: Does the caller only ask whether the deletion would be refused?
+        type: branch
+        condition: the call is a dry run
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Answer whether the document is there; nothing is removed
+        type: return
+        outcome: not removed
+      - stepNumber: 8
         description: The typed delete removes the document through the file store
         type: call
         targetComponent: spec_file_store
         targetMethod: remove
-      - stepNumber: 5
+      - stepNumber: 9
         description: Invalidate the index cache when something was removed, and answer whether it was
         type: return
         outcome: removed
@@ -753,4 +772,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-25T20:45:35.282Z'
+updatedAt: '2026-12-26T17:34:16.075Z'

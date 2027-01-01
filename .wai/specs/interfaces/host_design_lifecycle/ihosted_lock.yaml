@@ -93,9 +93,10 @@ methods:
     description: >-
       Refresh the bound project's owed build inputs before a hosted lock judges it, exactly as the
       local lock does: pin the owed aliases from their hosted or git producers' approved states
-      (every other pin stays as it is) and record the selected packs as they resolve. A refused pin
-      keeps its previous pin and comes back as an outcome to report: inputs never block the
-      approval. Writes the bound project's .wai/inputs.lock.yaml and its snapshots only.
+      (every other pin stays as it is) and record the packs the project applies as they resolve, or
+      leave the recorded ones alone when the packs cannot be loaded at all. A refused pin keeps its
+      previous pin and comes back as an outcome to report: inputs never block the approval. Writes
+      the bound project's .wai/inputs.lock.yaml and its snapshots only.
     signature: 'refreshInputs(owed: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -163,7 +164,9 @@ methods:
       publish ONLY the project's own .wai/ pathspec there, so a member's lock reaches the remote
       without sweeping its parent's or siblings' trees (its stage store lives outside the tree and
       is never published). The owed build inputs are refreshed first (refreshInputs), exactly as the
-      local lock does, and never block the approval. The approval identity is CAPTURED before
+      local lock does, and never block the approval, a pin that changes an effect a contract
+      inherits from its producer's method aside (interface_spec.designView): it moves the identity,
+      so a lock made for the earlier one is refused. The approval identity is CAPTURED before
       validation and confirmed unchanged before the record is written (refused otherwise, no record
       written); when `expected` is given the captured identity must equal it, so a lock never
       certifies a design other than the one approved; the lock gates on the design half of the
@@ -197,4 +200,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-25T09:47:50.388Z'
+updatedAt: '2026-12-26T18:57:57.982Z'

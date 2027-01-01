@@ -18,8 +18,10 @@ methods:
   - name: plan
     description: >-
       Plan the upgrade of the family under the root: each project's standing, the steps each older
-      project runs, written onto a rehearsal, and the file changes they come to. Refused, with
-      nothing written, when a project is newer than the running major or out of the window.
+      project runs, written onto a rehearsal, the file changes they come to, and the findings the
+      running major's design rules will report on each upgraded project, judged on its copy with the
+      packs that load at its live root. Refused, with nothing written, when a project is newer than
+      the running major or out of the window.
     signature: 'plan(root: string): UpgradePlan'
     returns: UpgradePlan
     params:
@@ -59,4 +61,4 @@ methods:
     effect: read
 status: draft
 createdAt: '2026-10-18T13:06:33.970Z'
-updatedAt: '2026-10-18T13:06:36.458Z'
+updatedAt: '2026-12-26T16:06:12.854Z'

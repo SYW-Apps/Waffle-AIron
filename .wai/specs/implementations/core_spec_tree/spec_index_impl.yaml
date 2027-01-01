@@ -30,11 +30,14 @@ methods:
       - stepNumber: 1
         description: >-
           Walk the specs tree for subsystem documents (the workspace scan is recursive across flat
-          and per-subsystem layouts). A workspace serves its cached scan while the tree's file
-          signature (paths, mtimes, sizes) is unchanged, re-checking the signature at most once per
-          short TTL — and ALWAYS on the first read after the bound project root switches to this
-          workspace, so a tree changed outside the process (an editor save, a git pull) is never
-          served stale to a caller that just bound it
+          and per-subsystem layouts). A workspace keeps its scan with the reading of older
+          configurations bound when it was made, or with none: under another one it always scans
+          again, whatever the TTL and the signature say, since the same files then read differently.
+          Under the same one it serves its cached scan while the tree's file signature (paths,
+          mtimes, sizes) is unchanged, re-checking the signature at most once per short TTL — and
+          ALWAYS on the first read after the bound project root switches to this workspace, so a
+          tree changed outside the process (an editor save, a git pull) is never served stale to a
+          caller that just bound it
         type: call
         targetComponent: spec_file_store
         targetMethod: listTree
@@ -279,43 +282,48 @@ methods:
       - stepNumber: 1
         label: scan
         description: >-
-          Serve the workspace scan while the tree's file signature holds: the file store signs every
+          Serve the workspace scan while it was made under the reading of older configurations bound
+          now (or both have none) and the tree's file signature holds: the file store signs every
           walked spec directory's documents and each root's .wai/project.yaml (a document the scan
           read signed as it stood then), compared at most once per short TTL. Otherwise phase one
           walks the bound root's spec directories (listed through the file store, step 3), and each
-          member's the same way when the walk reaches it
+          member's the same way when the walk reaches it, and the scan is kept with that reading.
+          The project graph, the loader issues, the signature facts and the type-spelling facts are
+          the scan's own and go with it
         type: call
         targetComponent: spec_file_store
         targetMethod: treeSignature
       - stepNumber: 2
         description: >-
           Read the root's .wai/project.yaml through the file store and record what it reads as its
-          configuration (the project model's pure reading of the document: the configuration schema
-          with its defaults; one that fails the schema is none), and add the root's
-          .wai/project.yaml to the scan's freshness signature, so an edit to its members or
-          externals re-scans. Then read the root's member declarations:
-          project_config.declaredMembers() — each with its one source parsed (contained path, `../`
-          sibling path, git at a commit, hosted record) and the `as` it asserts if any. An alias
-          declared both as a member and as an external is an alias-conflict problem, and its member
-          declaration is refused too. A declaration with a problem is routed by one rule, read from
-          the declaration's fault (DeclaredMember.fault, a MemberDeclarationFault: which part of the
-          declaration failed, the alias against the alias grammar, the long-form `path`, a missing
-          source, an inner `..`, the source string, the `as`, a hosted source asserted `as: part`, a
-          git-only field on another source, the alias also under `externals`, the `use`), never by
-          matching its message text: an inner `..` in a contained path is the loader's
-          PROJECTPATH_ESCAPE (cause loader, with that code); a hosted source asserted `as: part` —
-          the one `as` a declaration contradicts by itself, since a hosted source is always a
-          project — is kind-mismatch (cause routed, reported as MEMBER_KIND_MISMATCH); every other
-          declaration problem — `use`, the alias grammar, an unknown `as`, a git source without its
-          commit, a missing, unparseable or doubled source, an absolute path, a deprecated long-form
-          `path` (wairon 5), an alias also declared under `externals` — is cause declaration,
-          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. An `as` the
-          member's content contradicts is no declaration problem: it is found at step 5 on a
-          followed member, a kind-mismatch there, and never member-refused. A declaration problem is
-          never routed to part-unavailable, which is only a part whose files cannot be read (step 8,
-          9). Every refused declaration is also recorded as a member-refused family problem (its
-          alias as id, its problem as detail, its cause, and its fault), so the promotion gate
-          refuses the family as members unreadable. The declaration is not followed
+          configuration (the project model's pure reading of the document, put first through the
+          reading of older configurations a caller bound for its run, when one is, as
+          project_config_store.read puts it: the configuration schema with its defaults; one that
+          fails the schema is none), and add the root's .wai/project.yaml to the scan's freshness
+          signature, so an edit to its members or externals re-scans. Then read the root's member
+          declarations: project_config.declaredMembers() — each with its one source parsed
+          (contained path, `../` sibling path, git at a commit, hosted record) and the `as` it
+          asserts if any. An alias declared both as a member and as an external is an alias-conflict
+          problem, and its member declaration is refused too. A declaration with a problem is routed
+          by one rule, read from the declaration's fault (DeclaredMember.fault, a
+          MemberDeclarationFault: which part of the declaration failed, the alias against the alias
+          grammar, the long-form `path`, a missing source, an inner `..`, the source string, the
+          `as`, a hosted source asserted `as: part`, a git-only field on another source, the alias
+          also under `externals`, the `use`), never by matching its message text: an inner `..` in a
+          contained path is the loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted
+          source asserted `as: part` — the one `as` a declaration contradicts by itself, since a
+          hosted source is always a project — is kind-mismatch (cause routed, reported as
+          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
+          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
+          an absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
+          `externals` — is cause declaration, reported by the member-declarations rule as
+          MEMBER_DECLARATION_INVALID. An `as` the member's content contradicts is no declaration
+          problem: it is found at step 5 on a followed member, a kind-mismatch there, and never
+          member-refused. A declaration problem is never routed to part-unavailable, which is only a
+          part whose files cannot be read (step 8, 9). Every refused declaration is also recorded as
+          a member-refused family problem (its alias as id, its problem as detail, its cause, and
+          its fault), so the promotion gate refuses the family as members unreadable. The
+          declaration is not followed
         type: call
         targetComponent: spec_file_store
         targetMethod: readDocument
@@ -727,7 +735,9 @@ methods:
   - name: signatureFacts
     narrative:
       - stepNumber: 1
-        description: Serve the workspace scan, rescanning when the tree's file signature no longer holds
+        description: >-
+          Serve the workspace scan, rescanning when it no longer stands for this read (another
+          reading of older configurations bound, or the tree's file signature moved)
         type: call
         targetComponent: spec_index
         targetMethod: listProjectRoots
@@ -738,7 +748,9 @@ methods:
   - name: typeSpellingFacts
     narrative:
       - stepNumber: 1
-        description: Serve the workspace scan, rescanning when the tree's file signature no longer holds
+        description: >-
+          Serve the workspace scan, rescanning when it no longer stands for this read (another
+          reading of older configurations bound, or the tree's file signature moved)
         type: call
         targetComponent: spec_index
         targetMethod: listProjectRoots
@@ -839,4 +851,4 @@ methods:
         outcome: the release
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-25T21:05:24.968Z'
+updatedAt: '2026-12-26T17:25:00.311Z'

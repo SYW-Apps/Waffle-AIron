@@ -34,7 +34,7 @@ import { gitHead } from '../io/index.js';
 
 import { currentFolder, getProjectRoot, getRequestProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
-import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
+import { LockRecordUnreadableError, PacksNotLoaded, WaironError } from '../utils/errors.js';
 import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
 // The inputs lock is written through the surface portal: pins and recorded packs.
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
@@ -925,11 +925,16 @@ export function refreshInputs(): InputsRefresh {
   const versions = owed.length > 0 ? stageProducerVersions() : [];
   const pins = owed.length > 0 ? pinExternals(owed, versions) : [];
   // Step 6: the selected packs as they load now.
-  const packs = resolvedPacks();
-  // Step 7: recorded (a no-op when the section already says exactly this).
+  // Step 7: recorded (a no-op when the section already says exactly this). Packs
+  // that could not be loaded at all keep the recorded ones: the lock's gate
+  // judges the load.
   const file = path.join(getProjectRoot(), '.wai', 'inputs.lock.yaml');
   const before = readFileOrNull(file);
-  recordPacks(packs);
+  try {
+    recordPacks(resolvedPacks());
+  } catch (e) {
+    if (!(e instanceof PacksNotLoaded)) throw e;
+  }
   // Step 8: the section moved exactly when the file did.
   return { pins, packsRecorded: readFileOrNull(file) !== before };
 }

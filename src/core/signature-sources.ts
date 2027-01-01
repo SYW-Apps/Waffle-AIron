@@ -291,12 +291,23 @@ function resolveSourced(tables: ResolutionTables, intf: InterfaceSpec, stored: M
   // Step 7, the effect: it travels with the signature from a method source (local
   // or another project's export): a verb forwarding a pure method is itself
   // pure unless it declares otherwise. A signature type carries no effect.
-  if (stored.effect === undefined && hit?.method.effect !== undefined) resolved.effect = hit.method.effect;
+  // Marked as inherited, so no save writes it down as the method's own.
+  if (stored.effect === undefined && hit?.method.effect !== undefined) {
+    resolved.effect = hit.method.effect;
+    resolved.effectInherited = true;
+  }
   if (params) resolved.params = params.map((p) => ({ ...p }));
   else delete resolved.params;
   // A prose source shows its own prose under this method's name.
   if (!params && hit) resolved.signature = hit.method.signature.replace(new RegExp(`^\\s*${hit.method.name}\\b`), stored.name);
   return resolved;
+}
+
+/** A copy of a method without an effect it only inherited, and without the mark. */
+function asStated(method: MethodSignature): MethodSignature {
+  const { effectInherited, ...copy } = method;
+  if (effectInherited) delete copy.effect;
+  return copy;
 }
 
 /** Step 13 for one method: its derived text, a stale fact recorded where a stored one differed. */
@@ -331,7 +342,8 @@ export function resolveTree(
   exportMethods: ReadonlyMap<string, MethodSignature> = new Map(),
 ): SignatureResolution {
   // Step 1: copies, so nothing the caller holds is mutated, and the lookups over them.
-  const intfs = interfaces.map((i) => ({ ...i, methods: i.methods.map((m) => ({ ...m })) })) as InterfaceSpec[];
+  // An effect inherited by an earlier resolution is resolved afresh, never read as stated.
+  const intfs = interfaces.map((i) => ({ ...i, methods: i.methods.map((m) => asStated(m as MethodSignature)) })) as InterfaceSpec[];
   const typeCopies = types.map((t) => ({ ...t, methods: t.methods.map((m) => ({ ...m })) })) as TypeSpec[];
   const tables = tablesOf(intfs, [...components], typeCopies, references, exportMethods);
   const facts = emptySignatureFacts();

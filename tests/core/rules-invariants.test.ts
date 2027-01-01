@@ -452,4 +452,43 @@ describe('invariants inside a chained subproject — ids resolve through the mem
     expect(found[0].code).toBe('UNASSERTED_INVARIANT');
     expect(found[0].specId).toBe('unit-registry-impl');
   });
+
+  /** The parent's own component of the child owner's id, writing without a word about the child's entity. */
+  function addParentNamesake(): void {
+    const ws = workspaceFor(rootDir);
+    ws.save('subsystem', {
+      id: 'root-core', name: 'root-core', description: 'd', parentSystem: 'root-system',
+      publicInterfaces: [], status: 'complete', createdAt: now, updatedAt: now,
+    });
+    ws.saveComponentSpec({
+      id: 'unit-registry', name: 'unit-registry', description: 'd', subsystem: 'root-core',
+      componentType: 'Registry', owns: [], dependsOn: [], status: 'complete', createdAt: now, updatedAt: now,
+    });
+    ws.saveInterfaceSpec({
+      id: 'iunit-registry', name: 'IUnitRegistry', description: 'contract', component: 'unit-registry',
+      methods: [{
+        name: 'createUnit', description: 'creates the unit, carefully and observably',
+        signature: 'createUnit(): void', returns: 'void', effect: 'write',
+      }],
+      status: 'complete', createdAt: now, updatedAt: now,
+    });
+    ws.saveImplementationSpec({
+      id: 'unit-registry-impl', name: 'impl', description: 'd', contract: 'iunit-registry',
+      methods: [{
+        name: 'createUnit',
+        narrative: [
+          { stepNumber: 1, description: 'Persist the unit record', type: 'local' },
+          { stepNumber: 2, description: 'Done', type: 'return', outcome: 'created' },
+        ],
+      }],
+      status: 'complete', createdAt: now, updatedAt: now,
+    });
+    invalidateSpecCache();
+  }
+
+  it('never holds this project\u2019s own component to another project\u2019s entity that names an owner of the same id', () => {
+    buildChained(true);
+    addParentNamesake();
+    expect(invariantIssues(validateProject())).toHaveLength(0);
+  });
 });

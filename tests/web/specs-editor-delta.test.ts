@@ -137,6 +137,16 @@ describe('the Specs value-editor round-trips list edits through the merging upda
     }
   });
 
+  it('edits one boundary of a mixed list in place: text given a description, and an object made text again', () => {
+    const boundaries = ['In: specs', { name: 'Out: billing', description: 'not ours' }, 'Out: hosting'];
+    root = project(boundaries as never);
+    const loaded = loadSystemSpec()!;
+    const edited = clone(loaded);
+    edited.boundaries = [{ name: 'In: specs', description: 'why' }, 'Out: billing', 'Out: hosting'] as never;
+    save('system', 'system', loaded, edited);
+    expect(loadSystemSpec()!.boundaries).toEqual(edited.boundaries);
+  });
+
   it('removes and reorders an implementation\'s reaches, by name and as { name, matches }', () => {
     for (const reaches of [
       ['mysql', 'redis', 'sendgrid'],

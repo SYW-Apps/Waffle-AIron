@@ -20,14 +20,19 @@ fields:
     optional: false
   - name: changes
     type: list<SpecChange>
-    description: Every change the write made; empty exactly when `written` is false.
+    description: >-
+      Every change the write made; empty exactly when `written` is false on a real write. An `unset`
+      that removes a key only the stored file holds, one the schema does not know, is a change like
+      any other.
     optional: false
   - name: notices
     type: list<string>
     description: >-
       Store placement notices, delta notices, the step references a renumbering left pointing at a
-      moved step, and each notice-severity finding the component gate raised, as `<CODE> (notice):
-      <message>`. Never a warning: those are in `warnings`.
+      moved step, each effect in force the write moved without stating it (iauthoring_orchestrator),
+      each notice-severity finding the component gate raised, as `<CODE> (notice): <message>`, and,
+      for a changed code linkage, that its code findings are not judged in a rehearsal
+      (sdd_validate_tree judges them). Never a warning: those are in `warnings`.
     optional: false
   - name: summary
     type: string
@@ -44,9 +49,10 @@ fields:
     type: list<string>
     description: >-
       Every path the delta named that the write did not act on, each with why: a key the level's
-      schema drops (a nested typo the permissive delta cannot refuse), or a value the stored spec
-      already held. Named rather than stripped, because a key silently dropped is how a typo reads
-      as a completed edit.
+      schema drops (a nested typo the permissive delta cannot refuse), an `unset` of a key neither
+      the stored file nor the schema has, or of a leftover key deeper than a method, or a value the
+      stored spec already held. Named rather than stripped, because a key silently dropped is how a
+      typo reads as a completed edit.
     optional: false
   - name: testsToRevisit
     type: list<TestsToRevisit>
@@ -65,7 +71,8 @@ fields:
       raw file, not the parsed spec, since the parse already discards them — which this write will
       drop, each as `path: value` (e.g. `status: draft` on an L0). A dry run lists them too, so a
       caller can show them before anything is written. Absent when there are none. Named, never
-      silently lost.
+      silently lost. A key the delta itself unsets at the top level or on a method is in `changes`,
+      never here.
     optional: true
   - name: respellings
     type: list<TypeRespelling>
@@ -141,4 +148,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-18T21:11:43.565Z'
-updatedAt: '2026-12-06T18:59:52.418Z'
+updatedAt: '2026-12-26T18:57:10.530Z'

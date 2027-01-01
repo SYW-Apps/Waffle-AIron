@@ -331,7 +331,9 @@ function resolveLayer(delegate: boolean, implementers = false): AgentRecord[] {
   const components = loadComponentSpecs().filter((c) => isLocal(c.id) && isLocal(c.subsystem));
   const interfaces = loadInterfaceSpecs();
   const implementations = loadImplementationSpecs();
-  const types = loadTypeSpecs();
+  // This project's own types: another project's (a member's, a live external's) name files of
+  // their own folder, so a path or a component id both use puts nothing in a fence of ours.
+  const types = loadTypeSpecs().filter((t) => isLocal(t.id));
   // Which subsystems' specs name each code file — implementations through
   // their component, types directly — so a file shared across subsystems is
   // never fenced to one owner.
@@ -1630,7 +1632,7 @@ function sharedFilesOf(record: AgentRecord, fence: string[]): string[] {
   const ids = new Set(comps.map((c) => c.id));
   const interfaces = loadInterfaceSpecs();
   const implementations = loadImplementationSpecs();
-  const types = loadTypeSpecs();
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
   const owned = new Set(fence);
   const out: string[] = [];
   const add = (file: string): void => {

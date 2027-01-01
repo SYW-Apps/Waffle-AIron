@@ -32,7 +32,8 @@ fields:
     type: ProjectApprovalState
     description: >-
       Its approval, judged at its own root: whether its own design and policy moved since its lock.
-      Never moved by a release, a re-pin, a pack's content or a member's lock.
+      Never moved by a release, a re-pin, a pack's content or a member's lock, a changed effect that
+      a contract inherits from another project's method aside (interface_spec.designView).
     optional: false
   - name: as
     type: MemberKind
@@ -102,4 +103,4 @@ fields:
 methods: []
 sourcePath: src/models/lock.ts
 createdAt: '2026-09-30T05:47:31.984Z'
-updatedAt: '2026-12-24T19:56:04.237Z'
+updatedAt: '2026-12-26T18:32:27.132Z'

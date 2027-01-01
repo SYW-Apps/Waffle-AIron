@@ -181,8 +181,13 @@ export interface CallSiteFact {
    */
   from?: string;
   /**
-   * The 1-based line of the call, recorded at exact grade; the pattern and
-   * generic grades leave it out rather than guess.
+   * The 1-based line the invoked name starts on: the property name of a member
+   * call, so each call of a chain written over several lines has its own line,
+   * and the identifier of a bare one. Of a shape written more than once in one
+   * body, the line of its first writing; where the same-named bodies of one
+   * file are read as one (a helper read by its name), the line in the last of
+   * them that writes it. Recorded at exact grade; the pattern and generic
+   * grades leave it out rather than guess.
    */
   line?: number;
   /**
@@ -403,7 +408,11 @@ export interface RouteFact {
 export interface CrossProjectImportFact {
   /** The module specifier as the import writes it. */
   specifier: string;
-  /** The name imported from it that the module does not export; absent when the module itself does not resolve. */
+  /**
+   * The name imported, `*` for the module a namespace import binds, or a name the file reads off that namespace; on an
+   * import that resolves to nothing, the name the module does not export. Absent for a side-effect import, and when the
+   * module itself does not resolve.
+   */
   name?: string;
   /** The other project's root the import reaches into, relative to the analyzed project's root. */
   project: string;
@@ -945,6 +954,20 @@ export interface CallTargetFact {
 }
 
 /**
+ * One place a call the type checker resolved lands in ANOTHER project's code:
+ * a folder holding its own .wai/project.yaml that is not the analyzed root (a
+ * member, a sibling external), its source or its build output alike.
+ */
+export interface ForeignCallTargetFact {
+  /** That project's folder, relative to the analyzed root. */
+  project: string;
+  /** The file holding the declaration, relative to that project's folder. */
+  module: string;
+  /** The declared name of the method or function the call reaches. */
+  member: string;
+}
+
+/**
  * One call expression of a file as the TypeScript type checker resolved it:
  * what was invoked, how it was written, which body it sits in, and every
  * place in this project it can land. Where CallSiteFact records the SHAPE a
@@ -964,6 +987,12 @@ export interface ResolvedCallFact {
   enclosingContainer?: string;
   /** Every place in this project's own code the call can land; empty for a call into a dependency or the language library. */
   targets: CallTargetFact[];
+  /**
+   * Every place the call lands in ANOTHER project's source or build output: a
+   * folder holding its own .wai/project.yaml that is not the analyzed root. An
+   * installed copy in a dependency folder names no project. Absent when none.
+   */
+  foreign?: ForeignCallTargetFact[];
   /**
    * True when the call lands nowhere this analysis can name and the CODE made
    * it so: the checker resolved the callee to no declaration because its
@@ -998,6 +1027,14 @@ export interface ResolvedCallFact {
    * name. Its landings name the port alone, never what will answer it.
    */
   port?: boolean;
+  /**
+   * The 1-based line the call's invoked name starts on, the point
+   * CallSiteFact.line takes: the property name of a member call, the
+   * identifier of a bare one, and the start of the call expression for any
+   * other callee. With the file and the name it finds the resolved calls a
+   * call site stands for. Absent on a reference, which is no call.
+   */
+  line?: number;
 }
 
 export interface CodeModel {
@@ -1071,6 +1108,8 @@ export interface ModuleImports {
   packages: string[];
   /** Each project source file an import of the file resolves to, by canonical key. */
   files: string[];
+  /** Those of files the file reaches by type-only imports or exports alone, which are erased at run time. Absent when there is none. */
+  typeOnly?: string[];
   /** Each value name the file imports by name from a project source file, as that file exports it (`import { a as b }` takes `a`): what an import of a name from its file is read from. Absent when it imports none. */
   names?: ImportedName[];
 }

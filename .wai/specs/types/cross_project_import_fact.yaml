@@ -7,7 +7,9 @@ description: >-
   does not export the name imported — a type-only import of another project is erased at run time,
   so nothing but a compiler notices, and the gate reads the file with one), or one that resolves,
   under each name it binds (`resolved`), which reaches into that project's code and is held to what
-  that project exports
+  that project exports. A namespace import binds the module itself, recorded as `*`, and beside it
+  each name the file reads off it (`ns.name`, `ns['name']`, a type `ns.Name`), as if it had imported
+  that name.
 subsystem: sdd_validator
 fields:
   - name: specifier
@@ -17,8 +19,9 @@ fields:
   - name: name
     type: string
     description: >-
-      The name imported from it that the module does not export; absent when the module itself does
-      not resolve
+      The name imported, `*` for the module a namespace import binds, or a name the file reads off
+      that namespace; on an import that resolves to nothing, the name the module does not export.
+      Absent for a side-effect import, and when the module itself does not resolve
     optional: true
   - name: project
     type: string
@@ -50,4 +53,4 @@ fields:
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-10-08T18:51:43.992Z'
-updatedAt: '2026-10-09T00:42:23.530Z'
+updatedAt: '2026-12-31T18:53:17.899Z'

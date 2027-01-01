@@ -9,6 +9,7 @@ import { createProjectRecord } from '../../src/server/projects.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
 import { read as readStamp } from '../../src/upgrade/adapters/stamp.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
+import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 import { writeProject, buildHostedFamily } from './hosted-family.js';
 
 // ---------------------------------------------------------------------------
@@ -121,6 +122,28 @@ describe('instance_upgrade.run', () => {
     expect(again.backup).toBeUndefined();
     expect(again.trees).toEqual([]);
     expect(backups()).toHaveLength(1);
+  });
+
+  it('a hosted family whose settings still say `designDepth: narratives` is upgraded at the start, every project of it', () => {
+    buildHostedFamily(dataDir);
+    const top = path.join(dataDir, 'projects', 'platform');
+    unstampFamily(top);
+    const configs = (fs.readdirSync(top, { recursive: true }) as string[])
+      .filter((f) => path.basename(f) === 'project.yaml' && path.basename(path.dirname(f)) === '.wai')
+      .map((f) => path.join(top, f));
+    expect(configs.length).toBeGreaterThan(1);
+    // Every configuration of the family holds the value: the top's, which declares the members, and theirs.
+    for (const file of configs) {
+      const doc = parseYaml(fs.readFileSync(file, 'utf-8')) as Record<string, unknown>;
+      fs.writeFileSync(file, serializeYaml({ ...doc, rules: { ...(doc.rules as object | undefined), designDepth: 'narratives' } }));
+    }
+    const report = run({ dataDir });
+    expect(report.trees.map((t) => t.failure)).toEqual([undefined]);
+    for (const file of configs) {
+      const doc = parseYaml(fs.readFileSync(file, 'utf-8')) as { waironMajor?: number; rules?: { designDepth?: string } };
+      expect([path.relative(top, file), doc.waironMajor, doc.rules?.designDepth]).toEqual([path.relative(top, file), WAIRON_MAJOR, 'implementations']);
+    }
+    expect(report.members?.applied).toBe(true);
   });
 
   it('registers the members an upgraded family declares', () => {

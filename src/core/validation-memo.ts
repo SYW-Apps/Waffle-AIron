@@ -123,10 +123,48 @@ function buildKey(): string {
   return buildKeyHeld;
 }
 
+/** The folder the result files of every project lie in. */
+function resultsFolder(): string {
+  return path.join(userCacheDir(), 'validation-results');
+}
+
 /** The result file of one project root, named by the sha256 of the resolved root. */
 function resultFilePath(root: string): string {
   const name = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 32);
-  return path.join(userCacheDir(), 'validation-results', `${name}.json`);
+  return path.join(resultsFolder(), `${name}.json`);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a result file may go unwritten before a later process removes it. */
+const RESULT_AGE_MS = 30 * DAY_MS;
+let oldResultsRemoved = false;
+
+/** Remove, once per process, each result file last written more than 30 days ago; nothing else. */
+function removeOldResults(): void {
+  if (oldResultsRemoved) return;
+  oldResultsRemoved = true;
+  try {
+    const folder = resultsFolder();
+    for (const name of files.list(folder)) {
+      if (!/^[0-9a-f]{32}\.json$/.test(name)) continue;
+      const file = path.join(folder, name);
+      const stat = files.statOrNull(file);
+      if (stat?.isFile() && Date.now() - stat.mtimeMs > RESULT_AGE_MS) files.removeFileLater(file);
+    }
+  } catch { /* left for a later process */ }
+}
+
+/**
+ * validation_result_file.renew — keep the root's results from counting as old:
+ * a file last written more than a day ago gets its own text written back. A
+ * root with no file is left without one. Never fails.
+ */
+export function renew(root: string): void {
+  try {
+    const file = resultFilePath(root);
+    const stat = files.statOrNull(file);
+    if (stat && Date.now() - stat.mtimeMs > DAY_MS) files.writeText(file, files.readText(file));
+  } catch { /* it ages */ }
 }
 
 /** The entries on the root file; a missing, unreadable or malformed file is none. */
@@ -164,6 +202,7 @@ export function filePut(root: string, entry: ValidationMemoEntry): void {
     const file = resultFilePath(root);
     files.ensureDir(path.dirname(file));
     files.writeText(file, JSON.stringify([{ ...entry, release: buildKey() }, ...kept].slice(0, MEMO_ENTRIES)));
+    removeOldResults();
   } catch { /* the next process validates */ }
 }
 
@@ -218,7 +257,9 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   } finally {
     files.closeReadTrace(headTrace);
   }
-  // Step 13: the options as a stable key, marked with the gate it answers.
+  // Step 13: results still in use do not count as old.
+  renew(root);
+  // Step 14: the options as a stable key, marked with the gate it answers.
   const optionsKey = `${gate}:${keyOf(normalized)}`;
   // Steps 14-17: this process memory.
   // An entry stands only while everything else its run looked at is as it was read.
@@ -248,7 +289,8 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   // of whose inputs — the fingerprints' reads included — moved since it was first
   // looked at answers for content no fingerprint names: either is answered, never
   // remembered. The identity proof comes last, after every digest.
-  if (!rememberable([headTrace, runTrace])) return result;
+  // A rehearsal's root is a private copy discarded after the run: never remembered.
+  if (normalized.rehearsal || !rememberable([headTrace, runTrace])) return result;
   // Steps 33-35: remember it in memory and on disk.
   const fresh: ValidationMemoEntry = {
     optionsKey, treeFingerprint, codeFingerprint, inputs, inputsFingerprint, result: structuredClone(result),
@@ -400,7 +442,7 @@ function packFiles(root: string, relative: string, found: string[]): void {
 
 /** The two argument forms the gate takes, read as one options object (as the gate reads them). */
 function normalizeOptions(options: RulesConfig | ValidationOptions | undefined, projectType: string): ValidationOptions {
-  const keys = ['scopeSubsystem', 'memberDepth', 'rules', 'projectType', 'extensions', 'treatAllAsComplete', 'family', 'packSelections'];
+  const keys = ['scopeSubsystem', 'memberDepth', 'rules', 'projectType', 'extensions', 'treatAllAsComplete', 'family', 'packSelections', 'rehearsal'];
   if (options && keys.some((k) => k in options)) {
     const opts = options as ValidationOptions;
     return { ...opts, projectType: opts.projectType ?? projectType };

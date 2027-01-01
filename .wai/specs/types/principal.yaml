@@ -56,26 +56,30 @@ fields:
       principal was authenticated by a key whose narrowing names projects (not '*'). Absent for a
       browser session, the master credential and an unnarrowed key. Unlike `projects`, it IS an
       authorization source: the key acts as its owner only within it, so every permission outside
-      the projects its entries cover is no, and the instance-admin bypass does not apply. An entry
-      covers its record and every member record whose parent chain climbs through it.
+      the projects its entries cover is no, whoever owns it: the instance-admin bypass does not
+      reach past them. Within them it holds what its owner holds, so a write key the built-in
+      administrator narrows to a project may do everything there, approving and locking included. An
+      entry covers its record and every member record whose parent chain climbs through it.
     optional: true
   - name: keyReadOnly
     type: bool
     description: >-
       Set when the principal was authenticated by a read-only key. An authorization source like
       keyNarrowing: every capability but project:read is no, with source key-read-only, whatever its
-      owner may do, and the instance-admin bypass does not apply.
+      owner may do. It reads what its owner reads, within its narrowing: an unnarrowed one of the
+      built-in administrator reads every project, and the instance-admin bypass gives it nothing
+      more.
     optional: true
 methods:
   - name: isInstanceAdmin
     signature: 'isInstanceAdmin(): boolean'
     returns: bool
     description: >-
-      Whether this principal holds the permission-rules bypass: its permissionSubject marks it
-      instanceAdmin and no key narrowing confines it (a key narrowed to projects, or a read-only
-      key, never holds the bypass, whoever owns it). Listings short-circuit on it to show the whole
-      instance.
+      Whether this principal holds the permission-rules bypass over the whole instance: its
+      permissionSubject marks it instanceAdmin and no key narrowing confines it (a key narrowed to
+      projects, or a read-only key, never holds it, whoever owns it; within its projects a narrowed
+      key still resolves as its owner). Listings short-circuit on it to show the whole instance.
     sourcePath: src/server/authorization.ts
 sourcePath: src/server/types.ts
 createdAt: '2026-07-04T12:44:18.529Z'
-updatedAt: '2026-10-27T22:54:39.901Z'
+updatedAt: '2026-12-31T18:53:19.389Z'

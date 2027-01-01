@@ -360,7 +360,7 @@ describe('tinkerer: lock messages say what they approve', () => {
     const status = await sb.run(['status'], dir);
     expectExit(status, 0);
     expect(status.all).toContain('Approval: nothing approvable yet');
-    expect(status.all).not.toContain('never approved (`wairon lock` approves the design)');
+    expect(status.all).not.toContain('not locked yet (`wairon lock` approves and locks the design)');
   });
 });
 

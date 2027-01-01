@@ -48,7 +48,7 @@ import {
 // the family checks), republished as the adapter's forward to the validator
 // portal.
 //
-// cli_validator_adapter.familyApprovals — the bound project's pin tree (its own
+// cli_validator_adapter.familyApprovals — the bound project's approvals (its own
 // approval state and each member's, each computed at that project's own root),
 // republished as the adapter's forward to the validator portal: the local lock
 // asks with depth 1, `wairon status` for every level.

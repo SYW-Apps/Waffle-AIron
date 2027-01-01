@@ -609,8 +609,17 @@ methods:
       refuses a delete that addresses no step, that a jump still targets, that a restated label or
       description does not match, or that would leave a region body standing without its header,
       honours `unset` and `[]` at each level, and resolves symbolic label references against the
-      merged numbering, a label in the delta replacing the stored number it twins. Names every path
-      the delta carried that the write did not act on — one the level's schema drops at a depth the
+      merged numbering, a label in the delta replacing the stored number it twins. An `unset` also
+      removes a leftover key: one the stored FILE holds and the level's schema does not know (an
+      implementation's retired `detail`), at the top level or on a method. It is answered as a
+      change and is enough on its own to make the write. On an implementation, a type, a component,
+      a subsystem or a contract it moves no approval, since their approved digest reads only the
+      keys the schema knows; on the L0 and on a group the digest covers the stored file as it
+      stands, so removing a key there re-opens the approval. An `unset` of a key neither the file
+      nor the schema has is named as not acted on, and so is one of a leftover key deeper than a
+      method (on a step, a param or an endpoint): it makes no write, and a write the rest of the
+      delta makes drops that key and names it in strippedKeys like any other. Names every path the
+      delta carried that the write did not act on — one the level's schema drops at a depth the
       permissive delta cannot refuse, or one whose value the stored spec already held; a prose
       signature written on a method that has params is named as derived instead — the signature text
       is derived from params and returns, so the note shows the derived text and says to change
@@ -789,8 +798,12 @@ methods:
         type: SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | ImplementationSpec | TypeSpec
         description: The spec to persist, of that kind
   - name: deleteSpec
-    description: Delete one spec document of the named kind through the loader. False when it was not there.
-    signature: 'deleteSpec(kind: WritableSpecKind, id: string): bool'
+    description: >-
+      Delete one spec document of the named kind through the loader. False when it was not there. A
+      dry run is refused exactly as the deletion would be (a home in a part read from git, a spec
+      outside a hosted request's write reach), answers whether the document is there and removes
+      nothing.
+    signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -799,6 +812,10 @@ methods:
       - name: id
         type: string
         description: The spec id
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
   - name: findChainingParent
     description: >-
       Walk up from a child root for the ancestor project that mounts it as a chained subsystem,
@@ -1561,25 +1578,56 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      A private copy of the bound project's tree in a temporary folder — its .wai (the specs, the
-      configuration, the lock record and pins, the rules; never the generated outputs, the context,
-      a transaction or the write lock) a specs folder configured outside it, and the folder of each
-      local part it declares (a contained one, or a sibling beside it), copied to the same place
-      relative to the copy so the part's declared source still finds it — a part read from a git
-      checkout is not copied, since nothing writes to it — for a write to be rehearsed on, its
-      result judged, and the copy discarded. Answers the copy's root.
+      A private copy, in a temporary folder, for a write to be rehearsed on, its result judged, and
+      the copy discarded. It carries every project the scan reads live
+      (spec_loader.listProjectRoots): the bound project, each member read where it lies, each path
+      external (a sibling, or a parent and its members), and each one's local parts. Of each it
+      holds the .wai (the specs, the configuration, the lock record and pins, the rules; never the
+      generated outputs, the context, the local state in .local, a transaction or the write lock,
+      save one the configured specs folder, or the bound project's catalogue folder, lies in) and
+      the specs folder it configures outside it, and of the bound project its catalogue folder
+      outside .wai too; one whose folder holds no .wai is an empty folder in the copy. Each lies in
+      a folder of its drive (or network share), as deep as it lies below that drive's root and under
+      its real folder names.
+
+
+      Where a specs path, the bound project's catalogue path, a part's source or a project's source,
+      read in the copy as written, would not lead to what the copy carries for it, the copy's
+      configuration names the carried folder instead. What the scan does not follow is judged as in
+      the real tree: a git, hosted or staged source through its pin, which the copy holds, and a
+      part read from a git checkout from that checkout. The extension packs stay as written and are
+      never loaded from the copy, which may lack what their code requires: its judgements are handed
+      the packs loaded at the real root. One limit: the parent of a part opened alone is not
+      carried, though that part's judgement loads the parent's packs itself and reads the parent's
+      catalogue, both from the part's root. In the copy a pack may not load and the catalogue reads
+      as empty.
+
+
+      No rehearsed write reaches a real file, and neither does discarding the copy: a link is
+      followed and what it points at copied. Three kinds of link are left out, with what only they
+      reach: one inside a specs folder, since the spec scan follows none there (a specs folder that
+      is itself a link is followed); one that leads to a folder it lies in, however far above it, or
+      to a folder already being copied on the way to it, since following it would never end; and one
+      whose target is gone. A copy that fails part way is removed before the failure is answered.
+
+
+      The cost: a rehearsal reads and copies every project the scan reads. Answers the bound
+      project's root in the copy.
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
     effect: write
   - name: discardRehearsal
-    description: Remove a copy rehearsalCopy made, whatever the rehearsal did in it. Nothing else is touched.
+    description: >-
+      Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the folder directly in the
+      system's temporary folder that holds it, the other projects' copies included, however deep the
+      bound project's root lies in it. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
       - name: directory
         type: string
-        description: The copy's root, as rehearsalCopy answered it
+        description: The bound project's root in the copy, as rehearsalCopy answered it
     effect: write
   - name: renameGroup
     description: >-
@@ -1966,18 +2014,27 @@ methods:
       Plan, and with apply write, the retirement of the narrative `detail` dial from the bound
       project's own tree. How far a method's design goes is read from what is written, so the dial
       is gone: every implementation whose stored file holds `detail` — on the implementation, on a
-      method, or both — is re-saved through the ordinary writer without it, a design change that
-      re-opens its approval for one re-lock; and a subsystem whose designDepth is `narratives` gets
-      `implementations`, which now means the same. A rules.designDepth of `narratives` in
-      project.yaml is reported for its author and never written here. The keys are read from each
-      stored file, since the loader no longer knows them (until this runs, it reports each `detail`
+      method, or both — is re-saved through the ordinary writer without it, which leaves its
+      approval standing: the approved digest reads only the keys the schema knows, and `detail` is
+      none of them; and a design depth of `narratives`, a subsystem's designDepth or the
+      project-wide rules.designDepth in project.yaml, becomes `implementations`, which now means the
+      same but is what the approval covers (the subsystem's spec, or the project's rules), so that
+      one change re-opens the approval for one re-lock. The project-wide depth is moved first and
+      needs no readable configuration, since `narratives` there is what makes the configuration
+      unreadable: a caller runs this before it first reads the configuration. A configuration
+      refused for another reason, whether or not it held that value, ends an applied run there: no
+      spec written, and that refusal left to the caller's own read. The old values are read from the
+      stored files, since the loader no longer knows them (until this runs, it reports each `detail`
       key as an unknown key whose hint names `wairon doctor --fix`). Narrative steps are never
-      rewritten and never deleted: each method with written steps that was not binding before —
-      neither the method nor its implementation stated full or calls-only, so its steps bound only
-      the collaborators they named — is listed, because its steps are now the whole list of what it
-      calls and its author decides whether they are, or deletes them to leave the method open.
-      Idempotent: after an applied run no stored spec file holds the key and no subsystem's depth is
-      `narratives`. Without apply nothing is written.
+      rewritten and never deleted: each method with written steps that was not binding before is
+      listed, because its steps are now the whole list of what it calls and its author decides
+      whether they are, or deletes them to leave the method open. Not binding is a method whose
+      stored detail — its own, which decided for it, else its implementation's — is neither full nor
+      calls-only, since its steps bound only the collaborators they named: in a tree an earlier
+      major wrote each such method, a file that holds no `detail` at all included; in a tree of this
+      major only one in a file that still holds the key. Idempotent: after an applied run over a
+      configuration that reads no stored spec file holds the key and no design depth, a subsystem's
+      or the project's, is `narratives`. Without apply nothing is written.
     signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
     returns: detail_retirement
     params:
@@ -2133,4 +2190,4 @@ methods:
       - icore_orchestrator.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T21:04:51.792Z'
+updatedAt: '2026-12-31T18:33:29.952Z'

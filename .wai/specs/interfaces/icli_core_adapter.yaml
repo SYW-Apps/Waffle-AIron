@@ -424,7 +424,9 @@ methods:
     params:
       - name: approvals
         type: list<ProjectApproval>
-        description: The pin tree from the validator adapter's familyApprovals
+        description: >-
+          The approvals from the validator adapter's familyApprovals: the root's own state and each
+          member's
         optional: true
     guarantees:
       - idempotent
@@ -875,4 +877,4 @@ methods:
         description: Write the fold; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-23T20:20:41.049Z'
+updatedAt: '2026-12-31T19:52:31.384Z'

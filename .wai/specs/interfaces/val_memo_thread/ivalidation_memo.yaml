@@ -9,7 +9,8 @@ description: >-
   after every digest the entry carries was taken, the identity it had then (its inode, size,
   modification and change times, or its absence; a folder by its entries). Since every write moves
   an identity, a write undone included, the entry's fingerprints then name exactly the content the
-  run read, and an edit A -> B -> A is remembered only when no read saw B. The compiler reads
+  run read, and an edit A -> B -> A is remembered only when no read saw B. A run marked a rehearsal
+  (validation_options.rehearsal) is never remembered, in memory or on disk. The compiler reads
   through the files adapter too — the sources, each tsconfig and every config its `extends` chain
   names, package manifests, type roots, lib files and module resolution's probes — so its reads are
   traced like every other; of a tsconfig's include walk only the folders the compiler's matcher
@@ -61,4 +62,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-11-07T15:06:32.115Z'
-updatedAt: '2026-12-25T20:43:41.196Z'
+updatedAt: '2026-12-26T14:09:12.918Z'

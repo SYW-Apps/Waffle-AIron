@@ -1,8 +1,16 @@
 id: iupgrade_core_adapter
 name: Upgrade Core Adapter Contract
 description: >-
-  The sdd_core rewrites the v5 to v6 step reaches until their bodies move into it, each bound to the
-  root the caller bound. Every method forwards.
+  What the upgrade asks of sdd_core and sdd_validator, each at the root the caller bound: a
+  project's rehearsal copy, or its live root. Every method forwards, under a reading of the wairon 6
+  configuration bound for the call: a rules.designDepth of `narratives`, the one value of a
+  project's configuration that wairon 6 accepted and wairon 7's schema refuses, reads as
+  `implementations`, which now means the same. So an older root's configuration, its family's
+  members and its packs are read, not taken for absent, before the step has moved the value, and an
+  approval is compared with the policy the upgraded tree will have. The reading covers the project's
+  own configuration only: a pack whose profile still says `narratives` is refused under it as
+  anywhere else, since it is the pack author's to change. The reading itself writes nothing; a
+  configuration change the step writes under it is saved in the form it read.
 component: upgrade_core_adapter
 methods:
   - name: findLegacySpecFiles
@@ -38,8 +46,9 @@ methods:
     effect: read
   - name: resolvedPacks
     description: >-
-      Forward to validator_portal.resolvedPacks: the selected packs as they resolve now, recorded in
-      the new inputs lock
+      Forward to validator_portal.resolvedPacks: the selected packs as they resolve now at the bound
+      root (a project's live root during an upgrade, since a rehearsal copy may lack them), recorded
+      in the new inputs lock
     signature: 'resolvedPacks(): map<string, LockedPack>'
     returns: map<string, LockedPack>
     params: []
@@ -59,10 +68,10 @@ methods:
     effect: read
   - name: listRules
     description: >-
-      The rules the validator runs, so the plan can set aside those that judge code, which a
-      rehearsal copy without code cannot judge.
+      The rules the validator runs, the bound root's packs' among them, so the plan can set aside
+      those that judge code, which a rehearsal copy without code cannot judge.
     signatureFrom: validator_portal.listRules
-    effect: none
+    effect: read
   - name: resolveExternals
     description: >-
       Forward to spec_tree_portal.resolveExternals: the bound project's declared externals each
@@ -124,13 +133,14 @@ methods:
         description: Write the fold; false plans without writing
   - name: loadProjectExtensions
     description: >-
-      Forward to extension_portal.loadProjectExtensions: the packs as they load at the bound
-      (rehearsal) root, from which the v6-to-v7 step re-takes wairon 6's packs part to prove the
-      pack selection an approval was taken under
+      Forward to extension_portal.loadProjectExtensions: the packs as they load at the bound root,
+      always a project's live root during an upgrade, since a rehearsal copy may lack them. The
+      v6-to-v7 step re-takes wairon 6's packs part from them, to prove the pack selection an
+      approval was taken under, and the plan judges that project's copy with them
     signature: 'loadProjectExtensions(): LoadedExtensions'
     returns: LoadedExtensions
     params: []
     effect: read
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-24T20:25:15.491Z'
+updatedAt: '2026-12-26T17:37:17.276Z'

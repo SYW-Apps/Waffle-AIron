@@ -143,7 +143,8 @@ methods:
     description: >-
       Delete one spec document of the named kind through the file store, and invalidate the index
       cache. Answers false when no such document existed. The L0 cannot be deleted: a kind of system
-      is refused.
+      is refused. A dry run is refused exactly as the deletion would be, answers whether the
+      document is there and removes nothing.
     signatureFrom: spec_file_store.delete
     effect: write
   - name: resolveSubsystemExports
@@ -387,4 +388,4 @@ methods:
       - ispec_loader.releaseRoot
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-25T21:04:44.119Z'
+updatedAt: '2026-12-26T16:07:14.783Z'

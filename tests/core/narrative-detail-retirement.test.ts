@@ -3,15 +3,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { getImplementationPath, getSubsystemPath, invalidateSpecCache, saveSpec } from '../../src/core/specs.js';
+import { getImplementationPath, getSubsystemPath, invalidateSpecCache, loadSubsystemSpecs, saveSpec } from '../../src/core/specs.js';
+import { projectConfigRepository } from '../../src/config/project-config.js';
 import { provisionProject } from '../../src/core/provision.js';
 import { retireNarrativeDetail } from '../../src/core/narrative-repair.js';
 import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 
 // ---------------------------------------------------------------------------
 // core_orchestrator.retireNarrativeDetail: the stored `detail` dial leaves the
-// implementations, designDepth `narratives` becomes `implementations`, and
-// rules.designDepth is reported, never written.
+// implementations, and designDepth `narratives` becomes `implementations`, a
+// subsystem's and the project-wide rules.designDepth, the last moved first since
+// the configuration does not read while it holds the old value.
 // ---------------------------------------------------------------------------
 
 const now = '2026-12-07T00:00:00.000Z';
@@ -79,6 +81,7 @@ function project(options: Options = {}): string {
 
 const implFile = (): Record<string, unknown> => parseYaml(fs.readFileSync(getImplementationPath('pg', 'ipg'), 'utf8')) as Record<string, unknown>;
 const subFile = (): Record<string, unknown> => parseYaml(fs.readFileSync(getSubsystemPath('orders'), 'utf8')) as Record<string, unknown>;
+const configText = (root: string): string => fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8');
 const methodsOf = (): Array<Record<string, unknown>> => implFile().methods as Array<Record<string, unknown>>;
 
 describe('core_orchestrator.retireNarrativeDetail', () => {
@@ -108,6 +111,11 @@ describe('core_orchestrator.retireNarrativeDetail', () => {
     expect(plan.nowBinding).toEqual(['pg.run']);
   });
 
+  it('lists a method that stated intent itself, under an implementation that stated full: its own value decided', () => {
+    project({ implDetail: 'full', methodDetail: { stop: 'intent' } });
+    expect(retireNarrativeDetail(false).nowBinding).toEqual(['pg.stop']);
+  });
+
   it('moves a subsystem designDepth narratives to implementations', () => {
     project({ depth: 'narratives' });
     const plan = retireNarrativeDetail(false);
@@ -120,12 +128,51 @@ describe('core_orchestrator.retireNarrativeDetail', () => {
     expect(subFile().id).toBe('orders');
   });
 
-  it('reports rules.designDepth narratives without writing project.yaml', () => {
-    const root = project({ rulesDepth: 'narratives' });
-    const before = fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8');
+  it('moves rules.designDepth narratives in project.yaml first, and the specs with it', () => {
+    const root = project({ rulesDepth: 'narratives', implDetail: 'full', depth: 'narratives' });
+    const before = configText(root);
+    const plan = retireNarrativeDetail(false);
+    expect(plan).toMatchObject({ applied: false, rulesDepthNarratives: true, rewritten: ['pg'], depthsMoved: ['orders'] });
+    expect(configText(root)).toBe(before);
     const done = retireNarrativeDetail(true);
-    expect(done.rulesDepthNarratives).toBe(true);
-    expect(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')).toBe(before);
+    expect(done).toMatchObject({ applied: true, rulesDepthNarratives: true, rewritten: ['pg'], depthsMoved: ['orders'] });
+    // Only the value moved: every other character of the file stands.
+    expect(configText(root)).toBe(before.replace('designDepth: narratives', 'designDepth: implementations'));
+    // What was read before the move is not served after it.
+    expect(projectConfigRepository.load()?.rules.designDepth).toBe('implementations');
+    expect(loadSubsystemSpecs().find((s) => s.id === 'orders')?.designDepth).toBe('implementations');
+    expect(retireNarrativeDetail(true)).toEqual({ applied: true, rewritten: [], nowBinding: [], depthsMoved: [], rulesDepthNarratives: false });
+  });
+
+  it('leaves every spec alone where the configuration is refused for another reason, the moved depth kept', () => {
+    for (const rulesDepth of ['narratives', undefined]) {
+      const root = project({ rulesDepth, implDetail: 'full', depth: 'narratives' });
+      fs.appendFileSync(path.join(root, '.wai', 'project.yaml'), 'stages: x\n');
+      const [impl, sub] = [fs.readFileSync(getImplementationPath('pg', 'ipg'), 'utf8'), fs.readFileSync(getSubsystemPath('orders'), 'utf8')];
+      expect(retireNarrativeDetail(true)).toEqual({ applied: true, rewritten: [], nowBinding: [], depthsMoved: [], rulesDepthNarratives: rulesDepth !== undefined });
+      expect(fs.readFileSync(getImplementationPath('pg', 'ipg'), 'utf8')).toBe(impl);
+      expect(fs.readFileSync(getSubsystemPath('orders'), 'utf8')).toBe(sub);
+      // The caller's own read names what is left to correct, and only that.
+      expect(() => projectConfigRepository.load()).toThrow(/^Invalid \.wai\/project\.yaml: stages: Expected array, received string\n/);
+    }
+  });
+
+  it('a project.yaml that is no YAML moves nothing and throws nothing: the caller reads why', () => {
+    const root = project({ implDetail: 'full' });
+    fs.appendFileSync(path.join(root, '.wai', 'project.yaml'), 'name: twice\n');
+    expect(retireNarrativeDetail(true)).toEqual({ applied: true, rewritten: [], nowBinding: [], depthsMoved: [], rulesDepthNarratives: false });
+    expect(implFile().detail).toBe('full');
+  });
+
+  it('finds a refused subsystem in the specs folder the configuration names', () => {
+    const root = project({ depth: 'narratives' });
+    fs.renameSync(path.join(root, '.wai', 'specs'), path.join(root, 'design'));
+    const config = path.join(root, '.wai', 'project.yaml');
+    const stored = parseYaml(fs.readFileSync(config, 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(config, serializeYaml({ ...stored, paths: { specsDir: 'design' } }));
+    invalidateSpecCache();
+    expect(retireNarrativeDetail(true).depthsMoved).toEqual(['orders']);
+    expect(subFile().designDepth).toBe('implementations');
   });
 
   it('a dry run writes nothing', () => {

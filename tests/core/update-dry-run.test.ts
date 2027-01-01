@@ -200,7 +200,7 @@ describe('an update names the delta paths it did not act on', () => {
     seed();
     updateSpec('component', 'flow_comp', { basePath: '/v1' });
     const report = updateSpec('component', 'flow_comp', { unset: ['basePath', 'variant'] });
-    expect(report.ineffective).toEqual(['variant — unset named a field the stored spec did not have']);
+    expect(report.ineffective).toEqual(['variant — the stored spec, as wairon reads it, has no such field to unset (a key only its file holds goes with the next write that changes this spec)']);
     expect(report.changes.map(c => c.path)).toEqual(['basePath']);
   });
 

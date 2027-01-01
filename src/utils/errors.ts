@@ -10,6 +10,17 @@ export class WaironError extends Error {
 }
 
 /**
+ * The extension packs could not be loaded at all, so nothing can be said about
+ * which apply: whoever records them keeps the recorded ones.
+ */
+export class PacksNotLoaded extends WaironError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PacksNotLoaded';
+  }
+}
+
+/**
  * Thrown when a YAML file does not parse (a duplicated key, a bad indent):
  * one line naming the file, the line and — when the error is about one — the
  * key, e.g. `.wai/project.yaml:33: duplicated mapping key "rules"`. A
@@ -29,6 +40,35 @@ export class YamlSyntaxError extends WaironError {
     super(`${where}${reason}${key !== undefined ? ` "${key}"` : ''}${advice} (the YAML does not parse, so nothing in it was read)`);
     this.name = 'YamlSyntaxError';
   }
+}
+
+/** One field of a configuration its schema refused: the dotted path, and what it takes. */
+export interface RefusedField {
+  path: string;
+  reason: string;
+}
+
+/** Refused fields as one line, `<path>: <reason>` each: never the schema's own issue list. */
+export function refusedFieldsText(fields: RefusedField[]): string {
+  return fields.map((f) => `${f.path}: ${f.reason}`).join('; ');
+}
+
+/**
+ * Thrown when a .wai/project.yaml parses but its schema refuses it: the
+ * project root and each refused field with the reason, in the message and by
+ * itself, so whoever reports it knows what to change.
+ */
+export class InvalidProjectConfigError extends WaironError {
+  constructor(readonly fields: RefusedField[], readonly root: string) {
+    super(`Invalid .wai/project.yaml: ${refusedFieldsText(fields)}\n(project root: ${root})`);
+    this.name = 'InvalidProjectConfigError';
+  }
+}
+
+/** Why a configuration could not be read, for a line that already names whose it is: each refused field, or the failure's own words. */
+export function configRefusalText(failure: unknown): string {
+  if (failure instanceof InvalidProjectConfigError) return refusedFieldsText(failure.fields);
+  return failure instanceof Error ? failure.message : String(failure);
 }
 
 /**

@@ -1049,3 +1049,16 @@ describe('a call step on a component whose code has not begun', () => {
     ].join('\n')), CALL_CODES)).toEqual([]);
   });
 });
+
+// ---- a default is an `=` outside every bracket -------------------------------
+
+describe('a Python parameter whose annotation holds a keyword argument', () => {
+  it('is required unless it is assigned a default itself', () => {
+    const optionality = (parameter: string): string[] => codes(
+      dispatchTree(py(['async def dispatch_parcel(self, ' + parameter + ') -> str:', ...PY_DISPATCH_BODY.slice(1)]), true), ['PARAM_OPTIONALITY']);
+    expect(optionality('parcel_id: str')).toEqual([]);
+    expect(optionality('parcel_id: Annotated[str, Body(alias="parcelId")]')).toEqual([]);
+    expect(optionality('parcel_id: str = ""')).toHaveLength(1);
+    expect(optionality('parcel_id: Annotated[str, Body(alias="parcelId")] = ""')).toHaveLength(1);
+  });
+});

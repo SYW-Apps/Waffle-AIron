@@ -187,52 +187,82 @@ methods:
       literal typed as that port wires into it (a composition root's `threshold: { isBreach }`, read
       in a file that imports the run's files though no spec names it), or what the target forwards
       to by identity — whatever the receiver's spelling (a type-only or `export *` barrel, a port
-      declared in a shared module, a dependency bag typed inline); a claim it does not land keeps
-      the shape tier's answer, since the checker's landing on a declaration says what a receiver is
-      TYPED as, never where the call went instead. N:1 identity — a caller that IS the target — is
-      judged on the body, the same anchor in the same file, never on a shared name: a Portal method
-      forwarding to a same-named Orchestrator method elsewhere must make that call. Converse: a call
-      that resolves to a modelled method of ANOTHER component in the SAME file crosses a component
-      boundary while looking local, so the method must claim it — in a step or in `calls`
-      (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a same-file private helper
-      is no modelled method and is never reported; a function forwarding by identity to a modelled
-      method written in another file IS that method, so what it calls is that method's subject. And
-      a call — or a reference the code takes as a value — that the TypeScript type checker resolves
-      into ANOTHER file, onto a write- or lifecycle-effect contract method of another component, or,
-      from a Portal method whose body is its own, onto a verb of an Orchestrator, Supervisor or
-      Actor whose effect is a write — declared (write, lifecycle or io), or, where its contract
-      declares none, read off the verb's own narrative transitively: a call step or declared call
-      reaching a method that changes state makes it a write, only reads or none a read, and a verb
-      that settles nothing (no narrative and no declared calls, a dispatch step, a target outside
-      this tree, a non-workflow method declaring no effect) is reported as an unnarrated call whose
-      effect is undeclared, never as a write (a Portal changes state only by dispatching to such a
-      verb, so its narrative is the list of those it may reach), that the method claims nowhere is a
-      mutation the design says the method never makes (UNDECLARED_WRITE_CALL): narrate it, declare
-      it in `calls`, or remove it — judged in the bodies the method's function reaches and in the
-      UNOWNED code they call (a function in a file no component realizes, or one that is none of its
-      file's components' modelled methods, read as if inlined at the call site, transitively to a
-      bounded depth, the finding naming the hops — but a member of the CLASS a workflow component
-      (Orchestrator, Supervisor, Actor) is realized by, one of the classes holding its modelled
-      methods, is that component's code even where its contract does not declare it, so the walk
-      stops there (it stops, too, at the entry another Portal names as its `router`, which is that
-      Portal's code and answers to that Portal's narrative, never to the caller's; that stop reports
-      nothing): a claim the function answers by calling such a member in place of the claimed method
-      is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape a rename made in
-      the code alone leaves, and a Portal's call to one no missed claim names is an unnarrated call
-      to a method whose effect no narrative settles, never read through its body as the Portal's own
-      write), never for a Portal's call into a data component (PORTAL_WRITE_SHORTCUT_IN_CODE's
-      subject), and only where a type checker was loaded. A call there the checker cannot follow, or
-      a member read by name off such a receiver and taken as a value (`const f = (store as
-      any).save; f(x)`) — its receiver typed any or unknown however it came to be (a cast, an
-      untyped or any-typed parameter of a closure, a function result typed any), cast to either or
-      to an index signature, typed by an index signature naming no member of that name, or its
-      member picked by a computed key — under the name of such a write the method claims nowhere
-      (where the checker recorded the receiver's original type — every cast, non-null mark and
-      parenthesis taken off, an `await (x)` written outside an async function read as the x it
-      means, nullability set aside so an optional field is the class it holds, a name bound once by
-      a const read through its initializer, and an interface or shape no class realizes landing on
-      the file declaring it — a write of the component that type lands on, any of its writes when a
-      computed key names none; else a write of that name in the method's own subsystem or one its
+      declared in a shared module, a dependency bag typed inline). A landing reached only through a
+      member of another component's class, of any stereotype, whose contract does not declare that
+      member, does not realize a claim: the function calls that component instead. So, when no other
+      call realizes the claim, it is CALL_STEP_UNREALIZED, naming the member the code calls and
+      saying that its component's contract does not declare it — a claim on
+      `catalog_store.addDownloads` is not met by calling a `CatalogRegistry.addDownloads` that
+      catalog_registry's contract no longer declares, though that member calls the store. Two
+      answers name no member: a member called through a port (an interface its class implements)
+      under the claimed name is CALL_ORIGIN_UNRESOLVED, since the checker's landings then hold the
+      interface's own declaration too; and a member of an Orchestrator's, Supervisor's or Actor's
+      class called under another name than the claimed one, where the walk stops at that member and
+      nothing past it is read, is named only when the class is the claimed component's own. Among
+      the calls it reads it accuses only what is certain, so these are accepted, as limits: a member
+      written in the calling method's OWN file, read as a helper of that file by its name alone, so
+      the same-named helpers of two classes there are read as one and a call either makes counts,
+      and so are the method's own body and a namesake of it where the code does not settle which of
+      them the method is (no exportedVia, and several bodies of the name), or where that body
+      reaches the namesake, directly or through same-file helpers (a method that calls itself
+      reaches its own name, so it is read with its namesake too); any member of the other
+      stereotypes' classes in a file two components share, where a landing is matched by file and
+      name alone (a claimed name both contracts declare included), while the walk stops at an
+      Orchestrator's, Supervisor's or Actor's undeclared member in such a file too, so a claim met
+      only through one is reported there; and an undeclared member the class inherits from a base
+      class holding none of its component's modelled methods, wherever that base class is written,
+      read through as unowned code. One older limit goes the other way: a claimed call is not read
+      when it is made only inside a same-file helper the function hands over as a value
+      (`ids.forEach(count)`, `ids.forEach(this.count)`), or only in a function of an unowned module
+      that a same-file helper class or object calls, so that claim is reported although the call is
+      made. A module function that belongs to no class is an unowned helper, still read through. A
+      claim the checker does not land keeps the shape tier's answer, since the checker's landing on
+      a declaration says what a receiver is TYPED as, never where the call went instead. N:1
+      identity — a caller that IS the target — is judged on the body, the same anchor in the same
+      file, never on a shared name: a Portal method forwarding to a same-named Orchestrator method
+      elsewhere must make that call. Converse: a call that resolves to a modelled method of ANOTHER
+      component in the SAME file crosses a component boundary while looking local, so the method
+      must claim it — in a step or in `calls` (UNDECLARED_COLOCATED_CALL) — judged on the proven
+      tier alone, and a same-file private helper is no modelled method and is never reported; a
+      function forwarding by identity to a modelled method written in another file IS that method,
+      so what it calls is that method's subject. And a call — or a reference the code takes as a
+      value — that the TypeScript type checker resolves into ANOTHER file, onto a write- or
+      lifecycle-effect contract method of another component, or, from a Portal method whose body is
+      its own, onto a verb of an Orchestrator, Supervisor or Actor whose effect is a write —
+      declared (write, lifecycle or io), or, where its contract declares none, read off the verb's
+      own narrative transitively: a call step or declared call reaching a method that changes state
+      makes it a write, only reads or none a read, and a verb that settles nothing (no narrative and
+      no declared calls, a dispatch step, a target outside this tree, a non-workflow method
+      declaring no effect) is reported as an unnarrated call whose effect is undeclared, never as a
+      write (a Portal changes state only by dispatching to such a verb, so its narrative is the list
+      of those it may reach), that the method claims nowhere is a mutation the design says the
+      method never makes (UNDECLARED_WRITE_CALL): narrate it, declare it in `calls`, or remove it —
+      judged in the bodies the method's function reaches and in the UNOWNED code they call (a
+      function in a file no component realizes, or one that is none of its file's components'
+      modelled methods, read as if inlined at the call site, transitively to a bounded depth, the
+      finding naming the hops — but a member of the CLASS a workflow component (Orchestrator,
+      Supervisor, Actor) is realized by, one of the classes holding its modelled methods, is that
+      component's code even where its contract does not declare it, so the walk stops there, where
+      on a component of any other stereotype it reads on, since a write made past such a member is
+      the caller's to narrate (it stops, too, at the entry another Portal names as its `router`,
+      which is that Portal's code and answers to that Portal's narrative, never to the caller's;
+      that stop reports nothing): a claim the function answers by calling such a member in place of
+      the claimed method is CALL_STEP_UNREALIZED naming the method the code calls instead, the shape
+      a rename made in the code alone leaves, and a Portal's call to one no missed claim names is an
+      unnarrated call to a method whose effect no narrative settles, never read through its body as
+      the Portal's own write), never for a Portal's call into a data component
+      (PORTAL_WRITE_SHORTCUT_IN_CODE's subject), and only where a type checker was loaded. A call
+      there the checker cannot follow, or a member read by name off such a receiver and taken as a
+      value (`const f = (store as any).save; f(x)`) — its receiver typed any or unknown however it
+      came to be (a cast, an untyped or any-typed parameter of a closure, a function result typed
+      any), cast to either or to an index signature, typed by an index signature naming no member of
+      that name, or its member picked by a computed key — under the name of such a write the method
+      claims nowhere (where the checker recorded the receiver's original type — every cast, non-null
+      mark and parenthesis taken off, an `await (x)` written outside an async function read as the x
+      it means, nullability set aside so an optional field is the class it holds, a name bound once
+      by a const read through its initializer, and an interface or shape no class realizes landing
+      on the file declaring it — a write of the component that type lands on, any of its writes when
+      a computed key names none; else a write of that name in the method's own subsystem or one its
       component depends into — the design's write set, which a data component whose code is still
       planned has too; a receiver landing only on the caller's own file, a port it declares for
       itself, leaves it to that name as well) fails closed as CALL_ORIGIN_UNRESOLVED: neither proven
@@ -268,16 +298,17 @@ methods:
       is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a notice
       naming each one, so every route is seen and none fails the gate. One call landing on several
       components (a function they share by identity) is said once, under a component the design
-      routes to. A port the method calls a claimed target through (an interface no class realizes,
-      as a collaborator whose code is planned or in another project is typed) is that target's
-      component, so another verb called on it is a call into the same component, said even where its
-      contract does not declare the verb. Neither finding judges a call made inside a helper the
-      function calls (one statement, one local step), a call to a component the design does not list
-      as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write
-      said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read
-      its calls (Python), a claim is judged forward by name, by absence only: it is realized by any
-      call of the function (closed over everything it reaches) under a name the target is realized
-      by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
+      routes to. A port the method calls a claimed target through (an interface this project's own
+      code declares and no class realizes, as a collaborator whose code is planned or in another
+      project is typed) is that target's component, so another verb called on it is a call into the
+      same component, said even where its contract does not declare the verb. Neither finding judges
+      a call made inside a helper the function calls (one statement, one local step), a call to a
+      component the design does not list as a dependency at all (whether that edge is owed is
+      dependency-conformance's to judge), or a reference taken as a value; a write said as one is
+      UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read its calls
+      (Python), a claim is judged forward by name, by absence only: it is realized by any call of
+      the function (closed over everything it reaches) under a name the target is realized by,
+      whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
       name (a target in another language, or with no file, is not judged; one whose code has not
       begun is judged all the same, since the caller's code exists and a call it makes under none of
       those names is missing whatever the target's state); and the call sites of the method's body,
@@ -307,7 +338,9 @@ methods:
         severity: warning
         summary: >-
           Narrative call step or declared call realized by no call that resolves to the target
-          method's own source file — the call is absent, or it lands in another module
+          method's own source file — the call is absent, it lands in another module, or the function
+          calls a member of another component's class instead, which that component's contract does
+          not declare
       - code: CALL_ORIGIN_UNRESOLVED
         severity: warning
         summary: >-
@@ -359,8 +392,12 @@ methods:
           A method that states its calls — written narrative steps, or declared calls — calls a
           contract method of another component that neither a narrative step nor a declared call
           names: the narrative a brief and a review read as the list of what the method calls is
-          not. A call into code no contract declares (a function in a file no spec names, a helper
-          no contract lists) is not seen, so a count of this finding is a lower bound
+          not. Of a call that lands in another project's code, no component of that project is
+          accused (CALL_TARGET_UNJUDGED says it), while a landing on a component of this project is
+          judged as on any other call; one through this project's own port, where a claim goes
+          through that port, is judged as that claim's target. A call into code no contract declares
+          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
+          of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -375,7 +412,12 @@ methods:
           A narrative call step or declared call naming another project's component (alias::name):
           the function makes the call by name, but this project's gate does not read that project's
           code, so where the call lands is not judged here. A claimed call made under none of the
-          target's names is CALL_STEP_UNREALIZED
+          target's names is CALL_STEP_UNREALIZED. Said the other way round too: a call the function
+          makes into another project's code, under the name of a verb that project exports, where no
+          narrative step or declared call names a method of that name, or of the name the call is
+          written with, on any component; a call inside a helper, a function taken as a value, a
+          file no type checker reads (Python, Rust), a library that is not on disk or whose types do
+          not resolve, and one copied into node_modules are not seen
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
@@ -591,9 +633,10 @@ methods:
         severity: warning
         summary: >-
           A source file imports a name from ANOTHER project's source that the project does not
-          export — code reaching into its internals past its surface, which no pin and no binding
-          compares (a write into its Store through it included); a declared binding module is the
-          sanctioned place for that reach
+          export, or reads one off a namespace import of its package (`ns.name`, `ns['name']`; not
+          one destructured or read off another name for it) — code reaching into its internals past
+          its surface, which no pin and no binding compares (a write into its Store through it
+          included); a declared binding module is the sanctioned place for that reach
       - code: CROSS_PROJECT_IMPORT_UNRESOLVED
         severity: warning
         summary: >-
@@ -652,12 +695,13 @@ methods:
   - name: integrationSimWiring
     description: >-
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
-      transitively over the analyzed module set, exact grade only — must reach at least one of the
-      component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (a dependency whose implementations reach an
-      external system that is not a runtime entry is exempt: its contract-faithful fake stands in
-      for the external system and is sanctioned; a reach of a runtime entry documents the stack and
-      exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.
+      transitively over the analyzed module set and the project files its imports pull in that no
+      spec names, exact grade only — must reach at least one of the component's own source modules
+      (its implementation's or a method's) and at least one source module of each direct
+      dependsOn/owns component (a dependency whose implementations reach an external system that is
+      not a runtime entry is exempt: its contract-faithful fake stands in for the external system
+      and is sanctioned; a reach of a runtime entry documents the stack and exempts nothing).
+      Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1724,22 +1768,24 @@ methods:
       unbound (two lazy loads disagree on it, or the file declares a function of that name). Which
       components are judged: a pure or read Orchestrator always (pure logic takes the value as a
       parameter, read logic depends on the port); a workflow Orchestrator or an Actor only when the
-      project has an Adapter whose variant is clock, and a time read's message then names that
-      Adapter. The files judged are those the component's implementations and their methods name,
-      unless the conformance dial is off, and a file also mapped to a non-logic component is exempt
-      (N:1 collapse, as hidden-state) — so src/server/instance.ts, a file of sdd_host's
-      instance-identity data components, is matched but not judged. A file mapped to several logic
-      components reports on a judged one: of the mapped components whose kind gets them judged (a
-      pure or read Orchestrator; a workflow Orchestrator or an Actor only when a clock-variant
-      Adapter exists), the one with the lowest id, on its implementation mapping the file, and the
-      fix follows that component's kind — never a component the rule would not judge. Judged
-      wherever the file's facts carry call sites; a file read without them is not judged. The
-      finding is carryable: it measures this project's code against its design. On wairon's own tree
-      the rule flags its own read and pure logic (src/server/auth.ts reads Date.now in sdd_host's
-      authentication, and some seven logic files construct `new Date()`): the implementation of this
-      rule measures those findings on the tree and carries each in the debt register
-      (sdd_carry_findings, kind owed, reason: wairon adopts a clock port later), so the rule lands
-      without the gate failing and without a port being designed in the same change.
+      project has an Adapter of its OWN whose variant is clock, and a time read's message then names
+      that Adapter — the clock port of another project in the family (a member's, a sibling's) is
+      that project's, so it never switches this on and is never named. The files judged are those
+      the component's implementations and their methods name, unless the conformance dial is off,
+      and a file also mapped to a non-logic component is exempt (N:1 collapse, as hidden-state) — so
+      src/server/instance.ts, a file of sdd_host's instance-identity data components, is matched but
+      not judged. A file mapped to several logic components reports on a judged one: of the mapped
+      components whose kind gets them judged (a pure or read Orchestrator; a workflow Orchestrator
+      or an Actor only when a clock-variant Adapter of this project's own exists), the one with the
+      lowest id, on its implementation mapping the file, and the fix follows that component's kind —
+      never a component the rule would not judge. Judged wherever the file's facts carry call sites;
+      a file read without them is not judged. The finding is carryable: it measures this project's
+      code against its design. On wairon's own tree the rule flags its own read and pure logic
+      (src/server/auth.ts reads Date.now in sdd_host's authentication, and some seven logic files
+      construct `new Date()`): the implementation of this rule measures those findings on the tree
+      and carries each in the debt register (sdd_carry_findings, kind owed, reason: wairon adopts a
+      clock port later), so the rule lands without the gate failing and without a port being
+      designed in the same change.
     signature: 'platformCalls(ctx: RuleContext): void'
     returns: void
     params:
@@ -1756,4 +1802,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-23T07:31:20.411Z'
+updatedAt: '2026-12-31T20:13:49.732Z'

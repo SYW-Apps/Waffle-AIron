@@ -296,6 +296,37 @@ describe('promotion_gate.check: the fast-forward guard', GIT_TIMEOUT, () => {
   });
 });
 
+describe('stage_gate.heldAt: a lock record \'wairon upgrade\' rewrote', GIT_TIMEOUT, () => {
+  /** An upgrade's commit on dev: the record marked, the spec rewritten in the same commit when asked, its approved digest kept. */
+  function upgradeCommit(carried: boolean, rewrite: boolean): string {
+    base();
+    const record = JSON.parse(repo.read('.wai/lock.json')) as Record<string, unknown>;
+    record.upgraded = { fromFormat: 3, carried };
+    repo.write('.wai/lock.json', JSON.stringify(record, null, 2) + '\n');
+    if (rewrite) repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: rewritten by the upgrade\n');
+    return repo.commit('wairon upgrade');
+  }
+
+  it('never holds when the approval was not carried, and asks for one lock', () => {
+    const c = upgradeCommit(false, false);
+    const held = gate().heldAt(c);
+    expect(held.holds).toBe(false);
+    expect(held.problems.join(' ')).toMatch(/could not carry the approval.*`wairon lock`/);
+  });
+
+  it('holds a carried one whose specs still digest to what it states, allowing none', () => {
+    const c = upgradeCommit(true, false);
+    expect(gate().heldAt(c)).toMatchObject({ holds: true, allowed: [], problems: [] });
+  });
+
+  it('judges a carried one by digest, so a spec the upgrade rewrote is not held by its unchanged bytes', () => {
+    const c = upgradeCommit(true, true);
+    const held = gate().heldAt(c);
+    expect(held.holds).toBe(false);
+    expect(held.problems).toEqual(['the spec .wai/specs/components/a.yaml changed since the lock']);
+  });
+});
+
 describe('promotion_gate.check: a stage above dev', GIT_TIMEOUT, () => {
   it('passes a --no-ff promotion of a locked design, held by dev', () => {
     base();

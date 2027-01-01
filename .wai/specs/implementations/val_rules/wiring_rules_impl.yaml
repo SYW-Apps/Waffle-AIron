@@ -883,9 +883,10 @@ methods:
         endStep: 10
       - stepNumber: 2
         description: >-
-          Resolve the owning component with the private helper resolveComponentClass:
-          t.componentClass exactly in ctx.componentMap, else inside t's mount namespace (the part of
-          t.id before its last ::); no componentClass means no owner
+          Resolve the owning component: ctx.componentMap at t.ownerComponent(ctx.projectOf(t.id)),
+          so an entity of another project the scan loaded (a member, a live external) is anchored in
+          its own project and never to this project's component of the same id; no componentClass,
+          or no such component, means no owner
         type: branch
         condition: the owner comp does not resolve
         onFalseStep: 5
@@ -1203,4 +1204,4 @@ methods:
     exportedVia: guardBindingsRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-12-15T02:56:45.220Z'
+updatedAt: '2026-12-31T16:27:28.561Z'

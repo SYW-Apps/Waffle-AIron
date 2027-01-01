@@ -9,7 +9,7 @@ import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 import { runDoctor } from '../../src/commands/doctor.js';
 
 // ---------------------------------------------------------------------------
-// `wairon doctor` and `doctor --fix` (cli_runner_impl.runDoctor steps 14 and 60):
+// `wairon doctor` and `doctor --fix` (cli_runner_impl.runDoctor steps 5 and 60):
 // the retired narrative `detail` dial is planned in the report and, with --fix,
 // removed before the gate runs.
 // ---------------------------------------------------------------------------
@@ -72,6 +72,8 @@ describe('wairon doctor and the narrative detail dial', () => {
     expect(out).toMatch(/pg: still declares the retired "detail" dial/);
     expect(out).toMatch(/pg\.run: its written steps would become binding/);
     expect(out).toMatch(/wairon doctor --fix/);
+    // Removing `detail` moves no approved digest, and the report says so.
+    expect(out).toMatch(/no approval re-opens for it/);
     expect((stored().methods as Array<Record<string, unknown>>)[0].detail).toBe('intent');
   });
 

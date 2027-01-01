@@ -491,17 +491,21 @@ methods:
       Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
       (the loaded specs are already resolved). The value is read both ways, as a contract method and
       as a signature type: neither resolving — or only a type that is an entity or value-object — is
-      unresolved; both resolving is ambiguous, and the finding names both candidates and asks the
-      author to qualify the reference; a source that itself names a signatureFrom is a chain, which
-      is never followed (when that source's own source is a signature type, the finding names it as
-      the one to take directly); a method source in the method's own project whose component the
-      method's component does not name in dependsOn or owns, and is not an implementer of (an
-      implementer, abstract or concrete, may take a signature from a method of an abstraction it
-      implements, directly or through a chain, read through ctx.abstractionsOf) is off the design's
-      edges — another project's export (`alias::name.method`) is licensed by the declared relation
-      to that project, an external or a member alike; a stored method that names a source and also
-      states params or returns that differ from the source's restates it, and the source's are in
-      force. Every finding sits at the method.
+      unresolved, unless the source reaches another project whose producer this run could not read
+      (ctx.resolveCrossProject answers its alias unavailable or unpinned): that source is unjudged,
+      which EXTERNAL_CHECK_UNAVAILABLE or EXTERNAL_UNPINNED already says of the reference, and this
+      rule reports nothing for it; both resolving is ambiguous, and the finding names both
+      candidates and asks the author to qualify the reference; a source that itself names a
+      signatureFrom is a chain, which is never followed (when that source's own source is a
+      signature type, the finding names it as the one to take directly); a method source in the
+      method's own project whose component the method's component does not name in dependsOn or
+      owns, and is not an implementer of (an implementer, abstract or concrete, may take a signature
+      from a method of an abstraction it implements, directly or through a chain, read through
+      ctx.abstractionsOf) is off the design's edges — another project's export
+      (`alias::name.method`) is licensed by the declared relation to that project, an external or a
+      member alike; a stored method that names a source and also states params or returns that
+      differ from the source's restates it, and the source's are in force. Every finding sits at the
+      method.
     signature: 'signatureSources(ctx: RuleContext): void'
     returns: void
     params:
@@ -739,12 +743,15 @@ methods:
       (no structured params) has no params to compare: its params are left uncompared and reported
       as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests
       sdd_derive_params, while its returns are still compared and a returns mismatch is still
-      IMPLEMENTS_MISMATCH. The deadline policy is part of the shape: an implementer's method whose
-      deadline policy differs from its abstraction's (an absent deadline read as none, on either
-      side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an
-      implementer that takes its signature from the abstraction with signatureFrom still states its
-      own deadline, since signatureFrom never carries one. A method's scopes are part of the shape
-      too: an implementer restating a method must carry the same scopes as its abstraction's
+      IMPLEMENTS_MISMATCH. A method whose signature source, on either side, signature-sources leaves
+      unjudged (it reaches a project this run could not read) has neither params nor returns here:
+      neither is compared and nothing is reported for them, while its deadline policy and scopes,
+      which no source carries, still are. The deadline policy is part of the shape: an implementer's
+      method whose deadline policy differs from its abstraction's (an absent deadline read as none,
+      on either side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and
+      an implementer that takes its signature from the abstraction with signatureFrom still states
+      its own deadline, since signatureFrom never carries one. A method's scopes are part of the
+      shape too: an implementer restating a method must carry the same scopes as its abstraction's
       (compared as sets of names, order and repeats ignored, an absent list read as empty on either
       side; an extension point's read from its pinned or live contract entry), else
       IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes
@@ -1283,4 +1290,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-23T07:19:57.374Z'
+updatedAt: '2026-12-26T12:16:11.085Z'

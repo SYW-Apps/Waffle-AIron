@@ -86,6 +86,8 @@ describe('a key narrowed to projects acts as its owner only within them', () => 
     expect(authorize(dataDir, admin, 'project:admin', 'instance', '')).toEqual({ value: 'no', source: 'key-narrowing' });
     expect(authorize(dataDir, admin, 'project:admin', 'unit', 'company')).toEqual({ value: 'no', source: 'key-narrowing' });
     expect(authorize(dataDir, admin, 'project:read', 'project', 'proj-a').value).toBe('yes');
+    // Within its projects it is its owner's key: the administrator's may do everything there, as the docs say.
+    expect(authorize(dataDir, admin, 'project:admin', 'project', 'proj-a').value).toBe('yes');
   });
 
   it('sees and reaches only the projects its narrowing covers', () => {

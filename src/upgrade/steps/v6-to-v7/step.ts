@@ -11,6 +11,7 @@ import type { LockRecord } from '../../../core/index.js';
 import { WAIRON_VERSION } from '../../../config/defaults.js';
 import { canonicalize, compareOrdinal } from '../../../utils/canonical-json.js';
 import type { LoadedExtensions } from '../../../core/extensions.js';
+import { PacksNotLoaded, WaironError, configRefusalText } from '../../../utils/errors.js';
 import { StepRefused } from '../../types.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
@@ -60,7 +61,10 @@ function v6PacksPart(loaded: LoadedExtensions): string {
   const languages: Record<string, { unsupportedFlow: Record<string, string> }> = {};
   const guarantees = new Set<string>();
   const rules: { name: string; codes: string[] }[] = [];
-  for (const pack of installed) {
+  // A pack two entries give is listed twice below, and its doctrine folded
+  // once, at the later entry's place (its contribution holds both loads).
+  const folded = installed.filter((p, i) => !installed.slice(i + 1).some((q) => q.name === p.name));
+  for (const pack of folded) {
     const contribution = loaded.contributions[pack.name];
     if (!contribution) continue;
     // As wairon 6 merged them: a later pack's profile wins whole; a language
@@ -89,17 +93,34 @@ function v6PacksPart(loaded: LoadedExtensions): string {
   return crypto.createHash('sha256').update(canonicalize(projection)).digest('hex');
 }
 
+/** The packs as they load now at the project's live root: the rehearsal copy holds .wai alone. */
+function packsAt(live: string): LoadedExtensions {
+  return runWithProjectRoot(live, () => core.loadProjectExtensions());
+}
+
+/** A pack that does not load, as the step names it: its written name (or ref) and the loader's own reason. */
+interface UnloadedPack {
+  name: string;
+  why: string;
+}
+
+/**
+ * Each pack that does not load, a configured one or a machine-wide one the
+ * project applies, as the loader recorded it.
+ */
+function unloadedPacks(loaded: LoadedExtensions): UnloadedPack[] {
+  return loaded.failures.map((f) => ({ name: f.pack ?? 'the packs', why: f.reason }));
+}
+
 /** Why the pack selection a v6 record approved is not proven unchanged, or null when its packs part proves it. */
-function packsUnproven(record: V6LockRecord): string | null {
+function packsUnproven(record: V6LockRecord, loaded: LoadedExtensions): string | null {
+  const unloaded = unloadedPacks(loaded);
+  if (unloaded.length > 0) {
+    return `the pack selection: a pack does not load in wairon 7 (${unloaded.map((u) => `"${u.name}"`).join(', ')}), so it cannot be proven unchanged`;
+  }
   const recorded = (record.gateParts ?? {}).packs;
   if (recorded === undefined) return 'the pack selection: the record holds no packs part to prove it by';
-  let now: string;
-  try {
-    now = v6PacksPart(core.loadProjectExtensions());
-  } catch (e) {
-    return `the pack selection: the packs cannot be loaded to prove it (${e instanceof Error ? e.message : String(e)})`;
-  }
-  if (now === recorded) return null;
+  if (v6PacksPart(loaded) === recorded) return null;
   return 'the pack selection could not be proven unchanged: wairon 6 recorded the loaded packs and their content in one digest, and the packs as they load now do not give it, so a pack selected, dropped or re-versioned since the approval cannot be told from a refreshed content (wairon 7 approves the selection and records the content as a build input)';
 }
 
@@ -166,7 +187,7 @@ function comparable(record: V6LockRecord): boolean {
 }
 
 /** The comparison of a record with the tree as it stands at the bound root. */
-function compare(record: V6LockRecord): Verdict {
+function compare(record: V6LockRecord, loaded: LoadedExtensions): Verdict {
   // Step 6 (plan) / the branch of write: nothing to compare without a design reading and gate parts.
   if (!comparable(record)) {
     return { carried: false, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: ['its approval predates what wairon 6 recorded to prove it, so it cannot be compared'] };
@@ -180,7 +201,7 @@ function compare(record: V6LockRecord): Verdict {
   const moved = specsMoved(record.specs ?? {}, captured);
   const differing = SHARED_PARTS.filter((p) => (record.gateParts ?? {})[p] !== now[p]);
   // Steps 9-10: the pack selection, proven only by wairon 6's packs part re-taken from the packs as they load now.
-  const packs = packsUnproven(record);
+  const packs = packsUnproven(record, loaded);
   const compared = [...(moved.length > 0 ? ['specs'] : []), ...differing, ...(packs !== null ? ['packs'] : [])];
   if (moved.length === 0 && differing.length === 0 && packs === null) {
     return { carried: true, now: { algorithm: identity.algorithm, digest: identity.digest, parts: now }, compared: ['specs', ...SHARED_PARTS, 'packs'], moved: [] };
@@ -272,10 +293,23 @@ function decide(pins: InputsLock): PinDecisions {
 }
 
 /** The inputs lock the v6 pins and the packs make: the hosted and git entries and a part's parent kept, the path producers dropped. */
-function inputsOf(pins: InputsLock | null, dropped: { alias: string }[]): InputsLock {
+function inputsOf(pins: InputsLock | null, dropped: { alias: string }[], live: string): InputsLock {
   const gone = new Set(dropped.map((d) => d.alias));
   const externals = Object.fromEntries(Object.entries(pins?.externals ?? {}).filter(([alias]) => !gone.has(alias)));
-  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: core.resolvedPacks() };
+  return { externals, ...(pins?.parent ? { parent: pins.parent } : {}), packs: packsAsResolved(live) };
+}
+
+/**
+ * The entries `wairon lock` would record at the live root. A load that failed as
+ * a whole ends the upgrade with its reason, nothing written.
+ */
+function packsAsResolved(live: string): InputsLock['packs'] {
+  try {
+    return runWithProjectRoot(live, () => core.resolvedPacks());
+  } catch (e) {
+    if (e instanceof PacksNotLoaded) throw new StepRefused(e.message);
+    throw e;
+  }
 }
 
 /** Whether the inputs lock this plan makes holds anything to write. */
@@ -284,9 +318,9 @@ function holdsEntries(lock: InputsLock): boolean {
 }
 
 /** The planned changes for the record and what is reported for an author. */
-function recordChanges(record: V6LockRecord | null, changes: UpgradeChange[], reported: string[]): void {
+function recordChanges(record: V6LockRecord | null, loaded: LoadedExtensions, changes: UpgradeChange[], reported: string[]): void {
   if (!rewritable(record)) return;
-  const verdict = compare(record);
+  const verdict = compare(record, loaded);
   const from = record.format ?? 1;
   if (verdict.carried) {
     changes.push({ description: `${LOCK_CHANGE}: format ${from} becomes 4, the approval carried (every spec's design digest, the rules, composition and network, and the pack selection proven unchanged; who approved it, and when, are kept)`, design: false });
@@ -297,9 +331,9 @@ function recordChanges(record: V6LockRecord | null, changes: UpgradeChange[], re
 }
 
 /** The planned changes for the inputs: the pins converted, each dropped pin with its snapshot, the packs recorded. */
-function inputChanges(pins: InputsLock | null, changes: UpgradeChange[], reported: string[]): void {
+function inputChanges(pins: InputsLock | null, live: string, changes: UpgradeChange[], reported: string[]): void {
   const decided = decide(pins ?? { externals: {}, packs: {} });
-  const lock = inputsOf(pins, decided.dropped);
+  const lock = inputsOf(pins, decided.dropped, live);
   if (pins !== null) changes.push({ description: INPUTS_CHANGE, design: false });
   else if (holdsEntries(lock)) changes.push({ description: 'record the packs in .wai/inputs.lock.yaml', design: false });
   const given = new Map(decided.restated.map((r) => [r.alias, r.source]));
@@ -314,6 +348,13 @@ function inputChanges(pins: InputsLock | null, changes: UpgradeChange[], reporte
   }
   for (const k of decided.kept) {
     reported.push(`${k.alias}: an external with no source that the family could not resolve to a project folder (${k.why}), so its pin and declaration are kept. Give it a source with \`sdd_update_external\` (\`source\`) or \`wairon externals use --source\`.`);
+  }
+}
+
+/** Each pack that does not load in wairon 7, named for its author, whether or not there is a record to compare. */
+function packReports(loaded: LoadedExtensions, reported: string[]): void {
+  for (const u of unloadedPacks(loaded)) {
+    reported.push(`packs: "${u.name}" does not load in wairon 7: ${u.why.replace(/[.\s]+$/, '')}. The pack is its author's to change; no upgrade rewrites one.`);
   }
 }
 
@@ -337,27 +378,57 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
   }
 }
 
+/** Why a tree still holding a wairon 5 form is refused, and what upgrades it. */
+const V5_REFUSAL = 'this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again';
+
+/**
+ * Why the bound root's configuration, which everything below is judged by,
+ * cannot be read in wairon 7: each field it refuses with what it takes, or the
+ * file's own fault when it is no YAML, its live root named. Null when it reads.
+ */
+function configurationRefusal(root: string, live: string): string | null {
+  try {
+    core.loadProjectConfig();
+    return null;
+  } catch (e) {
+    const why = configRefusalText(e).split(root).join(live);
+    return `wairon 7 cannot read its .wai/project.yaml — ${why}. Correct it there, then run \`wairon upgrade\` again (wairon 6 ignored a key it did not know, so one written by hand under a name wairon 7 now reads, such as \`stages\`, \`history\` or \`catalogue\`, can hold anything)`;
+  }
+}
+
 /**
  * The planned changes for the narrative `detail` dial: each implementation
- * declaring it is rewritten without it and each subsystem at designDepth
- * `narratives` moves to `implementations`, both design changes; a
- * rules.designDepth of `narratives` and the methods whose steps become binding
- * are reported for their authors, never rewritten.
+ * declaring it is rewritten without it, which is no design change (the approved
+ * digest reads only the keys the schema knows, and `detail` is none of them);
+ * each subsystem at designDepth `narratives`, and a rules.designDepth of
+ * `narratives` in project.yaml, moves to `implementations`, which is one: the
+ * approval covers the project's rules too. The methods whose steps become
+ * binding are reported for their author in one entry, never rewritten.
  */
 function detailChanges(changes: UpgradeChange[], reported: string[]): void {
   const retirement = core.retireNarrativeDetail(false);
   for (const id of retirement.rewritten) {
-    changes.push({ spec: id, description: 'detail: the narrative detail dial is retired, so it is removed from this implementation and its methods', design: true });
+    changes.push({ spec: id, description: 'detail: the narrative detail dial is retired, so it is removed from this implementation and its methods', design: false });
   }
   for (const id of retirement.depthsMoved) {
     changes.push({ spec: id, description: 'designDepth: narratives becomes implementations, which now means the same', design: true });
   }
   if (retirement.rulesDepthNarratives) {
-    reported.push('rules.designDepth: project.yaml still says `narratives`: set `implementations` with `sdd_update_rules` or by editing it, which this upgrade never writes.');
+    changes.push({ description: 'project.yaml: rules.designDepth: narratives becomes implementations, which now means the same', design: true });
   }
-  for (const method of retirement.nowBinding) {
-    reported.push(`${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
+  if (retirement.nowBinding.length > 0) reported.push(nowBindingReport(retirement.nowBinding));
+}
+
+/** One entry for every method whose written steps become binding, listed by implementation. */
+function nowBindingReport(methods: string[]): string {
+  const byImplementation = new Map<string, string[]>();
+  for (const entry of methods) {
+    const cut = entry.lastIndexOf('.');
+    const implementation = entry.slice(0, cut);
+    byImplementation.set(implementation, [...(byImplementation.get(implementation) ?? []), entry.slice(cut + 1)]);
   }
+  const listed = [...byImplementation].map(([implementation, names]) => `${implementation} (${names.join(', ')})`).join('; ');
+  return `narratives: the written steps of ${methods.length} method(s) are now binding, the whole list of what each calls, where wairon 6 left its other calls open. In TypeScript, JavaScript, Python and Rust, \`wairon validate\` names each one whose code calls more (UNNARRATED_CALL): add the missing step, or delete the steps to leave the method open. The methods: ${listed}.`;
 }
 
 /**
@@ -397,48 +468,57 @@ function practiceChanges(changes: UpgradeChange[]): void {
   changes.push({ description: PRACTICE_CHANGE, design: false });
 }
 
-/** iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6 to v7 rewrites, without writing anything. */
-export function plan(root: string): StepPlan {
+/**
+ * iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6
+ * to v7 rewrites, without writing anything. The packs are read at the project's
+ * live root, both to prove the selection and to record it; everything else is
+ * read at the bound root. The plan names the live root as its project.
+ */
+export function plan(root: string, live: string): StepPlan {
   return runWithProjectRoot(root, () => {
     const changes: UpgradeChange[] = [];
     const reported: string[] = [];
-    // Steps 1-4: a tree still holding a wairon 5 form is refused.
+    // Steps 1-5: a tree still holding a wairon 5 form is refused, and one whose configuration wairon 7 cannot read.
     const legacy = core.findLegacySpecFiles();
     const issues = core.getLoaderIssues();
-    if (legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message))) {
-      throw new StepRefused('this tree was written by wairon 5, which this release no longer reads: upgrade it with wairon 6 first (`npx @wairon/cli@6 upgrade`), then run `wairon upgrade` again');
+    const refusal = legacy.length > 0 || issues.some((i) => /wairon 5 form/.test(i.message)) ? V5_REFUSAL : configurationRefusal(root, live);
+    if (refusal !== null) {
+      throw new StepRefused(refusal);
     }
-    // Steps 5-14: the lock record.
-    recordChanges(files.readRecord(root), changes, reported);
-    // Steps 15-18: the inputs.
-    inputChanges(files.readExternalsLock(root), changes, reported);
+    // Step 7: the packs as they load at the live root, each that does not load named.
+    const loaded = packsAt(live);
+    packReports(loaded, reported);
+    // Steps 6-15: the lock record.
+    recordChanges(files.readRecord(root), loaded, changes, reported);
+    // Steps 17-20: the inputs.
+    inputChanges(files.readExternalsLock(root), live, changes, reported);
     // Step 20: the technologies retirement, planned.
     technologyChanges(changes, reported);
-    // Step 21: the narrative detail retirement, planned.
+    // Step 22: the retirement of the narrative detail and of the `narratives` design depth, planned.
     detailChanges(changes, reported);
-    // Step 22: the fold of each write-path Registry into its Store, planned.
+    // Step 23: the fold of each write-path Registry into its Store, planned.
     registryChanges(changes, reported);
-    // Step 24: the default practice, selected as visible configuration.
+    // Steps 24-25: the default practice, selected as visible configuration.
     practiceChanges(changes);
-    // Step 25.
-    return { step: { ...STEP }, project: root, changes, reported };
+    // Step 26: the live root names the project.
+    return { step: { ...STEP }, project: live, changes, reported };
   });
 }
 
-/** Write the format-4 record onto the bound root (steps 1-6 of write). */
-function writeRecord(root: string): void {
+/** Write the format-4 record onto the bound root (steps 1-6 of write), the packs read at the live root. */
+function writeRecord(root: string, live: string): void {
   // Step 1: the record as wairon 6 wrote it.
   const record = files.readRecord(root);
   // Step 2: none to rewrite when there is no record (or it is format 4 already).
   if (!rewritable(record)) return;
   // Steps 3-5: the comparison, and the record assembled as plan decided.
-  const next = rewritten(record, compare(record));
+  const next = rewritten(record, compare(record, packsAt(live)));
   // Step 6.
   core.writeLockRecord(next);
 }
 
 /** Write the inputs lock and remove the v6 pins file and the dropped snapshots (steps 7-14 of write). */
-function writeInputs(root: string): void {
+function writeInputs(root: string, live: string): void {
   // Steps 7-9.
   const pins = files.readExternalsLock(root);
   const decided = decide(pins ?? { externals: {}, packs: {} });
@@ -451,7 +531,7 @@ function writeInputs(root: string): void {
     core.declareExternal(r.alias, { ...declaration, source: r.source });
   }
   // Steps 14-15.
-  files.writeInputsLock(root, inputsOf(pins, dropped));
+  files.writeInputsLock(root, inputsOf(pins, dropped, live));
   // Steps 16-18: the v6 pins file and each dropped snapshot go.
   const gone = pins === null ? [] : ['.wai/externals.lock.yaml', ...dropped.map((d) => d.snapshot)];
   for (const file of gone) files.removeFile(root, file);
@@ -460,24 +540,34 @@ function writeInputs(root: string): void {
 /** iv6_to_v7_tree_step.write — write a step plan onto the bound root (a rehearsal copy, never a live tree). */
 export function write(plan: StepPlan): void {
   const root = getProjectRoot();
-  writeRecord(root);
-  writeInputs(root);
+  writeRecord(root, plan.project);
+  writeInputs(root, plan.project);
   // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
   core.retireTechnologies(true);
-  // Step 19: the narrative detail dial retired after the lock files, for the same reason.
-  core.retireNarrativeDetail(true);
-  // Step 20: the write-path Registries folded into their Stores, for the same reason.
+  // Step 20: the narrative detail dial and the `narratives` design depth, project.yaml's included, for the same reason.
+  retireDetail(root, plan.project);
+  // Step 21: the write-path Registries folded into their Stores, for the same reason.
   core.foldWriteRegistries(true);
-  // Step 21: the default practice, when plan selected it.
+  // Step 22: the default practice, when plan selected it.
   if (plan.changes.some((c) => c.description === PRACTICE_CHANGE)) core.reviseProject({ usePractices: [DEFAULT_PRACTICE] }, false);
-  // Step 22.
+  // Step 23.
+}
+
+/** Write the detail retirement; a depth it cannot move alone (reached through an alias, say) refuses the step, naming the live root. */
+function retireDetail(root: string, live: string): void {
+  try {
+    core.retireNarrativeDetail(true);
+  } catch (e) {
+    if (!(e instanceof WaironError)) throw e;
+    throw new StepRefused(e.message.split(root).join(live));
+  }
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */
 export function whatChanged(): string[] {
   // Steps 1-2.
   return [
-    'The approval covers the project\'s own design and policy only, so a release, a re-pin or a member\'s re-lock never re-opens it.',
+    'The approval covers the project\'s own design and policy only, so a release, a re-pin or a member\'s re-lock never re-opens it, except where it changes an effect a contract inherits from another project\'s method.',
     '.wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs.',
     'Path externals are read live and are no longer pinned, and an external with no source is given the relative path of its family project, so the project\'s own gate reads it live too.',
     'An external left with neither a source nor a pin cannot be judged, so every reference to it is a warning naming that missing input, not a design fault, until it is given a source or pinned.',

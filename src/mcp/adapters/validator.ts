@@ -2,7 +2,7 @@
 // mcp_validator_adapter — sdd_mcp's client hop into sdd_validator: identity
 // re-exports of the validator portal.
 // ---------------------------------------------------------------------------
-// familyApprovals: the bound project's pin tree, each project's approval state
+// familyApprovals: the bound project's approvals, each project's approval state
 // computed at its own root — what sdd_get_status prints beside the report.
 export { validateProjectAsync as validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals } from '../../core/validation.js';
 // adviseExternals: the advisory live comparison of the bound project's

@@ -86,8 +86,9 @@ args=(-p "$(cat "$prompt_file")" --model "${QA_MODEL:-sonnet}" --strict-mcp-conf
 [ -n "$resume" ] && args+=(--resume "$resume")
 out=$(claude "${args[@]}" < /dev/null 2>&1) || true
 printf '%s\n' "$out" >> "$logdir/$name.jsonl"
-# The JSON answer is the last line that starts with "{"; a warning line may come before it.
-printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.split(/\r?\n/).filter(l=>l.startsWith("{")).pop()??s);console.log(j.result??s);console.log("\n[session_id] "+j.session_id+"  [cost_usd] "+j.total_cost_usd+"  [turns] "+j.num_turns);}catch{console.log(s)}})'
+# The JSON answer is the last line that starts with "{", or with "[{" where this Claude Code version answers
+# every event as one list (the reply is its "result" event); a warning line may come before it.
+printf '%s' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=JSON.parse(s.split(/\r?\n/).filter(l=>/^(\{|\[\{)/.test(l)).pop()??s);const j=Array.isArray(p)?p.filter(e=>e.type==="result").pop()??{}:p;console.log(j.result??s);console.log("\n[session_id] "+j.session_id+"  [cost_usd] "+j.total_cost_usd+"  [turns] "+j.num_turns);}catch{console.log(s)}})'
 WRAP
 chmod +x "$TC/bin/wairon" "$TC/bin/ask-claude"
 

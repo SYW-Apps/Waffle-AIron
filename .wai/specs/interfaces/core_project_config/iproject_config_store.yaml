@@ -10,7 +10,13 @@ methods:
   - name: read
     description: >-
       Read the configuration: the document parsed against the schema with its defaults applied, or
-      null when the project has no configuration file.
+      null when the project has no configuration file. A caller may bind a reading of older
+      configurations for its run: every parse of the stored document, here and inside write, then
+      goes through that reading first, which answers the document in the form the schema knows. Only
+      the upgrade binds one (upgrade_core_adapter); this store knows no older form itself, and with
+      none bound a document the schema rejects is refused. A refusal states each refused field as
+      its path and the reason (`rules.designDepth: <reason>`), so whoever reads it knows what to
+      change; the schema's raw issue list is never shown.
     signature: 'read(): ProjectConfig?'
     returns: ProjectConfig?
     params: []
@@ -622,6 +628,37 @@ methods:
     effect: write
     previousNames:
       - iproject_config_registry.overwrite
+  - name: replaceValue
+    description: >-
+      Replace one scalar of the document at a top-level or dotted path (for example
+      `rules.designDepth`), only when it holds `from` as WRITTEN: it is read before any schema
+      parsing and any bound reading, so a value the schema rejects can be moved. Answers whether the
+      document held `from`; an absent document, an absent path or any other value answers false and
+      writes nothing. The write replaces the scalar's own characters in the file's text, in its own
+      quoting, whether the mapping around it is written in block or in flow style; every other
+      character, comments and line endings included, stays as its author wrote it. The edited text
+      must read back as the document with exactly that value changed, else the call is refused
+      naming the path and the value to write by hand, and nothing is written. With dryRun, answers
+      the same and writes nothing.
+    signature: 'replaceValue(field: string, from: string, to: string, dryRun?: bool): bool'
+    returns: bool
+    params:
+      - name: field
+        type: string
+        description: Top-level or dotted path of the scalar
+      - name: from
+        type: string
+        description: The value it must hold as written
+      - name: to
+        type: string
+        description: The value to write
+      - name: dryRun
+        type: bool
+        description: Answer whether it would be replaced and write nothing
+        optional: true
+    guarantees:
+      - idempotent
+    effect: write
 status: complete
 createdAt: '2026-09-13T10:50:08.266Z'
-updatedAt: '2026-12-23T21:49:08.442Z'
+updatedAt: '2026-12-26T17:28:54.501Z'

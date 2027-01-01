@@ -14,9 +14,9 @@ description: >-
   spec tree and the lock record, which belong to different owners. And it carries no
   `dependencyClass`: `read` logic may reach Repositories, Indexes, Adapters and other pure or read
   Orchestrators but never a Store directly, and `lock_store`, `review_store` and
-  `approved_view_store` are Stores with no facade over them. Member pins are NOT computed here since
-  stage 5: a member's subject, state and pin need gate identities, which only the validator computes
-  (validator_portal.familyApprovals); the verdict takes that pin tree as data.
+  `approved_view_store` are Stores with no facade over them. A member's approval is NOT computed
+  here: its subject and state need gate identities, which only the validator computes
+  (validator_portal.familyApprovals); the verdict takes those approvals as data.
 subsystem: sdd_core
 group: core_approval
 componentType: Orchestrator
@@ -29,4 +29,4 @@ dependsOn:
   - git_source_adapter
 status: complete
 createdAt: '2026-09-20T15:18:48.313Z'
-updatedAt: '2026-12-22T01:40:23.892Z'
+updatedAt: '2026-12-31T19:52:37.513Z'

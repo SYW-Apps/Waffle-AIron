@@ -1214,7 +1214,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.signatureFacts.sources, in scope
-        endStep: 14
+        endStep: 15
       - stepNumber: 2
         description: Dispatch on what resolving the source found
         type: switch
@@ -1223,13 +1223,27 @@ methods:
           - value: unresolved
             step: 3
           - value: chained
-            step: 7
+            step: 8
           - value: restated
-            step: 9
+            step: 10
           - value: ambiguous
-            step: 5
-        defaultStep: 12
+            step: 6
+        defaultStep: 13
       - stepNumber: 3
+        label: unread-producer
+        description: >-
+          Was the source judged at all? A source into another project (`alias::name.method`,
+          `alias::type`) whose producer this run could not read is not unresolved, it is unjudged,
+          and EXTERNAL_CHECK_UNAVAILABLE or EXTERNAL_UNPINNED already says so for the same
+          reference. The run's own resolution decides it: ctx.resolveCrossProject for this contract,
+          asked as the scan recorded the reference — at `signatureFrom` with the source up to its
+          method, or at `type` with the whole source when it names no method
+        type: branch
+        condition: >-
+          the reference's resolution is neither unavailable nor unpinned (none is recorded for a
+          source inside this project)
+        onFalseStep: 15
+      - stepNumber: 4
         label: unresolved
         description: >-
           Report SIGNATURE_SOURCE_UNRESOLVED at the method, naming what the source matched if
@@ -1238,32 +1252,32 @@ methods:
           from the pin, else a contained member's live table), so the fix reads "follow the rename";
           the message names an exported contract's method among the valid sources
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 5
+        toStep: 15
+      - stepNumber: 6
         label: ambiguous
         description: >-
           Report SIGNATURE_SOURCE_AMBIGUOUS at the method, naming both candidates — the contract
           method and the signature type the value resolves to — and telling the author to qualify
           the reference so only one reading matches
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 7
+        toStep: 15
+      - stepNumber: 8
         label: chained
         description: >-
           Report SIGNATURE_SOURCE_CHAINED at the method, naming the source's own source and, when
           that is a signature type, suggesting it be named directly
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 9
+        toStep: 15
+      - stepNumber: 10
         label: restated
         description: >-
           Does the restatement differ from the source? An equal one is only redundant, left to the
@@ -1271,15 +1285,15 @@ methods:
           right after every restated one, never here, so it is reported once
         type: branch
         condition: fact.differs
-        onFalseStep: 14
-      - stepNumber: 10
+        onFalseStep: 15
+      - stepNumber: 11
         description: Report SIGNATURE_SOURCE_RESTATED at the method, naming what differs
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Done with this fact
         type: jump
-        toStep: 14
-      - stepNumber: 12
+        toStep: 15
+      - stepNumber: 13
         label: edge
         description: Is a method source off the design's edges?
         type: branch
@@ -1294,13 +1308,13 @@ methods:
           edge: one reference, one verdict, whichever relation names it. (An extension point a
           consumer implements is the clearest case: the producer calls the implementer, so a
           dependsOn on the producer's component would claim a call in the wrong direction.)
-        onFalseStep: 14
-      - stepNumber: 13
+        onFalseStep: 15
+      - stepNumber: 14
         description: >-
           Report SIGNATURE_SOURCE_OFF_EDGE at the method, naming the target's component and the edge
           that would license it: a dependsOn or owns, or implementing it
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: next
         description: Move on to the next fact
         type: local
@@ -1846,7 +1860,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the in-scope interfaces of ctx.interfaces that declare implements
-        endStep: 13
+        endStep: 14
       - stepNumber: 2
         description: >-
           entries = the interface's implements as a list (a single string is a one-element list);
@@ -1858,7 +1872,7 @@ methods:
         type: loop
         loopKind: forEach
         over: entries
-        endStep: 12
+        endStep: 13
       - stepNumber: 4
         description: >-
           Resolve the entry to the methods it asks for. An `alias::name` entry goes to its contract
@@ -1874,15 +1888,27 @@ methods:
         condition: >-
           an `alias::name` entry resolved to an entry exported with role implement, or a local entry
           names an abstract component
-        onFalseStep: 12
+        onFalseStep: 13
       - stepNumber: 6
         label: methods
         description: For each method of the abstraction or extension point
         type: loop
         loopKind: forEach
         over: the entry's methods
-        endStep: 11
+        endStep: 12
       - stepNumber: 7
+        label: unread
+        description: >-
+          unread = the interface declares the method, and it or the entry's method takes its
+          signature from a source signature-sources leaves unjudged: the test of that rule's step
+          unread-producer, asked for the contract that stores the method (this interface, or the
+          abstraction's contract; an extension point's method comes with its signature from the pin
+          or live table). That side then has no params and no returns here, only an absent project,
+          so neither is compared below: EXTERNAL_CHECK_UNAVAILABLE or EXTERNAL_UNPINNED already says
+          why. The deadline policy and the scopes are each side's own, never the source's, and are
+          still compared
+        type: local
+      - stepNumber: 8
         label: prose
         description: >-
           prose = the interface declares the method and it, or the entry's method, carries a prose
@@ -1892,25 +1918,25 @@ methods:
           context as below) naming each prose-only side by its contract id, worded so one side reads
           apart from both ("only <id> states a prose signature", "both <id> and <id> state"), and
           the way out: sdd_derive_params gives it structured params. The returns are still compared
-          below
+          below, unless the other side is unread
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Does the interface declare it with the same params, returns, deadline policy and scopes?
         type: branch
         condition: >-
-          the interface lacks the method, or declares it with other returns, or with another
-          deadline policy (an absent deadline read as none on either side; the limit is not
+          the interface lacks the method, or declares it with other returns (unread aside), or with
+          another deadline policy (an absent deadline read as none on either side; the limit is not
           compared, it is the method's own upper bound — an extension point's policy read from its
           pinned or live contract entry), or with other scopes (compared as sets of scope names,
           order and repeats ignored, an absent list read as empty on either side; an extension
           point's scopes read from its pinned or live contract entry, as its policy is), or — both
-          sides stating structured params — other params. Types are compared semantically, not by
-          spelling: every type expression in canonical form, the extension point's named types read
-          as the public names its producer exports them by, and the implementer's `alias::name` and
-          the bare name its `use` imports from that alias both read as `name` — so `geo::coordinate`
-          and the producer's own `coordinate` are one type
-        onFalseStep: 11
-      - stepNumber: 9
+          sides stating structured params, neither unread — other params. Types are compared
+          semantically, not by spelling: every type expression in canonical form, the extension
+          point's named types read as the public names its producer exports them by, and the
+          implementer's `alias::name` and the bare name its `use` imports from that alias both read
+          as `name` — so `geo::coordinate` and the producer's own `coordinate` are one type
+        onFalseStep: 12
+      - stepNumber: 10
         description: >-
           Is it a verb this transport deliberately does not serve? A Portal parity abstraction lets
           an implementer leave out a verb with a stated reason
@@ -1918,9 +1944,9 @@ methods:
         condition: >-
           the interface lacks the method and lists it in omits, the implementer and the abstraction
           both being Portals
-        onTrueStep: 11
-        onFalseStep: 10
-      - stepNumber: 10
+        onTrueStep: 12
+        onFalseStep: 11
+      - stepNumber: 11
         description: >-
           Report IMPLEMENTS_MISMATCH (error, on intf.id, sited at the method; draft context when
           intf.status is draft or design) naming the extension point or abstraction, the method and
@@ -1932,15 +1958,15 @@ methods:
           name, to rename it; for a Portal implementer lacking the verb, that it is to be served or
           listed in omits with a reason
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         label: methodsEnd
         description: Continue with the next method
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: entryEnd
         description: Continue with the next entry
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: contractEnd
         description: Continue with the next contract
         type: local
@@ -2054,7 +2080,8 @@ methods:
           Each entry's methods are read as implements-contracts reads them; one that does not
           resolve is skipped. Params and returns are compared exactly as implements-contracts
           compares them, every type expression in canonical form with the producer's own name and
-          the consumer's alias::name read as one type, never by a name's last segment
+          the consumer's alias::name read as one type, never by a name's last segment, and not at
+          all where that rule holds one side unread
         type: branch
         condition: >-
           the contract implements two or more entries, and a method name occurs in more than one of
@@ -2594,4 +2621,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-23T07:19:59.635Z'
+updatedAt: '2026-12-26T12:16:03.272Z'

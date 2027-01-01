@@ -97,11 +97,15 @@ methods:
       - stepNumber: 3
         label: packs
         description: >-
-          Resolve the selected packs as they load now: declared and resolved versions, source and
-          doctrine digest
+          Resolve the packs the project applies as they load now: declared and resolved versions,
+          source and doctrine digest. When the load failed as a whole, the recorded packs stay as
+          they are and the lock goes on to its own gate, which judges the load
         type: call
         targetComponent: host_validator_adapter
         targetMethod: resolvedPacks
+        catches:
+          - error: the packs could not be loaded at all
+            step: 5
       - stepNumber: 4
         description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
         type: call
@@ -301,7 +305,9 @@ methods:
           Refresh the owed build inputs BEFORE anything is judged, exactly as the local lock does:
           the aliases the own entry owes (input debts of kind unpinned or unrecorded), and the packs
           as they resolve. A refused pin is kept as an outcome to report: inputs never block the
-          approval. The pin outcomes are kept for the answer
+          approval, with one exception: pinning a producer whose method's effect a contract inherits
+          (interface_spec.designView) moves the identity captured next when that effect differs from
+          the one in force until then. The pin outcomes are kept for the answer
         type: call
         targetComponent: hosted_lock
         targetMethod: refreshInputs
@@ -323,7 +329,8 @@ methods:
       - stepNumber: 7
         description: >-
           Refuse, writing nothing to .wai/lock.json: the design changed after the readiness this
-          lock was made for was read, so locking now would certify a design nobody approved. The
+          lock was made for was read (a spec write, or the refresh above in the exception it names,
+          whose pin stays recorded), so locking now would certify a design nobody approved. The
           caller asks again.
         type: throw
         error: the design changed since the lock was requested
@@ -509,4 +516,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-25T09:47:30.803Z'
+updatedAt: '2026-12-26T18:57:53.530Z'

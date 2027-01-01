@@ -12,11 +12,13 @@ methods:
       NOTHING when they match. The report also names every key the stored FILE carries that the
       level's schema does not know (strippedKeys, read from the raw document) — the write
       re-serializes through the schema and drops them, so they are named rather than silently lost;
-      a dry run names them too. A dry run runs the whole write and answers with the report it would
-      have produced, leaving the stored bytes untouched. The caller's hooks, when given, judge the
-      merged spec at the last point before anything reaches disk — which is how the authoring seam
-      gates a write from above without the store ever calling the rule engine that reads it. A
-      mechanical write passes no hooks and stays ungated. Routed through the core orchestrator.
+      a dry run names them too, and one the delta names in an `unset` (at the top level or on a
+      method) is a change of its own instead. A dry run runs the whole write and answers with the
+      report it would have produced, leaving the stored bytes untouched. The caller's hooks, when
+      given, judge the merged spec at the last point before anything reaches disk — which is how the
+      authoring seam gates a write from above without the store ever calling the rule engine that
+      reads it. A mechanical write passes no hooks and stays ungated. Routed through the core
+      orchestrator.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, hooks?: SpecWriteHooks,
       dryRun?: bool): SpecChangeReport
@@ -86,8 +88,9 @@ methods:
   - name: deleteSpec
     description: >-
       Delete one spec document of the named kind. False when it was not there; the L0 cannot be
-      deleted. Routed through the core orchestrator.
-    signature: 'deleteSpec(kind: WritableSpecKind, id: string): bool'
+      deleted. A dry run is refused exactly as the deletion would be, answers whether the document
+      is there and removes nothing. Routed through the core orchestrator.
+    signature: 'deleteSpec(kind: WritableSpecKind, id: string, dryRun?: bool): bool'
     returns: bool
     params:
       - name: kind
@@ -96,6 +99,10 @@ methods:
       - name: id
         type: string
         description: The spec id (namespaced if needed)
+      - name: dryRun
+        type: bool
+        description: Refuse as the deletion would be, answer whether the document is there and remove nothing
+        optional: true
   - name: moveSpec
     description: >-
       Forward to core_orchestrator.moveSpec: move a component, a type or a group to another
@@ -127,8 +134,8 @@ methods:
         optional: true
   - name: rehearsalCopy
     description: >-
-      Forward to core_orchestrator.rehearsalCopy: a private copy of the bound project's tree to
-      rehearse a write on
+      Forward to core_orchestrator.rehearsalCopy: a private copy of the bound project's tree, with
+      every other project its scan reads live, to rehearse a write on
     signature: 'rehearsalCopy(): string'
     returns: string
     params: []
@@ -142,4 +149,4 @@ methods:
         description: The copy's root
 status: complete
 createdAt: '2026-09-25T17:33:00.554Z'
-updatedAt: '2026-12-08T18:08:01.269Z'
+updatedAt: '2026-12-26T16:07:17.100Z'

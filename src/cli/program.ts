@@ -715,7 +715,7 @@ export function buildProgram(): Command {
   program
     .command('login <url>')
     .description('store a bearer credential for a hosted instance on this machine')
-    .option('--token <token>', 'the bearer credential (else WAIRON_REMOTE_TOKEN) — mint one in the hosted UI under Tokens')
+    .option('--token <token>', 'the bearer credential (else WAIRON_REMOTE_TOKEN) — mint one in the hosted UI under Agents')
     .option('--project <id>', 'verify the credential against this project before storing it')
     .action(async (url: string, opts) => {
       await runLogin(url, { token: opts.token, project: opts.project });
@@ -733,7 +733,7 @@ export function buildProgram(): Command {
     .description('hosted instance: push | pull (migrate a spec tree) · attach | detach | status (bind this checkout)')
     .option('--url <url>', 'hosted instance base URL (else WAIRON_REMOTE_URL)')
     .option('--project <id>', 'hosted project id — a member is a project bound by its own id (else WAIRON_REMOTE_PROJECT); narrow a person to a subsystem with `wairon host permission set --subsystem`, not the id')
-    .option('--token <token>', 'bearer credential (else WAIRON_REMOTE_TOKEN) — mint one in the hosted UI under Tokens')
+    .option('--token <token>', 'bearer credential (else WAIRON_REMOTE_TOKEN) — mint one in the hosted UI under Agents')
     .option('--unit <id>', 'push: create the destination project first, owned by this organization unit')
     .option('--force', 'replace an authored spec tree at the destination (it is backed up first)')
     .option('--include-derived', 'push: pack regenerable artifacts (diagrams, generated topology) too')
@@ -1014,7 +1014,7 @@ export function buildProgram(): Command {
 
   memberCmd
     .command('detach <alias>')
-    .description('Take a member out of the family: this project and every family consumer then reach it as an external by path, pinned')
+    .description('Take a member out of the family: this project and every family consumer then reach it as an external by path, read live')
     .option('--widen', 'widen exactly the exports the family uses that the member gives the family alone to the instance audience (shown in the plan), instead of refusing')
     .option('--report', 'print the plan and write nothing')
     .option('-y, --yes', 'apply without asking (required in a non-interactive shell)')
@@ -1054,7 +1054,7 @@ export function buildProgram(): Command {
 
   memberCmd
     .command('promote <alias>')
-    .description('Make a part an independent project in place: its id, an L0 exporting what this project uses of it, references respelled alias::name, pins on both sides')
+    .description('Make a part an independent project in place: its id, an L0 exporting what this project uses of it, references respelled alias::name, this project declared as its external where it uses it (read live: nothing is pinned)')
     .option('--id <id>', "the new project's id (default: the alias)")
     .option('--report', 'print the plan and write nothing')
     .option('-y, --yes', 'apply without asking (required in a non-interactive shell)')

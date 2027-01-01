@@ -173,7 +173,7 @@ function contractEntry(entry: ResolvedExport, comp: ComponentSpec, interfaces: I
     // signatureFrom — it names no producer-internal method. A rename trace
     // travels as `formerly` (each former key's method name), which no digest
     // reads: a renamed method moves no digest beyond the name it changed.
-    .map(({ signatureFrom: _source, previousNames: trace, deadline, scopes, ...method }) => ({
+    .map(({ signatureFrom: _source, effectInherited: _mark, previousNames: trace, deadline, scopes, ...method }) => ({
       ...method,
       // The deadline policy as the method states it (digested); its limit only under required or optional (carried).
       ...(deadline ? { deadline: deadline.policy === 'none' ? { policy: deadline.policy } : { ...deadline } } : {}),

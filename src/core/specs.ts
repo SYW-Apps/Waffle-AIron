@@ -29,7 +29,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, getRequestSessionId, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, getRequestSessionId, boundOlderConfigReading, configDocumentAsRead, type OlderConfigReading, type WriteReach } from '../utils/fs.js';
 import type { RootRelease } from '../utils/root-release.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -608,15 +608,16 @@ interface MemberDeclarationRead {
 }
 
 /**
- * A root's configuration: its .wai/project.yaml read through the file store and
- * read as a configuration (the schema with its defaults); null when it has none
- * or it fails its schema.
+ * A root's configuration: its .wai/project.yaml read through the file store, put
+ * through the reading of older configurations a caller bound for its run when
+ * one is (as the configuration store puts it), and read as a configuration (the
+ * schema with its defaults); null when it has none or it fails its schema.
  */
 function configAt(dir: string): ProjectConfig | null {
   try {
     const file = specPathsAt(dir).projectConfig();
     if (!specPathExists(file)) return null;
-    return parseProjectConfigDocument(readTreeDocument(file));
+    return parseProjectConfigDocument(configDocumentAsRead(readTreeDocument(file)));
   } catch {
     return null;
   }
@@ -1529,7 +1530,7 @@ function referrerSpelling(text: string | undefined, rename: (name: string) => st
 
 /** One export method spelled as the referrer writes it: every named type through `rename`, no source of its own. */
 function spelledForReferrer(method: MethodSignature, rename: (name: string) => string): MethodSignature {
-  const { signatureFrom: _source, ...rest } = method;
+  const { signatureFrom: _source, effectInherited: _mark, ...rest } = method;
   return {
     ...rest,
     returns: referrerSpelling(method.returns, rename) ?? method.returns,
@@ -2885,6 +2886,11 @@ export function specChanges(before: unknown, after: unknown, prefix = '', whole 
       after.forEach((item, i) => {
         if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item, whole) });
       });
+      // An entry kept under its text whose own fields moved (a boundary given a description).
+      before.forEach((item, i) => {
+        const match = after[afterPlain.indexOf(beforePlain[i])];
+        if (field === 'boundaries' && match !== undefined) changes.push(...specChanges(item, match, at(String(beforePlain[i])), whole));
+      });
       changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[], whole));
       // The same values in the same order, written in another form (text and { description }).
       if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) });
@@ -2959,14 +2965,24 @@ function itemExcerpt(field: string, item: unknown, whole = false): string {
   return summarizeValue({ ...head, ...rest }, whole);
 }
 
-/** The identity a change report compares a plain-value list by: the value as text, a requirement object by its description. */
+/**
+ * The L0 lists whose entries are written as text or as an object, with the
+ * object's field that text is: the two forms of one entry share one identity.
+ */
+const TEXT_ENTRY_KEY: Readonly<Record<string, string>> = { globalRequirements: 'description', boundaries: 'name' };
+
+/** The text of an entry written as an object in one of those lists; null for anything else. */
+function textEntryOf(field: string, value: unknown): string | null {
+  const key = Object.prototype.hasOwnProperty.call(TEXT_ENTRY_KEY, field) ? TEXT_ENTRY_KEY[field] : undefined;
+  if (key === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const text = (value as Record<string, unknown>)[key];
+  return typeof text === 'string' ? text : null;
+}
+
+/** The identity a change report compares a plain-value list by: the value as text, a requirement or a boundary object by its text. */
 function plainReportKey(field: string, value: unknown): string | null {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (field === 'globalRequirements' && value !== null && typeof value === 'object' && !Array.isArray(value)
-    && typeof (value as Record<string, unknown>).description === 'string') {
-    return (value as Record<string, unknown>).description as string;
-  }
-  return null;
+  return textEntryOf(field, value);
 }
 
 /** A `reordered` change when the elements both lists hold appear in another order; none otherwise. */
@@ -3379,7 +3395,7 @@ export function ineffectiveDeltaPaths(
       // changed nothing.
       const plain = d.filter((x) => typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean');
       if (plain.length > 0) {
-        const text = (v: unknown): string => (v && typeof v === 'object' ? String((v as Record<string, unknown>).description ?? JSON.stringify(v)) : String(v));
+        const text = (v: unknown): string => plainReportKey(field, v) ?? JSON.stringify(v);
         const holds = (list: unknown, x: unknown): boolean => Array.isArray(list) && list.some((y) => text(y) === String(x));
         // A list the write reordered was acted on: its values were held, their order was not.
         const order = (list: unknown): string[] => (Array.isArray(list) ? list.map(text) : []);
@@ -3396,9 +3412,9 @@ export function ineffectiveDeltaPaths(
       for (const element of d) {
         if (carriesEditMarker(element)) continue;      // its own refusals and notices cover it
         if (plain.includes(element)) continue;           // judged above, value by value
-        // A requirement written as text and one written as { description } are one
-        // requirement: both spellings are matched by their text.
-        const identityOf = (v: unknown): string | null => field === 'globalRequirements' ? plainReportKey(field, v) : reportIdentityOf(field, v);
+        // A requirement (or a boundary) written as text and one written as an object
+        // are one entry: both spellings are matched by their text.
+        const identityOf = (v: unknown): string | null => plainReportKey(field, v) ?? reportIdentityOf(field, v);
         const key = identityOf(element);
         if (key === null) {                             // no identity: compared as written
           if (!same(m, d)) say(path, 'the level does not keep this value, so the write dropped it');
@@ -3440,7 +3456,7 @@ export function ineffectiveDeltaPaths(
           const present = (v: unknown): boolean => v !== undefined && !(Array.isArray(v) && v.length === 0);
           const had = isPlain(s) && present(s[name]);
           const still = isPlain(m) && present(m[name]);
-          if (!had) say(at(path, name), 'unset named a field the stored spec did not have');
+          if (!had) say(at(path, name), 'the stored spec, as wairon reads it, has no such field to unset (a key only its file holds goes with the next write that changes this spec)');
           else if (still) say(at(path, name), 'unset did not remove it');
         }
         continue;
@@ -3470,6 +3486,12 @@ export class SpecWorkspace {
 
   private cachedIndex: SpecIndex | null = null;
   private cachedDepth: number | null = null;
+  /**
+   * The reading of older configurations the cached scan was made under, or
+   * null: the same files read differently under another, so a scan is never
+   * served to a read bound to another one than its own.
+   */
+  private cachedReading: OlderConfigReading | null = null;
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
@@ -3542,8 +3564,24 @@ export class SpecWorkspace {
   dropIndexAfterSave(): void {
     // An in-place rewrite drops its held index once, at its end.
     if (this.holdingIndex) return;
+    this.forgetScan();
+  }
+
+  /** Drop the scan and its signature: the next read scans again, an unchanged document answered from its kept parse. */
+  private forgetScan(): void {
     this.dropIndex();
     this.cachedSignature = null;
+  }
+
+  /** Whether the cached scan was made under another reading of older configurations than the one bound now. */
+  private madeUnderAnotherReading(): boolean {
+    return this.cachedIndex !== null && this.cachedReading !== boundOlderConfigReading();
+  }
+
+  /** The diagnostics of the last scan. They are the scan's own: one made under another reading is made again first. */
+  issuesOfScan(): ValidationIssue[] {
+    if (this.madeUnderAnotherReading()) this.scanAll({ memberDepth: this.cachedDepth ?? undefined });
+    return this.loaderIssues;
   }
 
   private dropIndex(): void {
@@ -3566,6 +3604,8 @@ export class SpecWorkspace {
 
   scanAll(options?: SpecScanOptions): SpecIndex {
     const maxDepth = options?.memberDepth ?? Infinity;
+    // A scan made under another reading of older configurations never answers, whatever the TTL and the signature say.
+    if (this.madeUnderAnotherReading()) this.forgetScan();
     // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
     if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
@@ -3582,6 +3622,7 @@ export class SpecWorkspace {
 
     this.loaderIssues = [];
     this.cachedDepth = maxDepth;
+    this.cachedReading = boundOlderConfigReading();
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
@@ -3609,13 +3650,16 @@ export class SpecWorkspace {
   /**
    * What the last scan read: every spec folder it walked (each project's and
    * part's specs folder, wherever its configuration puts it) and the
-   * configuration and build-input files beside them, and whether all of it is
-   * still as the scan read it: the cache-hit test of the index (the tree's
-   * file signature against the one taken as each document was read), run
-   * now. Empty and not standing before a scan.
+   * configuration and build-input files beside them, and whether the scan
+   * still stands for a read made now: made under the reading of older
+   * configurations bound now, and all of it still as the scan read it — the
+   * cache-hit test of the index (the tree's file signature against the one
+   * taken as each document was read), run now. Empty and not standing before
+   * a scan.
    */
   scannedInputs(): ScanInputs {
     const standing = this.cachedIndex !== null
+      && !this.madeUnderAnotherReading()
       && this.cachedSignature !== null
       && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature
       && treeSignature([], this.cachedInputFiles) === this.cachedInputSignature;
@@ -4636,10 +4680,15 @@ export class SpecWorkspace {
     }
   }
 
-  /** The file store's delete, pruning up to the specs folder the file lives in (its part's, for a part's file). */
-  private removeHome(file: string, kind: SpecDocumentKind): boolean {
+  /**
+   * The file store's delete, pruning up to the specs folder the file lives in
+   * (its part's, for a part's file). A dry run is refused exactly as the
+   * deletion would be, answers whether the document is there and removes nothing.
+   */
+  private removeHome(file: string, kind: SpecDocumentKind, dryRun?: boolean): boolean {
     this.assertHomeWritable(file);
     this.assertHomeInReach(file, kind, null);
+    if (dryRun) return pathExists(file);
     const part = this.partHolding(file)?.part;
     return removeSpecFile(file, part?.directory ? specPathsAt(part.directory).specsDir() : this.paths.specsDir());
   }
@@ -5721,10 +5770,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteSubsystemSpec(id: string): boolean {
+  deleteSubsystemSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getSubsystemPath(id);
-    if (!this.removeHome(p, 'subsystem')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'subsystem', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5806,10 +5855,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteComponentSpec(id: string): boolean {
+  deleteComponentSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getComponentPath(id);
-    if (!this.removeHome(p, 'component')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'component', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -5994,10 +6043,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteInterfaceSpec(id: string): boolean {
+  deleteInterfaceSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getInterfacePath(id);
-    if (!this.removeHome(p, 'interface')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'interface', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6064,10 +6113,10 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteImplementationSpec(id: string): boolean {
+  deleteImplementationSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getImplementationPath(id);
-    if (!this.removeHome(p, 'implementation')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'implementation', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6185,11 +6234,11 @@ export class SpecWorkspace {
     return notices;
   }
 
-  deleteTypeSpec(id: string): boolean {
+  deleteTypeSpec(id: string, dryRun?: boolean): boolean {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
-    if (!this.removeHome(p, 'type')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'type', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6229,10 +6278,10 @@ export class SpecWorkspace {
     dropScannedIndexes();
   }
 
-  deleteGroupSpec(id: string): boolean {
+  deleteGroupSpec(id: string, dryRun?: boolean): boolean {
     const p = this.getGroupPath(id);
-    if (!this.removeHome(p, 'group')) return false;
-    dropScannedIndexes();
+    if (!this.removeHome(p, 'group', dryRun)) return false;
+    if (!dryRun) dropScannedIndexes();
     return true;
   }
 
@@ -6441,19 +6490,57 @@ export class SpecWorkspace {
    * arrays element by element where it kept every element.
    */
   strippedKeysOf(kind: WritableSpecKind, id: string): string[] {
+    const stored = this.storedReading(kind, id);
+    if (!stored) return [];
+    const out: string[] = [];
+    unknownKeysIn(stored.raw, stored.parsed, '', out);
+    return out;
+  }
+
+  /** One stored spec file, raw and as its level's schema reads it; null when there is none or it does not parse. */
+  private storedReading(kind: WritableSpecKind, id: string): { raw: unknown; parsed: unknown } | null {
     const file = kind === 'system' ? this.paths.specsSystem() : this.scanAll().paths[kind][id];
-    if (!file || !pathExists(file)) return [];
+    if (!file || !pathExists(file)) return null;
     let raw: unknown;
     try {
       raw = readSpecFile(file);
     } catch {
-      return [];
+      return null;
     }
-    const schema = SPEC_SCHEMAS[kind];
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) return [];
-    const out: string[] = [];
-    unknownKeysIn(raw, parsed.data, '', out);
+    const parsed = SPEC_SCHEMAS[kind].safeParse(raw);
+    return parsed.success ? { raw, parsed: parsed.data } : null;
+  }
+
+  /**
+   * The keys a delta's `unset` names, at the top level or on a method, that the
+   * stored FILE holds and the level's schema does not know (an implementation's
+   * retired `detail`). The parsed spec never held them, so the merge cannot see
+   * their removal: each is named with the path its change is reported at, the
+   * path strippedKeys would name it by, and the value the file holds.
+   */
+  private leftoverUnsets(kind: WritableSpecKind, id: string, delta: Record<string, unknown>): { path: string; filePath: string; value: unknown }[] {
+    const out: { path: string; filePath: string; value: unknown }[] = [];
+    const stored = this.storedReading(kind, id);
+    if (!stored) return out;
+    type Doc = Record<string, unknown>;
+    const collect = (unset: unknown, raw: Doc | undefined, parsed: Doc | undefined, at: string, fileAt: string): void => {
+      if (!Array.isArray(unset) || !raw || !parsed) return;
+      for (const name of new Set(unset)) {
+        if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(raw, name)) continue;
+        if (Object.prototype.hasOwnProperty.call(parsed, name)) continue;
+        out.push({ path: `${at}${name}`, filePath: `${fileAt}${name}`, value: raw[name] });
+      }
+    };
+    const raw = stored.raw as Doc;
+    const parsed = stored.parsed as Doc;
+    collect(delta.unset, raw, parsed, '', '');
+    const rawMethods = Array.isArray(raw.methods) ? (raw.methods as Doc[]) : [];
+    const parsedMethods = Array.isArray(parsed.methods) ? (parsed.methods as Doc[]) : [];
+    for (const item of Array.isArray(delta.methods) ? (delta.methods as Doc[]) : []) {
+      const index = rawMethods.findIndex((m) => m?.name === item?.name);
+      if (index < 0 || item.action === 'delete' || item.remove === true) continue;
+      collect(item.unset, rawMethods[index], parsedMethods[index], `methods.${String(item.name)}.`, `methods[${index}].`);
+    }
     return out;
   }
 
@@ -6480,16 +6567,16 @@ export class SpecWorkspace {
   }
 
   /** Delete one spec document of the named kind; false when none was stored. The L0 cannot be deleted. */
-  delete(kind: WritableSpecKind, id: string): boolean {
+  delete(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
     switch (kind) {
       case 'system':
         throw new Error('The L0 system spec cannot be deleted: it is the root every other spec hangs from.');
-      case 'subsystem':      return this.deleteSubsystemSpec(id);
-      case 'component':      return this.deleteComponentSpec(id);
-      case 'interface':      return this.deleteInterfaceSpec(id);
-      case 'implementation': return this.deleteImplementationSpec(id);
-      case 'type':           return this.deleteTypeSpec(id);
-      case 'group':          return this.deleteGroupSpec(id);
+      case 'subsystem':      return this.deleteSubsystemSpec(id, dryRun);
+      case 'component':      return this.deleteComponentSpec(id, dryRun);
+      case 'interface':      return this.deleteInterfaceSpec(id, dryRun);
+      case 'implementation': return this.deleteImplementationSpec(id, dryRun);
+      case 'type':           return this.deleteTypeSpec(id, dryRun);
+      case 'group':          return this.deleteGroupSpec(id, dryRun);
     }
   }
 
@@ -7534,31 +7621,29 @@ export class SpecWorkspace {
      * value leaves only by an explicit removal marker `{ value, action:
      * 'delete' }` (or `remove: true`) — a requirement also by `{ description,
      * action: 'delete' }`, since a requirement written as text and one written
-     * as `{ description }` are the same requirement. `[]` still clears.
+     * as `{ description }` are the same requirement, and a boundary likewise by
+     * its name. `[]` still clears.
      */
     const isPlainValue = (v: unknown): v is string | number | boolean =>
       typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
-    /** A requirement written as an object: its text is its identity. */
-    const isRequirementObject = (field: string, v: unknown): boolean =>
-      field === 'globalRequirements' && !!v && typeof v === 'object' && !Array.isArray(v)
-      && typeof (v as Record<string, unknown>).description === 'string';
+    /** A requirement or a boundary written as an object: its text is its identity. */
+    const isTextEntry = (field: string, v: unknown): boolean => textEntryOf(field, v) !== null;
     /** A removal (or addition) marker addressing a plain value: `{ value, action?, remove? }`. */
     const isValueMarker = (v: unknown): boolean =>
       !!v && typeof v === 'object' && !Array.isArray(v) && isPlainValue((v as Record<string, unknown>).value)
       // Only the marker's own keys: a switch case carries `value` too, and is an element, not a marker.
       && Object.keys(v as Record<string, unknown>).every((k) => k === 'value' || k === 'action' || k === 'remove');
-    /** The identity a plain-value list matches by: the value as text, a requirement object by its description. */
+    /** The identity a plain-value list matches by: the value as text, a requirement or a boundary object by its text. */
     const plainKeyOf = (field: string, v: unknown): string | null => {
       if (isPlainValue(v)) return String(v);
       if (isValueMarker(v)) return String((v as Record<string, unknown>).value);
-      if (isRequirementObject(field, v)) return String((v as Record<string, unknown>).description);
-      return null;
+      return textEntryOf(field, v);
     };
-    /** Whether a stored list and a delta for it are a list of plain values (requirements: text or objects). */
+    /** Whether a stored list and a delta for it are a list of plain values (requirements and boundaries: text or objects). */
     const isPlainValueList = (field: string, stored: unknown, delta: unknown[]): boolean => {
       if (stored !== undefined && !Array.isArray(stored)) return false;
       const before = (stored ?? []) as unknown[];
-      const plain = (v: unknown): boolean => isPlainValue(v) || isRequirementObject(field, v);
+      const plain = (v: unknown): boolean => isPlainValue(v) || isTextEntry(field, v);
       if (!before.every(plain)) return false;
       if (!delta.every((d) => plain(d) || isValueMarker(d))) return false;
       // A list of requirement objects with a delta of them is the identified merge's already.
@@ -7585,15 +7670,28 @@ export class SpecWorkspace {
           out.splice(at, 1);
           continue;
         }
-        if (at >= 0) continue; // held already: restating a value never loses or duplicates it
-        // A requirement written as `{ description }` beside requirements that
-        // are all text is stored as text, the form its siblings take — never
-        // the one object in a list of strings. Anywhere else it stays as written.
-        const textOnly = stored.length > 0 && stored.every(isPlainValue);
-        out.push(isValueMarker(deltaItem) ? (deltaItem as Record<string, unknown>).value
-          : isRequirementObject(field, deltaItem)
-            ? (textOnly ? (deltaItem as Record<string, unknown>).description : { description: (deltaItem as Record<string, unknown>).description })
-            : deltaItem);
+        if (at >= 0) {
+          // Held already: restating a value never loses or duplicates it. A
+          // boundary restated with a description takes it, whichever form it
+          // is stored in; one that states nothing more stays as it is.
+          if (field !== 'boundaries' || !isTextEntry(field, deltaItem)) continue;
+          const held = isPlainValue(out[at]) ? { name: String(out[at]) } : (out[at] as Record<string, unknown>);
+          const { action, remove, ...stated } = deltaItem as Record<string, unknown>;
+          const next = withUnset({ ...held, ...stated }, deltaItem);
+          if (!isPlainValue(out[at]) || Object.keys(next).length > 1) out[at] = next;
+          continue;
+        }
+        // An entry written as an object that says no more than its text, beside
+        // entries that are all text, is stored as text, the form its siblings
+        // take — never the one object in a list of strings. Anywhere else it
+        // stays as written.
+        if (isValueMarker(deltaItem)) out.push((deltaItem as Record<string, unknown>).value);
+        else if (isTextEntry(field, deltaItem)) {
+          const { action, remove, unset, ...stated } = deltaItem as Record<string, unknown>;
+          const written = field === 'globalRequirements' ? { description: stated.description } : stated;
+          const textOnly = stored.length > 0 && stored.every(isPlainValue) && Object.keys(written).length === 1;
+          out.push(textOnly ? key : written);
+        } else out.push(deltaItem);
       }
       return out;
     };
@@ -7612,7 +7710,7 @@ export class SpecWorkspace {
       if (field === 'guards') return guardsInDeltaOrder(stored, delta, merged);
       if (delta.length < 2 || delta.length !== stored.length || merged.length !== stored.length) return merged;
       if (delta.some(carriesEditMarker)) return merged;
-      const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isRequirementObject(field, v));
+      const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isTextEntry(field, v));
       const keyOf = (v: unknown): string | null => (plain ? plainKeyOf(field, v) : identityKeyOf(field, v));
       const order = delta.map(keyOf);
       if (order.some((k) => k === null) || new Set(order).size !== order.length) return merged;
@@ -7660,6 +7758,24 @@ export class SpecWorkspace {
       );
     };
 
+    /**
+     * Refuse an add or delete marker in a list that would be REPLACED by the
+     * delta, because its elements and the delta's cannot be matched: the marker
+     * would be stripped, the element it names kept, and every element the delta
+     * does not name lost, under a report of success.
+     */
+    const assertNoLostMarker = (field: string, stored: unknown[], delta: unknown[]): void => {
+      const marked = delta.find(carriesEditMarker);
+      if (marked === undefined) return;
+      const textList = stored.length > 0 && stored.every(isPlainValue);
+      throw new Error(
+        `Refusing the ${field} delta: ${JSON.stringify(marked)} names no entry of this list by a key it is matched by. `
+        + (textList
+          ? `The list holds plain values: remove one with { value: "<entry>", action: "delete" }. It holds: ${stored.map((v) => `"${String(v)}"`).join(', ')}.`
+          : 'Its entries carry no identity a delta can address: restate the whole list as it should be, without a marker.'),
+      );
+    };
+
     /** Keys whose merge the enclosing level performs itself, so the generic one must not. */
     const NO_NESTED_MERGE: ReadonlySet<string> = new Set(['ext', 'narrative', 'unset']);
 
@@ -7690,7 +7806,10 @@ export class SpecWorkspace {
           out[key] = inDeltaOrder(key, stored, value, mergePlainValues(key, stored, value));
           continue;
         }
-        if (!isIdentifiedArray(key, stored, value)) continue;
+        if (!isIdentifiedArray(key, stored, value)) {
+          assertNoLostMarker(key, stored, value);
+          continue;
+        }
         out[key] = inDeltaOrder(key, stored, value, mergeIdentifiedArray(key, stored, value));
       }
       return out;
@@ -8195,13 +8314,16 @@ export class SpecWorkspace {
           // A list of plain values merges: values appended when absent, a marked
           // value removed, nothing the delta did not name lost.
           res[key] = inDeltaOrder(key, existing[key] ?? [], value, mergePlainValues(key, existing[key] ?? [], value));
-        } else if (Array.isArray(value) && value.length > 0 && Array.isArray(existing[key])
-                   && isIdentifiedArray(key, existing[key], value)) {
+        } else if (Array.isArray(value) && value.length > 0 && (existing[key] === undefined || Array.isArray(existing[key]))
+                   && isIdentifiedArray(key, existing[key] ?? [], value)) {
           // Every other array whose elements carry an identity: upsert by it and
           // honour delete markers, instead of replacing the list wholesale and
-          // silently dropping whatever the delta did not mention.
-          res[key] = inDeltaOrder(key, existing[key], value, mergeIdentifiedArray(key, existing[key], value));
+          // silently dropping whatever the delta did not mention. An absent list
+          // merges as an empty one, so a delete addressed at nothing is refused
+          // rather than stored as the element it names.
+          res[key] = inDeltaOrder(key, existing[key] ?? [], value, mergeIdentifiedArray(key, existing[key] ?? [], value));
         } else if (Array.isArray(value)) {
+          assertNoLostMarker(key, Array.isArray(existing[key]) ? existing[key] : [], value);
           // No per-element identity (a list of plain strings), or an explicitly
           // EMPTY array. Empty stays a wholesale clear on purpose: under upsert
           // semantics it would otherwise mean "change nothing", leaving no way to
@@ -8382,6 +8504,10 @@ export class SpecWorkspace {
     // above sees nothing — but the TEXT is what the gate judges. It is a change.
     const referenceRespellings = this.referenceRespellingsOf(kind, id, mergeableDelta);
     for (const r of referenceRespellings) changes.push({ path: respelledField(kind, r.position), change: 'set', before: r.from, after: r.to });
+    // Step 16: a key only the stored file holds that an `unset` names is what the author asked
+    // for: a change, not a stripped key, and on its own enough to make the write (step 18).
+    const leftovers = this.leftoverUnsets(kind, id, { ...mergeableDelta, unset: unsetFields });
+    for (const key of leftovers) changes.push({ path: key.path, change: 'removed', before: summarizeValue(key.value) });
 
     // …and what the delta named that the write did NOT act on. The top-level
     // unknown-key refusal above cannot see one depth down, where the delta is
@@ -8392,7 +8518,8 @@ export class SpecWorkspace {
       canonicalMerged,
       canonicalStored,
       respellings,
-    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')));
+    ).filter((line) => !referenceRespellings.some((r) => line.startsWith(respelledField(kind, r.position)) && line.includes('already held')))
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.path} — `)));
 
     // A write that changes nothing writes NOTHING and says so. Re-stamping
     // updatedAt and answering "Successfully updated" is how a delta that
@@ -8438,7 +8565,8 @@ export class SpecWorkspace {
     // The keys the stored FILE carries that the schema does not know: the
     // parse above already dropped them, and the save below re-serializes
     // through the schema, so without this they would vanish unannounced.
-    const stripped = this.strippedKeysOf(kind, id);
+    const stripped = this.strippedKeysOf(kind, id)
+      .filter((line) => !leftovers.some((key) => line.startsWith(`${key.filePath}: `)));
     const warnings: string[] = [];
     if (gateNotices?.length) {
       const split = splitGateLines(gateNotices);
@@ -9775,7 +9903,7 @@ export function inspectLock(): TreeLockState | null {
 }
 
 export function getLoaderIssues(): ValidationIssue[] {
-  return current().loaderIssues;
+  return current().issuesOfScan();
 }
 
 export function clearLoaderIssues(): void {
@@ -9791,7 +9919,7 @@ export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {
 export interface ScanInputs {
   dirs: string[];
   files: string[];
-  /** Whether every spec document, folder and file the scan read is still as it read them. */
+  /** Whether the scan was made under the reading of older configurations bound now, and every spec document, folder and file it read is still as it read them. */
   standing: boolean;
 }
 
@@ -10439,9 +10567,9 @@ export function saveSpec(kind: WritableSpecKind, spec: StoredSpec): string[] {
  * spec_loader.deleteSpec / icore_orchestrator.deleteSpec — delete one spec
  * document of the named kind; false when none was stored. The L0 is refused.
  */
-export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
+export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean): boolean {
   const workspace: SpecWorkspace = current();
-  return workspace.delete(kind, id);
+  return workspace.delete(kind, id, dryRun);
 }
 
 /**

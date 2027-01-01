@@ -129,11 +129,13 @@ methods:
         targetMethod: fileAt
       - stepNumber: 10
         description: >-
-          For each changed spec, when a lock commit was found, tell a spec no one edited from one
-          that moved
+          Tell a changed spec no one edited from one that moved. Without a lock commit there is no
+          copy to compare with; and while the record carries `upgraded`, whether the approval was
+          carried or not, the commit found may hold specs the upgrade itself rewrote, so a file
+          unchanged since it proves nothing about the approval and rereadOnly stays empty
         type: loop
         loopKind: forEach
-        over: the changed specs
+        over: the changed specs; none without a lock commit, or when the record carries `upgraded`
         endStep: 12
       - stepNumber: 11
         description: Read the spec's file as the lock commit holds it, at the path the file has now
@@ -457,4 +459,4 @@ lint:
           sha256 key and the 8192-entry, oldest-first bound are owed by the implementer.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-25T23:38:37.694Z'
+updatedAt: '2026-12-26T12:47:36.122Z'

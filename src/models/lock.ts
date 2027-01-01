@@ -142,7 +142,7 @@ export interface ProjectApproval {
   parent?: string;
   /** The project's effective id, when it has a usable one. */
   projectId?: string;
-  /** Whether its own design and policy moved since its lock. Never moved by a release, a re-pin, a pack's content or a member's lock. */
+  /** Whether its own design and policy moved since its lock. Never moved by a release, a re-pin, a pack's content or a member's lock, a changed effect a contract inherits from another project's method aside. */
   state: ProjectApprovalState;
   /** part | project. A part's state is its declaring project's, and it carries no inputs of its own. */
   as?: MemberKind;
@@ -468,7 +468,9 @@ const DESIGN_PART = 'design';
  * record's or is in `unchanged`, no own spec exists that the record does not
  * name, and every policy part of `parts` equals the one computed or is in
  * `policyUnchanged` (the digest-drift allowance: a newer build reading a key
- * an older one ignored never un-releases a version). A key or part that only
+ * an older one ignored never un-releases a version). A record carrying
+ * `upgraded` is given no allowance: its caller hands `unchanged` and
+ * `policyUnchanged` over empty, so every digest is compared. A key or part that only
  * the allowance holds (its digest was computed and differs, its bytes or parsed
  * fields did not change) is named in `allowed`; each one that fails is named in
  * `problems`. Carries releaseKey(inputs) and the record's ratification. Pure.

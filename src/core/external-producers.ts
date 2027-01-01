@@ -5,6 +5,7 @@ import { getHostedLookup, getHostedRecordListing, getProjectRoot, getRequestPare
 import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, type DeclaredMember, FULL_COMMIT_RE, stageLadder, type DeclaredExternal, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
 import type { ProducerStageVersion, StagedSource } from '../models/stages.js';
 import { projectConfigRepository } from '../config/project-config.js';
+import { parseLockRecord } from '../models/lock.js';
 // stage_store: a git-less path producer's record for a stage, read with its root bound.
 import { stageStore } from './stage-store.js';
 // core_orchestrator.resolveChainingParent (the reach-gated detection) and the
@@ -841,7 +842,10 @@ export function memberRevisions(asOf?: Date): MemberRevision[] {
           const relative = path.relative(repo, node.directory);
           const directory = gitSource.fetch(repo, commit, relative === '' ? undefined : relative);
           // Step 9.
-          entry.revision = { directory, commit, committedAt: gitSource.commitTime(repo, commit) ?? new Date(0), label: `its own last committed approval (${commit.slice(0, 12)})` };
+          const committedAt = gitSource.commitTime(repo, commit) ?? new Date(0);
+          // Step 10: the record that commit holds tells an approval from an upgrade in the label.
+          const what = recordsAnUpgrade(node.directory, commit) ? 'the upgrade of its own last committed approval' : 'its own last committed approval';
+          entry.revision = { directory, commit, committedAt, label: `${what} (${commit.slice(0, 12)})` };
         } catch {
           // A tree that cannot be materialized leaves the revision out, never fails the read.
         }
@@ -851,6 +855,17 @@ export function memberRevisions(asOf?: Date): MemberRevision[] {
   }
   // Step 11.
   return out;
+}
+
+/** Whether the lock record a commit holds for a project carries `upgraded`; false when it holds no readable record. */
+function recordsAnUpgrade(directory: string, commit: string): boolean {
+  const text = gitSource.fileAt(directory, commit, '.wai/lock.json');
+  if (text === null) return false;
+  try {
+    return parseLockRecord(text, '.wai/lock.json').upgraded !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** Where the baseline of a surface comparison was read: the tree at one commit, and how a reader names it. */
@@ -880,13 +895,18 @@ export function approvedRevision(against?: string): ApprovedRevision {
   if (!commit) {
     throw new Error(against !== undefined
       ? `"${against}" names no commit of the repository at ${repo}`
-      : 'no approval of this project was ever committed (.wai/lock.json is in no commit) — lock and commit first, or name a revision (`--against <ref>`)');
+      : 'no approval of this project was ever committed (.wai/lock.json is in no commit this clone holds) — lock and commit first, fetch the history when this is a shallow clone (`git fetch --unshallow`; `fetch-depth: 0` in CI), or name a revision (`--against <ref>`)');
   }
   // Step 3: the commit's committer time, which a sibling member's approval is read as of.
   const committedAt = gitSource.commitTime(repo, commit) ?? new Date(0);
   // Step 4: that commit's tree of the project, from the fetch cache.
   const relative = path.relative(repo, bound);
   const directory = gitSource.fetch(repo, commit, relative === '' ? undefined : relative);
-  // Step 5.
-  return { directory, commit, committedAt, label: against !== undefined ? `${against} (${commit.slice(0, 12)})` : `the last approval, committed at ${commit.slice(0, 12)}` };
+  // Steps 11-12: without a named revision, an upgrade's commit is labelled as one, never as the approval.
+  let label = `${against} (${commit.slice(0, 12)})`;
+  if (against === undefined) {
+    const what = recordsAnUpgrade(bound, commit) ? 'the upgrade of the last approval' : 'the last approval';
+    label = `${what}, committed at ${commit.slice(0, 12)}`;
+  }
+  return { directory, commit, committedAt, label };
 }

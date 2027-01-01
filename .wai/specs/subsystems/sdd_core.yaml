@@ -22,7 +22,7 @@ publicInterfaces:
     interface: ispec_maintenance_portal
   - details: >-
       Approval: the gate identity, the lock record and lock state, the approval verdict and diff,
-      and chained-child pins.
+      and the member projects' approvals a lock records.
     component: approval_portal
     interface: iapproval_portal
   - details: 'Project configuration: read, create, and change what the project selects.'
@@ -67,4 +67,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-20T00:02:10.459Z'
+updatedAt: '2026-12-31T20:14:11.183Z'

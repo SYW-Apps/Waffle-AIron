@@ -72,9 +72,9 @@ fields:
       The design errors and warnings the tree will report after the move that it does not report
       now, found by rehearsing the move in a copy of the tree and validating both sides —
       `<severity> <CODE> [<spec>] <message>`; a real move refuses, writing nothing, when the
-      rehearsal finds a new error
+      rehearsal finds a new error or could not run
     optional: true
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-10-09T00:25:06.826Z'
-updatedAt: '2026-10-09T17:09:16.466Z'
+updatedAt: '2026-12-26T14:40:57.672Z'

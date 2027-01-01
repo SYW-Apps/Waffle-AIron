@@ -536,7 +536,9 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
   // Steps 4-9: the comparison, the lock commit and the pairing.
   const diff = diffAgainstSpecs(approved, root);
   const { commit } = lockCommitIn(root);
-  if (!commit || diff.changed.length === 0) return diff;
+  // While the record carries `upgraded`, the lock commit may hold specs the upgrade itself
+  // rewrote, so a file unchanged since it proves nothing about the approval.
+  if (!commit || diff.changed.length === 0 || record?.upgraded) return diff;
   // Steps 10-12: a changed spec whose file is the lock commit's copy was not edited; only this build's reading moved it.
   const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
   for (const rel of diff.changed) {
@@ -796,6 +798,8 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
     // only when the diff actually mixes kinds.
     const n = diffSize(diff);
     const noun = `${n} spec${n === 1 ? '' : 's'}`;
+    // The specs above ARE the design part: only what moved beside them is news.
+    const policyMoved = (own?.partsMoved ?? []).filter((part) => part !== 'design');
     const headline = parts.length === 1
       ? `${noun} ${parts[0].slice(String(diffSize(diff)).length + 1)} since approval`
       : `${noun} changed since approval (${parts.join(', ')})`;
@@ -804,7 +808,7 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
       text: `\n${headline} — approved ${stamp}:\n`
         + named.map((p) => `  ${p}`).join('\n')
         + (rest > 0 ? `\n  … and ${rest} more — \`wairon status --all\` lists every one` : '')
-        + (own?.partsMoved && own.partsMoved.length > 0 ? `\nThe approval policy also moved: ${describeApprovalParts(own.partsMoved)}.` : '')
+        + (policyMoved.length > 0 ? `\nThe approval policy also moved: ${describeApprovalParts(policyMoved)}.` : '')
         + (own?.owed !== undefined ? `\nThe approval also owes: ${own.owed}.` : '')
         + historyGapLine(diff)
         + ignoredNotice(own)

@@ -48,7 +48,7 @@ methods:
         description: The pack write to measure
   - name: familyApprovals
     description: >-
-      Forward to validator_portal.familyApprovals: the bound project's pin tree, each project's
+      Forward to validator_portal.familyApprovals: the bound project's approvals, each project's
       approval state computed at its own root — what sdd_get_status prints beside the completeness
       report. On the hosted data plane the caller has bound a root within the credential's reach
       before asking.
@@ -139,4 +139,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:44:27.925Z'
+updatedAt: '2026-12-31T19:57:57.041Z'

@@ -9,7 +9,9 @@ methods:
       configuration, code, lock, externals lock and pins, and the export tables of the members it
       contains — and answer with every finding. The same verdict from every root, with or without
       its family on disk; a finding about a cross-project reference carries its structured
-      resolution. Passing nothing validates the project on its own configuration.
+      resolution. The rule severities, thresholds and project type come from the caller: passing
+      nothing judges with the defaults, never with the project's own `rules` and `projectType`
+      (validation_options).
     signature: 'validateProject(options?: ValidationOptions, projectType?: string): ValidationResult'
     returns: ValidationResult
     params:
@@ -83,7 +85,8 @@ methods:
       Forward to spec_validator.computeApprovalId: the approval identity a lock records and every
       staleness check compares — the project's own DESIGN identity (code linkage and readiness out)
       together with its policy (type, design rule tuning, composition, network, pack selections),
-      with its parts. Nothing the project consumes is in it.
+      with its parts. Nothing the project consumes is in it but an effect its contracts inherit
+      (interface_spec.designView).
     signature: 'computeApprovalId(): StateId'
     returns: StateId
     params: []
@@ -455,4 +458,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T00:14:20.365Z'
+updatedAt: '2026-12-26T18:32:31.920Z'

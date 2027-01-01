@@ -11,6 +11,7 @@ import {
   pathKey,
   type CallSiteFact,
   type CallTargetFact,
+  type ForeignCallTargetFact,
   type ClassMemberFact,
   type CodeReading,
   type CodeModel,
@@ -2517,9 +2518,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
         // (`getStore().x()`) resolves nowhere without a type checker.
         const callee = node.expression;
         callManner = { awaited: isAwaited(node), guarded: isGuarded(node) };
-        callLine = sf.getLineAndCharacterOfPosition(
-          (ts.isPropertyAccessExpression(callee) ? callee.name : node).getStart(sf),
-        ).line + 1;
+        callLine = invokedNameLine(ts, node, sf);
         if (ts.isIdentifier(callee)) addSite({ name: callee.text, member: false });
         else if (ts.isPropertyAccessExpression(callee)) {
           const receiver = unwrapped(callee.expression);
@@ -3911,6 +3910,18 @@ function decoratorMetadataApplies(ts: TsModule, file: string, projectRoot: strin
   return applies;
 }
 
+/**
+ * The 1-based line a call's invoked name starts on, read from the call as it
+ * is written: the property name of a member call, else the start of the call
+ * expression. The one point both facts of a call take their line from
+ * (CallSiteFact.line, ResolvedCallFact.line), so the two name the same line
+ * also in a chain written over several.
+ */
+function invokedNameLine(ts: TsModule, call: import('typescript').CallExpression, sf: import('typescript').SourceFile): number {
+  const at = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call;
+  return sf.getLineAndCharacterOfPosition(at.getStart(sf)).line + 1;
+}
+
 /** A class of the project, as implementor resolution reads it. */
 interface ProjectClass {
   node: import('typescript').ClassDeclaration;
@@ -3972,6 +3983,47 @@ function resolveCalls(
     const absolute = path.resolve(sf.fileName);
     if (!isOwnFile(projectRoot, absolute)) return undefined;
     return pathKey(path.relative(projectRoot, absolute));
+  };
+
+  const root = path.resolve(projectRoot);
+  const homes = new Map<string, string | null>();
+  /** The nearest folder at or above `dir` holding a .wai/project.yaml — the project a file belongs to. */
+  const homeOf = (dir: string): string | null => {
+    const known = homes.get(dir);
+    if (known !== undefined) return known;
+    let home: string | null;
+    if (isFile(path.join(dir, '.wai', 'project.yaml'))) home = dir;
+    else {
+      const parent = path.dirname(dir);
+      home = parent === dir ? null : homeOf(parent);
+    }
+    homes.set(dir, home);
+    return home;
+  };
+
+  /**
+   * Where declarations land in ANOTHER project's source or build output (a folder holding its own
+   * .wai/project.yaml that is not the analyzed root, no dependency folder in between): that project,
+   * the module relative to it, and the member. What a call into a sibling's or a member's library is.
+   */
+  const foreignTargetsOf = (decls: Iterable<import('typescript').Declaration>): ForeignCallTargetFact[] => {
+    const found = new Map<string, ForeignCallTargetFact>();
+    for (const declared of decls) {
+      let decl: import('typescript').Node = declared;
+      if ((ts.isFunctionExpression(decl) || ts.isArrowFunction(decl)) && decl.parent
+        && (ts.isPropertyAssignment(decl.parent) || ts.isPropertyDeclaration(decl.parent) || ts.isVariableDeclaration(decl.parent))) decl = decl.parent;
+      const sf = decl.getSourceFile();
+      if (program.isSourceFileDefaultLibrary(sf)) continue;
+      const file = path.resolve(sf.fileName);
+      if (file.split(path.sep).includes('node_modules')) continue;
+      const home = homeOf(path.dirname(file));
+      if (home === null || home === root) continue;
+      const member = nameText(ts.getNameOfDeclaration(decl as import('typescript').Declaration));
+      if (!member) continue;
+      const target: ForeignCallTargetFact = { project: pathKey(path.relative(root, home)) || '.', module: pathKey(path.relative(home, file)), member };
+      found.set(JSON.stringify(target), target);
+    }
+    return [...found.values()];
   };
 
   // ---- the project's classes, read once: what an interface lands on ----
@@ -4332,7 +4384,10 @@ function resolveCalls(
         ?? (ts.isElementAccessExpression(callee) ? (elementKey ?? '') : nameText(nameNode)) ?? '',
       written: callee.getText().replace(/\s+/g, ' ').slice(0, 80),
       targets,
+      line: invokedNameLine(ts, call, call.getSourceFile()),
     };
+    const foreign = foreignTargetsOf(decls);
+    if (foreign.length > 0) fact.foreign = foreign;
     const where = enclosingOf(call);
     if (where.name !== undefined) fact.enclosing = where.name;
     if (where.container !== undefined) fact.enclosingContainer = where.container;
@@ -4696,12 +4751,20 @@ function resolveCalls(
     const key = ownKey(sf);
     if (!key || sf.isDeclarationFile) continue;
     const specifiers: string[] = [];
+    /** The specifiers some import or export keeps at run time: any form but one that takes types alone. */
+    const kept = new Set<string>();
     /** The values each specifier's imports take: by name as the module exports them, `default`, or `*` for the namespace. */
     const named = new Map<string, Array<{ name: string; local: import('typescript').Identifier; namespace?: true }>>();
     const visit = (node: import('typescript').Node): void => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
         specifiers.push(node.moduleSpecifier.text);
         const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+        const elements = ts.isExportDeclaration(node)
+          ? (node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements : undefined)
+          : (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements : undefined);
+        const typesAlone = (ts.isExportDeclaration(node) ? node.isTypeOnly : clause?.isTypeOnly === true)
+          || (elements !== undefined && elements.length > 0 && [...elements].every(element => element.isTypeOnly));
+        if (!typesAlone) kept.add(node.moduleSpecifier.text);
         if (clause && !clause.isTypeOnly) {
           const list = named.get(node.moduleSpecifier.text) ?? [];
           if (clause.name) list.push({ name: 'default', local: clause.name });
@@ -4716,14 +4779,17 @@ function resolveCalls(
       } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)
         && ts.isStringLiteralLike(node.moduleReference.expression)) {
         specifiers.push(node.moduleReference.expression.text);
+        if (!node.isTypeOnly) kept.add(node.moduleReference.expression.text);
       } else if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])
         && ((ts.isIdentifier(node.expression) && node.expression.text === 'require') || node.expression.kind === ts.SyntaxKind.ImportKeyword)) {
         specifiers.push(node.arguments[0].text);
+        kept.add(node.arguments[0].text);
       }
       ts.forEachChild(node, visit);
     };
     visit(sf);
     const entry: ModuleImports = { packages: [], files: [] };
+    const runtime = new Set<string>();
     for (const specifier of new Set(specifiers)) {
       let resolved: string | undefined;
       try {
@@ -4737,6 +4803,7 @@ function resolveCalls(
       }
       if (resolved !== undefined) {
         if (!entry.files.includes(resolved)) entry.files.push(resolved);
+        if (kept.has(specifier)) runtime.add(resolved);
         for (const { name, local, namespace } of named.get(specifier) ?? []) {
           const names = (entry.names ??= []);
           let imported = names.find(n => n.name === name && n.file === resolved);
@@ -4749,6 +4816,8 @@ function resolveCalls(
         entry.packages.push(specifier);
       }
     }
+    const erased = entry.files.filter(file => !runtime.has(file));
+    if (erased.length > 0) entry.typeOnly = erased;
     imports.set(key, entry);
   }
 
@@ -4770,20 +4839,19 @@ function resolveCalls(
     if (declaration && ts.isPropertyAssignment(declaration)) return declaration.initializer;
     return undefined;
   };
-  const root = path.resolve(projectRoot);
-  const homes = new Map<string, string | null>();
-  /** The nearest folder at or above `dir` holding a .wai/project.yaml — the project a file belongs to. */
-  const homeOf = (dir: string): string | null => {
-    const known = homes.get(dir);
-    if (known !== undefined) return known;
-    let home: string | null;
-    if (isFile(path.join(dir, '.wai', 'project.yaml'))) home = dir;
-    else {
-      const parent = path.dirname(dir);
-      home = parent === dir ? null : homeOf(parent);
-    }
-    homes.set(dir, home);
-    return home;
+  /** The names a file takes off a namespace it imports: `ns.name`, `ns['name']`, and `ns.Name` in a type. */
+  const membersTakenOff = (sf: import('typescript').SourceFile, namespace: import('typescript').Identifier): Map<string, import('typescript').Node> => {
+    const bound = checker.getSymbolAtLocation(namespace);
+    const taken = new Map<string, import('typescript').Node>();
+    const isIt = (node: import('typescript').Node): boolean => ts.isIdentifier(node) && node.text === namespace.text && checker.getSymbolAtLocation(node) === bound;
+    const visit = (node: import('typescript').Node): void => {
+      if (ts.isPropertyAccessExpression(node) && isIt(node.expression)) taken.set(node.name.text, node.name);
+      else if (ts.isElementAccessExpression(node) && isIt(node.expression) && ts.isStringLiteralLike(node.argumentExpression)) taken.set(node.argumentExpression.text, node.argumentExpression);
+      else if (ts.isQualifiedName(node) && isIt(node.left)) taken.set(node.right.text, node.right);
+      ts.forEachChild(node, visit);
+    };
+    if (bound) visit(sf);
+    return taken;
   };
   for (const [absolute, key] of files) {
     const sf = program.getSourceFile(absolute);
@@ -4898,7 +4966,7 @@ function resolveCalls(
         broken.push({ specifier, project, line, typeOnly: clause?.isTypeOnly ?? false });
         continue;
       }
-      const unresolvedName = (node: import('typescript').Identifier): boolean => {
+      const unresolvedName = (node: import('typescript').Node): boolean => {
         try {
           const symbol = checker.getSymbolAtLocation(node);
           const aliased = symbol && (symbol.flags & ts.SymbolFlags.Alias) ? checker.getAliasedSymbol(symbol) : symbol;
@@ -4927,6 +4995,12 @@ function resolveCalls(
         }
       } else if (clause?.namedBindings) {
         reached('*', clause.isTypeOnly);
+        // A namespace import names nothing itself: each member the file takes off it is what it reaches.
+        const namespace = ts.isNamespaceImport(clause.namedBindings) ? clause.namedBindings.name : undefined;
+        for (const [name, node] of namespace ? membersTakenOff(sf, namespace) : []) {
+          if (unresolvedName(node)) broken.push({ specifier, name, project, line, typeOnly: clause.isTypeOnly });
+          else reached(name, clause.isTypeOnly);
+        }
       }
       if (!clause) reached(undefined, false);
     }
@@ -6230,6 +6304,20 @@ function annotationText(tokens: Token[]): string | undefined {
   return spelled(tokens);
 }
 
+/**
+ * The `=` a declaration assigns with: the first one outside every bracket, or -1.
+ * One inside (`Annotated[int, Body(ge=0)]`) is a keyword argument of the annotation, no default.
+ */
+function assignmentAt(tokens: Token[]): number {
+  let depth = 0;
+  return tokens.findIndex((t) => {
+    if (t.kind !== 'op') return false;
+    if (t.text === '(' || t.text === '[' || t.text === '{') depth++;
+    else if (t.text === ')' || t.text === ']' || t.text === '}') depth--;
+    return depth === 0 && t.text === '=';
+  });
+}
+
 /** Split a token span at top-level commas. */
 function splitTopLevel(tokens: Token[], separator = ','): Token[][] {
   const parts: Token[][] = [];
@@ -6431,7 +6519,7 @@ function readPythonDeclarative(lines: LogicalLine[], importBindings: Map<string,
       }
       if (t[0]?.kind !== 'name') continue;
       const name = t[0].text;
-      const eq = t.findIndex(x => x.kind === 'op' && x.text === '=');
+      const eq = assignmentAt(t);
       const value = eq >= 0 ? t.slice(eq + 1) : undefined;
       if (t[1]?.kind === 'op' && t[1].text === ':') {
         const annotation = t.slice(2, eq >= 0 ? eq : undefined);
@@ -7446,7 +7534,7 @@ function readPython(text: string): PythonFacts {
         const pname = part[at]?.kind === 'name' ? part[at].text : undefined;
         if (!pname) continue;
         const rest = part.slice(at + 1);
-        const eq = rest.findIndex(x => x.kind === 'op' && x.text === '=');
+        const eq = assignmentAt(rest);
         const annotation = rest[0]?.kind === 'op' && rest[0].text === ':'
           ? annotationText(rest.slice(1, eq >= 0 ? eq : undefined))
           : undefined;
@@ -7521,7 +7609,7 @@ function readPython(text: string): PythonFacts {
 
     // ---- class body: an annotated field (`store: BlobStore`) ----
     if (innermost?.kind === 'class' && first.kind === 'name' && t[1]?.kind === 'op' && t[1].text === ':') {
-      const eq = t.findIndex(x => x.kind === 'op' && x.text === '=');
+      const eq = assignmentAt(t);
       const written = annotationText(t.slice(2, eq >= 0 ? eq : undefined));
       addType(fieldTypes, first.text, written);
       if (innermost.protocol && stack.length === 1 && !first.text.startsWith('_')) {
@@ -7700,7 +7788,7 @@ function readPython(text: string): PythonFacts {
     // `self.<field>[: T] = <param>` inside a method: the field is what the parameter is annotated as.
     if (fn.methodOf !== undefined && tokens[0]?.text === 'self' && tokens[1]?.text === '.' && tokens[2]?.kind === 'name') {
       const field = tokens[2].text;
-      const eq = tokens.findIndex(x => x.kind === 'op' && x.text === '=');
+      const eq = assignmentAt(tokens);
       if (tokens[3]?.kind === 'op' && tokens[3].text === ':') {
         addType(fieldTypes, field, annotationText(tokens.slice(4, eq >= 0 ? eq : undefined)));
       }

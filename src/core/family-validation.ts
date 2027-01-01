@@ -49,6 +49,7 @@ import type { ReachFinding, ReachModel } from '../models/reach.js';
 import { compose as composeReach } from './rules/reach-model-projector.js';
 import { judge as judgeNetwork, familyCodes } from './rules/network-arbiter.js';
 import { ownGet } from '../utils/own.js';
+import { configRefusalText } from '../utils/errors.js';
 // stage_gate: the version each staged external's producer holds at its stage, resolved offline before the comparison.
 import { StageGate } from '../validator/stages.js';
 import { releaseKeyId, type ProducerStageVersion } from '../models/stages.js';
@@ -313,6 +314,7 @@ function judgeProject(project: string, scope: string | undefined, options: Valid
     scopeSubsystem: scope,
     treatAllAsComplete: options.treatAllAsComplete,
     extensions: options.extensions,
+    rehearsal: options.rehearsal,
   });
   // Step 7: its externals against their live producers in reach.
   return { own, composed: compose(project) };
@@ -853,7 +855,27 @@ export function adviseNetwork(options: ValidationOptions, already?: ValidationIs
 
 // ---- the family checks -----------------------------------------------------
 
-/** Step 1: the graph's member and identity problems. */
+/** Step 1: why a member's configuration cannot be read at its own root, the refusal that read raises; null when it reads. */
+function configurationRefusal(member: ProjectNode): string | null {
+  try {
+    runWithProjectRoot(member.directory, () => loadProjectConfig());
+    return null;
+  } catch (e) {
+    return configRefusalText(e);
+  }
+}
+
+/** A member with no usable id: told to declare one, unless its configuration cannot be read, which declaring an id would not mend. */
+function noIdMessage(family: ProjectFamily, project: string, detail: string): string {
+  const member = family.nodes.find((n) => n.namespace === project);
+  const refusal = member ? configurationRefusal(member) : null;
+  if (member && refusal !== null) {
+    return `The member "${member.mountAlias ?? member.namespace}" has no id because its .wai/project.yaml cannot be read: ${refusal}. Correct it there; until it reads, its own rules and packs did not judge it.`;
+  }
+  return `${detail[0].toUpperCase()}${detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`;
+}
+
+/** Step 2: the graph's member and identity problems. */
 function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (ValidationIssue | null)[] {
   const out: (ValidationIssue | null)[] = [];
   for (const problem of family.problems) {
@@ -871,9 +893,7 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
         `The member project keyed "${project}" declares no id in its .wai/project.yaml: ${problem.detail}. Declare \`id: ${problem.id}\` there — its alias, the name the family already knows it by (\`wairon upgrade\` writes it).`,
         project));
     } else if (problem.kind === 'no-id') {
-      out.push(finding(config, 'PROJECT_ID_AMBIGUOUS',
-        `${problem.detail[0].toUpperCase()}${problem.detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`,
-        project));
+      out.push(finding(config, 'PROJECT_ID_AMBIGUOUS', noIdMessage(family, project, problem.detail), project));
     }
     // A member-refused problem is ignored here: its real reporter is the loader issue
     // (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
@@ -883,7 +903,7 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
   return out;
 }
 
-/** Step 2: each loop of the selection, on each project in it, with the references that close each edge. */
+/** Step 3: each loop of the selection, on each project in it, with the references that close each edge. */
 function cycleFindings(family: ProjectFamily, config: ProjectConfig | null): (ValidationIssue | null)[] {
   const out: (ValidationIssue | null)[] = [];
   for (const loop of dependencyCycles(family)) {
@@ -907,7 +927,7 @@ function cycleFindings(family: ProjectFamily, config: ProjectConfig | null): (Va
   return out;
 }
 
-/** Step 4: a present member's approval state as a family finding; null when it is approved. */
+/** Step 6: a present member's approval state as a family finding; null when it is approved. */
 function approvalFinding(entry: ProjectApproval, config: ProjectConfig | null): ValidationIssue | null {
   if (entry.state === 'never' && entry.approvable === false) {
     return finding(config, 'MEMBER_NOTHING_APPROVABLE',
@@ -945,10 +965,10 @@ function approvalFinding(entry: ProjectApproval, config: ProjectConfig | null): 
  */
 export function checkMembers(family: ProjectFamily): ValidationIssue[] {
   const config = configOrNull();
-  // Steps 1-2: the graph's problems and its loops.
+  // Steps 1-3: the graph's problems and its loops.
   const out = [...problemFindings(family, config), ...cycleFindings(family, config)];
-  // Step 3: every member's approval state, each at its own root — the same
-  // answer the lock records and status prints.
+  // Step 6: the present members, whose approval states are read below, each at
+  // its own root — the same answer the lock records and status prints.
   const present = new Set(family.nodes.filter((n) => n.namespace !== '').map((n) => n.namespace));
   // Stage 8: each referenced project member — present when its root opens; one
   // that cannot be opened is unavailable once, never a pass.
@@ -961,13 +981,13 @@ export function checkMembers(family: ProjectFamily): ValidationIssue[] {
       `The referenced member ${named(ref.key)} could not be opened: ${ref.problem}. Its own gate and its composition did not run — this is never a pass.`,
       ref.parent));
   }
-  // Step 3b: each family-only re-export from another project nobody reaches.
+  // Step 4: each family-only re-export from another project nobody reaches.
   out.push(...unreachedReexports(family, config));
-  // Step 4: each present project member. The root's own lock is not a family finding.
+  // Steps 5-6: each present project member. The root's own lock is not a family finding.
   for (const entry of projectApprovals()) {
     if (present.has(entry.key) && entry.as !== 'part') out.push(approvalFinding(entry, config));
   }
-  // Step 8: resolved and returned.
+  // Step 7: resolved and returned.
   return out.filter((f): f is ValidationIssue => f !== null);
 }
 
@@ -979,7 +999,7 @@ function aliasTargets(node: ProjectNode): Map<string, string> {
 }
 
 /**
- * Step 3b of checkMembers: an L0 entry at audience `project` — visible inside
+ * Step 4 of checkMembers: an L0 entry at audience `project` — visible inside
  * the family only, so the family run sees every reader it can have — that
  * re-exports a name from another project of the family, and that no other
  * project of the family reaches through an alias of the re-exporting project:
@@ -1119,18 +1139,12 @@ function owedBy(record: LockRecord): string | undefined {
   return undefined;
 }
 
-/** The names of the packs a configuration selects: each `extensions.packs` entry's name, or a path reference's file stem. */
-function selectedPackNames(config: ProjectConfig | null): string[] {
-  return [...new Set((config?.extensions?.packs ?? []).map((entry) =>
-    (typeof entry === 'string' ? entry.split(/[\\/]/).pop()!.replace(/\.(ya?ml|cjs|js)$/i, '') : entry.name)))];
-}
-
 /**
  * ifamily_validator.inputs — with one project's root bound: what its build
  * inputs owe beside its approval, from its own committed files, so the answer
  * is location-independent. A hosted or git external (or referenced member) the
  * inputs lock holds no entry for is `unpinned`; a use of a pinned one its pin
- * does not record is `unrecorded`; a selected pack that cannot load, has no
+ * does not record is `unrecorded`; a configured pack entry that loaded no pack, or whose pack has no
  * entry in the inputs lock, or whose doctrine digest differs from the recorded
  * one is `pack`; and, under composition.requireApprovedMembers, each direct
  * member project whose state is not approved is `member`. A path external is
@@ -1151,23 +1165,22 @@ export function projectInputs(members: ProjectApproval[]): InputDebt[] {
       sentence: `external "${alias}" is used beyond its pin: ${uses.join(', ')} — re-pin it with \`wairon externals pin ${alias}\``,
     });
   }
-  // Steps 3-6: the project's configuration, and the packs its selections name as loaded.
+  // Steps 3-6: the project's configuration, and the pack each of its entries loaded.
   const config = configOrNull();
-  const selected = selectedPackNames(config);
-  if (selected.length > 0) {
-    let loaded: LoadedExtensions | null = null;
-    try {
-      loaded = loadProjectExtensions();
-    } catch { /* every selection then reads as one that cannot load */ }
-    const digests = loaded ? packContents(loaded) : {};
+  if ((config?.extensions?.packs ?? []).length > 0) {
+    const loaded = loadProjectExtensions();
+    const digests = packContents(loaded);
     const recorded = lockedPacks();
-    for (const name of selected) {
-      const digest = ownGet(digests, name);
+    // One debt per pack name, however many entries give the pack.
+    const judged = new Set<string>();
+    for (const { entry: written, pack, failure } of loaded.entries) {
+      // The loaded pack's own name; an entry that loaded none is named as written.
+      const name = pack?.name ?? (typeof written === 'string' ? written : written.name);
+      if (judged.has(name)) continue;
+      judged.add(name);
+      const digest = pack ? ownGet(digests, name) : undefined;
       if (digest === undefined) {
-        const why = loaded
-          ? [...(loaded.selectionFailures ?? []).filter((f) => f.name === name && f.severity === 'error').map((f) => f.message), ...loaded.errors.filter((e) => e.includes(name))]
-          : [];
-        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" cannot load: ${why.length > 0 ? why.join('; ') : 'it did not resolve'}` });
+        debts.push({ kind: 'pack', subject: name, sentence: `pack "${name}" cannot load: ${failure ?? 'it did not resolve'}` });
         continue;
       }
       const entry = ownGet(recorded, name);
@@ -1185,7 +1198,7 @@ export function projectInputs(members: ProjectApproval[]): InputDebt[] {
       const who = member.alias ?? member.key;
       debts.push({
         kind: 'member', subject: who,
-        sentence: `member "${who}" is ${member.state === 'never' ? 'never approved' : 'drifted'} — lock it at its own root`,
+        sentence: `member "${who}" is ${member.state === 'never' ? 'not locked yet' : 'drifted'} — lock it at its own root`,
       });
     }
   }
@@ -1514,7 +1527,7 @@ export function checkPolicies(family: ProjectFamily): ValidationIssue[] {
   return out;
 }
 
-/** The member's entry for a required pack: a selection of that name, else a legacy path reference whose committed manifest carries it. */
+/** The member's entry for a required pack: the one that loaded the pack of that name, else a selection by that name that loaded none. */
 interface AdoptedEntry {
   entry: PackSelection | string;
   /** The committed version: the selection's pin, or the legacy manifest's declared version. */
@@ -1524,15 +1537,17 @@ interface AdoptedEntry {
 }
 
 /** Step 4 of adoption: the member's entry for the pack, read from its committed configuration and manifests. */
-function entryFor(config: ProjectConfig, loaded: LoadedExtensions, pack: string): AdoptedEntry | null {
-  const entries = config.extensions?.packs ?? [];
-  const selection = entries.find((e): e is PackSelection => typeof e !== 'string' && e.name === pack);
-  if (selection) return { entry: selection, ...(selection.version ? { version: selection.version } : {}), label: selection.version ? `${selection.name}@${selection.version}` : selection.name };
-  for (const ref of entries.filter((e): e is string => typeof e === 'string')) {
-    const committed = loaded.packs.find((p) => p.scope === 'project' && p.ref === ref && p.name === pack);
-    if (committed) return { entry: ref, ...(committed.version ? { version: committed.version } : {}), label: `${ref} (${committed.name}${committed.version ? `@${committed.version}` : ', unversioned'})` };
+function entryFor(loaded: LoadedExtensions, pack: string): AdoptedEntry | null {
+  // The later of two entries that give one pack, which the loader's merge lets win.
+  const gave = [...loaded.entries].reverse().find((e) => e.pack?.name === pack)
+    ?? loaded.entries.find((e) => !e.pack && typeof e.entry !== 'string' && e.entry.name === pack);
+  if (!gave) return null;
+  const { entry, pack: committed } = gave;
+  if (typeof entry !== 'string') {
+    // A selection's committed version is its pin, never the version that loaded.
+    return { entry, ...(entry.version ? { version: entry.version } : {}), label: entry.version ? `${entry.name}@${entry.version}` : entry.name };
   }
-  return null;
+  return { entry, ...(committed?.version ? { version: committed.version } : {}), label: `${entry} (${pack}${committed?.version ? `@${committed.version}` : ', unversioned'})` };
 }
 
 /**
@@ -1547,7 +1562,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
   // Step 1: the member's own configuration.
   const config = configOrNull();
   if (!config) return [];
-  // Step 2: its packs, for the committed manifests its legacy references name.
+  // Step 2: its packs, for which pack each of its entries gives.
   const loaded = loadProjectExtensions();
   const out: ValidationIssue[] = [];
   const who = `The member ${named(member)}`;
@@ -1555,7 +1570,7 @@ export function judgeAdoption(requiring: string, member: string, requirements: P
   for (const requirement of requirements) {
     const wanted = `${requirementText(requirement)}, required by ${requiredBy(requiring)}`;
     // Step 4: the member's entry for the pack.
-    const adopted = entryFor(config, loaded, requirement.pack);
+    const adopted = entryFor(loaded, requirement.pack);
     // Steps 5-7: not selected at all.
     if (!adopted) {
       out.push(policyIssue('POLICY_NOT_ADOPTED', `${who} does not select the pack ${wanted}. Select it in the member's own configuration (\`wairon pack use ${requirement.pack}@<version> --pin\` at its root).`, member));

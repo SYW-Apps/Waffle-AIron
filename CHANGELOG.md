@@ -14,7 +14,7 @@ A major release. Upgrading:
    - writes the lock record in format 4, and carries the approval when the design is unchanged (see below);
    - turns `.wai/externals.lock.yaml` into `.wai/inputs.lock.yaml`. A path external (`../x`) is read live in wairon 7, so its pin is dropped. A bare external that a family project on disk answers to gets that project's relative path as its source;
    - moves each implementation's `technologies` to `reaches` and writes a catalogue entry of kind `library` for each name it keeps. Confirm each entry's kind (`api`, `partner`, `tool` or `runtime`);
-   - removes the narrative `detail` field, moves a subsystem's `designDepth: narratives` to `implementations`, and lists every method whose written steps become binding;
+   - removes the narrative `detail` field, moves a `designDepth: narratives` (a subsystem's, or `rules.designDepth` in `project.yaml`) to `implementations`, and lists every method whose written steps become binding;
    - selects the built-in practice `yagni-by-phase` at the family's top project;
    - folds each write-path Registry into its Store (see step 4);
    - sets `waironMajor: 7` in `.wai/project.yaml`, and writes `.wai/upgrade-report.md` with the plan it carried out and any errors and warnings the new rules raise.
@@ -27,10 +27,10 @@ A major release. Upgrading:
    - `lint.allow` is part of the approved design, so an allow it moves or retargets re-opens the approval of that spec.
 5. Run `wairon generate` in each project. The guides changed, and there is a new built-in skill, `sdd-review`.
 6. Restart your AI tool, or reconnect its MCP server, so the assistant talks to the new wairon. Restart any running `wairon dev` too.
-7. Run `wairon status`. If the approval does not hold, review what moved and run `wairon lock` once. A spec nobody edited can show as changed after several upgrades, because a newer build reads it differently. Status marks it "not edited since the approval"; a re-lock approves the new reading. Commit `.wai/lock.json`, `.wai/project.yaml`, the moved spec files and, when the project has externals or packs, `.wai/inputs.lock.yaml`.
+7. Run `wairon status`. If the approval does not hold, review what moved and run `wairon lock` once. A spec nobody edited can show as changed after several upgrades, because a newer build reads it differently. Status marks it "not edited since the approval"; a re-lock approves the new reading. Commit everything the upgrade, `doctor --fix` and `generate` changed: `.wai/lock.json`, `.wai/project.yaml`, the moved and rewritten spec files, `.wai/inputs.lock.yaml` when the project has externals or packs, a member's new `.gitignore`, and the guides and skills your project keeps in git. `.wai/upgrade-report.md` is for you to read; committing it is optional.
 8. Run `wairon validate --ci`. These can newly fail it on a design that passed 6.7.4:
    - `GROUP_UNREASONED`: a type group without an `intent` and a `responsibility` of at least 40 characters each. Write them with `sdd_update_spec` on the group. This re-opens that group file's approval.
-   - `UNNARRATED_CALL`: a method with written steps is now bound by them, so its unnamed calls into other components are warnings, no longer `OPEN_ROUTE_CALL` notices. Add one step per missing call, or delete the steps to leave the method open. A dispatch step that names one capability now credits only that route; see the dispatch entry below.
+   - `UNNARRATED_CALL`: a method with written steps is now bound by them, so its unnamed calls into other components are warnings, no longer `OPEN_ROUTE_CALL` notices. The upgrade report lists these methods. Add one step per missing call, or delete the steps to leave the method open. A dispatch step that names one capability now credits only that route; see the dispatch entry below.
    - `UNUSED_LINT_ALLOW`: an allow without `at` for `NARRATIVE_COMPLEXITY`, `NARRATIVE_COMPLEXITY_OVER_MAX`, `EXCESSIVE_NARRATIVE_STEPS`, `NARRATIVE_STEPS_OVER_MAX` or `UNREALIZED_METHOD` now covers nothing; give it `at: <method>`. An allow for `METHOD_SOURCE_PATH_MISSING` needs `at: <contract>` with `covers` listing its methods. The finding names the sites. Re-siting an allow owes a lock; a design deliberately ahead of its code is better carried under the new `owed` debt kind.
    - `CALL_STEP_UNREALIZED`: Rust code is now read for calls, and in Python and Rust a call step whose target has no code yet is judged too. A tree in the middle of implementation can gain these.
    - `INTENT_FLOOR`: a method with no steps and no declared calls must state what it does and how it fails. It is now always a warning.
@@ -58,6 +58,8 @@ A major release. Upgrading:
 
 A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unchanged: it compares each spec's design digest and the rules, composition and network, and proves the pack selection from wairon 6's packs digest (a pack selected, dropped or re-versioned since the approval, or a pack whose content changed, cannot be told apart in that one digest, so it needs one `wairon lock`). When something differs, the upgrade plan names it in words a reviewer can check, and the approval reads stale until one `wairon lock`. Moving `technologies` to `reaches`, removing a narrative `detail`, and allows that `doctor --fix` moves or retargets each re-open the approval of the specs they touch.
 
+From `wairon upgrade` until a lock records a new approval, status calls no changed spec "not edited since the approval", a stage holds only the specs whose digests prove it, and `wairon surface diff` compares with the upgraded tree and says so.
+
 - **The approval covers your own design; what you build against lives in a lockfile.** Locking works like compiling: the approval is the project's own design and policy, and a dependency that no longer fits fails the build without moving the approval.
   - **Approval:** the lock record (format 4) holds the project's design, rules, composition, network and pack selections. A member re-locking, a re-pin or a new wairon release never re-opens it.
   - **`.wai/inputs.lock.yaml`** replaces `.wai/externals.lock.yaml`. It holds hosted and git pins, taken from the producer's approved state; a part's parent entry; and the resolved content of each selected pack. `wairon pack sync` records packs.
@@ -81,7 +83,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Severity and gate:** every finding is `note`, `warning`, `error` or `critical`, and may carry a security tag. The review gate (`wairon approval --review-gate warning|error|critical`, default `error`) decides which open findings block Approve and the lock. The verdict is derived from the open findings and the gate. `sdd_review`, `sdd_await_review` and `sdd_get_status` mark the blocking findings.
   - **Ignore:** a human can ignore a finding, with an optional reason, and undo that: from the dev page, with `wairon review ignore <n...> --review <time> [--reason <text>] [--undo]`, or on the hosted review page. A reviewer can never ignore. Every ignore records who and when.
   - **Series:** every review since the last lock is a round of one series. The first round reads the whole change; later rounds read the changes since the previous round and check each open finding's fix; one final sweep reads the whole change again before the lock. Findings keep ids (`R<round>.<n>`) across rounds.
-  - **Round cap:** `wairon approval --review-rounds <n>` (5 by default). A series that reaches the cap, or whose blocking findings did not fall for two rounds, stops: the agent starts no other reviewer and brings the ledger to you.
+  - **Round cap:** `wairon approval --review-rounds <n>` (5 by default). A series that reaches the cap, or whose last three rounds all had blocking findings with a count that did not fall, stops: the agent starts no other reviewer and brings the ledger to you.
   - **Review screen:** changed specs show as cards per subsystem and component, with a field-level diff, "Show in canvas" and a per-viewer seen mark. The canvas has a "Changes only" toggle, and a component named by an open finding gets a severity dot.
 
 - **Status and review say what they could not read.**
@@ -94,7 +96,8 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Binding:** written narrative steps, or declared `calls`, are the whole list of what the method calls. A call into another component's contract that neither names is `UNNARRATED_CALL`, a warning.
   - **Open:** a method with neither is open. Its calls to collaborators are `OPEN_ROUTE_CALL` notices, it must state what it does and how it fails (`INTENT_FLOOR`, a warning), and complex code behind it is `UNNARRATED_COMPLEXITY`.
   - **Removed:** the `detail` field, `MISSING_NARRATIVE`, `DETAIL_BELOW_STEREOTYPE`, `OPEN_CALL_NOT_AWAITED` and the `narratives` value of `designDepth`. `CALL_NOT_AWAITED` now applies to every call step. A Portal's binding narratives are therefore read more strictly.
-  - **Migration:** `wairon upgrade` removes the field; `wairon doctor` reports one left over. A project-level `rules.designDepth: narratives` is reported, not rewritten: set `implementations` with `sdd_update_rules`.
+  - **Another project's library:** a call into the code of a member or a sibling external, under the name of a verb it exports that no step names, is now said as the notice `CALL_TARGET_UNJUDGED`. Before, nothing was said.
+  - **Migration:** `wairon upgrade` and `wairon doctor --fix` remove the field and move a `designDepth: narratives`, the project's `rules.designDepth` included, to `implementations`. Moving a depth re-opens the approval for one re-lock; removing the field does not.
 
 - **A dispatch step names one route, or `*` for the whole table.** A named capability now declares, reaches and is judged against only its own route. Before, it credited every route in the table.
   - A Portal that routes the matched verb through its own table writes one step: `{ type: dispatch, targetComponent: <portal>, capability: "*" }`. It credits every route, is never `UNSERVED_CAPABILITY`, and its guarantees are not judged.
@@ -135,6 +138,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Wire formats:** a named scalar or an enum can state how it travels (`wire`). A named scalar can hold `any` as an open value of a wire format (`holds: any`, `wire: { format: msgpack }`); the format is a lower-case name.
   - **Deadlines:** a contract method declares a deadline policy and limit. Cancellation tokens and DI handles stay out of contracts.
   - **Runtime ports:** built-in Adapter variants `clock`, `work-lane`, `secrets` and `log`. `PLATFORM_CALL_IN_LOGIC` reports direct clock, random and environment reads in logic.
+  - A workflow or an Actor is judged for reading the time only when the project itself has a `clock` Adapter. One that a member or a sibling project has does not count.
   - The OpenAPI export writes `security: []` on unsecured operations and an `x-wairon-portal-auth` mark on every entry.
 
 - **Stages, versions and dev history.** A lock is not a release: a locked design is released by promoting it up a ladder of stages declared in `.wai/project.yaml`.
@@ -171,6 +175,11 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Comments:** a `/*` or `*/` inside a line comment or a string no longer hides code, and a quoted word in a comment no longer counts as code evidence.
   - **Routers:** the check for unnarrated writes stops at another Portal's router, so a server's `start` is not charged with that Portal's writes.
   - **Fewer false findings:** a call on one collaborator is no longer reported against another with a method of the same name, and the colocated-call check no longer depends on the order spec files load.
+  - **Calls through an undeclared method:** a claimed call that the code makes only through a method another component's contract does not declare is `CALL_STEP_UNREALIZED`, and the finding names that method. Before, the claim read as realized.
+  - **Another project's package:** `import * as lib from 'lib'` takes what that project publishes and is no longer `CROSS_PROJECT_SOURCE_IMPORT`. An import of a path inside the package still is.
+  - **Sims:** a sim that wires the real modules through a file no spec names (a composition root) is no longer `UNWIRED_INTEGRATION_SIM`.
+  - **Python defaults:** an `=` inside an annotation, as in `Annotated[int, Body(ge=0)]`, no longer makes the parameter optional.
+  - **Missing signature sources:** a method whose `signatureFrom` does not resolve gets that finding only, not an `ASYNC_MISMATCH` beside it.
 
 - **What a green result says is what happened.**
   - **Approve is bound to the review you saw:** the dev page and the hosted review page send the identity of the design they showed, and a design that changed since is refused (`REVIEW_STATE_MOVED`) and shown again. `wairon review approve --state <id>` does the same from the CLI. The dev page's Lock locks only the design of the review it shows, and `wairon lock --state <id>` does the same in the CLI.
@@ -190,6 +199,7 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
 - **Validation pages its findings, and survives more.**
   - **Paging:** `sdd_validate_tree` answers 25 findings per page (errors first) with the whole run's `valid`, `totals` and `byCode`. It takes `codes`, `severity` and `spec` filters, `limit` (1 to 500), `cursor` and `all`.
   - **Remembered runs:** the cache covers every source file the code model reads, and is keyed by the build that ran it.
+  - **Disk use:** a dry run leaves no saved result behind, and saved results of a project nobody validated for 30 days are removed from the user cache folder.
   - **Replaced executable:** when wairon is replaced under a running MCP server, validation falls back to the server's own thread, and the server shows its STALE SERVER banner and refuses spec writes until reconnected.
   - Saves re-read only the files that changed.
 
@@ -200,12 +210,27 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
 
 - **Authoring tools report what a write brings.**
   - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
+  - The copy holds every project the real check reads: members, siblings, a parent and a shared catalogue folder, on another drive too. It is judged with your project's own rules, project type and packs, so a dry run names what `wairon validate` will name. Nothing in it is linked, so a dry run never writes to a real file.
+  - Moving a component, a type or a method is refused when it could not be rehearsed. Every other write goes on and says that its findings were not checked, a deletion included.
   - A write that changes a method's parameters or returns lists the calling specs and code sites to review.
+  - Editing or renaming a contract no longer writes down an effect its method only inherits through `signatureFrom`. When a write moves the effect of a method of that contract without stating it, the answer names the method, the effect before and after, and what to state to keep it.
+  - A deletion's dry run is refused whenever the deletion itself would be.
+  - `sdd_update_spec` deletes or edits one system boundary by its name, however it is written. Before, a delete such as `{ name, action: "delete" }` on boundaries written as text kept that one and removed all the others. In any list, a delete that matches nothing is now refused, never taken as the new list.
   - `sdd_update_spec` names prose references to steps it renumbered.
+  - `sdd_update_spec` can `unset` a retired key that only the spec file still holds, such as `detail`. Removing `detail` asks for no new approval.
   - New tools: `sdd_derive_params` (structured params from a prose signature; a dry run unless asked) and `sdd_update_member` (a member's description, outside the approval; also `wairon member update <alias> --description`).
   - `sdd_search_specs` also matches descriptions, intents and step text.
   - `sdd_delete_spec` of an owned member releases it from its owner's `owns`.
   - Type messages name the type to keep and the fix: a Rust tuple is `TYPE_FORM_UNSUPPORTED`, `()` reads as `void`, and a bare generic head that is also a type's name advises renaming that type.
+
+- **An upgrade and `wairon doctor` get past old settings and packs.**
+  - **Old depth:** a wairon 6 project or family whose settings say `designDepth: narratives` upgrades in one go, also from `wairon dev` and at a hosted start. `wairon doctor --fix` moves that value before anything stops on it, in members too.
+  - **Binding methods:** the upgrade names every method whose written steps become binding, also where the project never stated `detail`.
+  - **Unreadable settings:** where wairon 7 cannot read a `project.yaml`, the upgrade, doctor and validate name each field and what it takes. A member whose settings cannot be read is reported with that reason, no longer told to declare an id.
+  - **Members:** `wairon doctor` names a member written by another major with the command to run there, and one member it cannot read no longer keeps the others from being checked.
+  - **Packs in an upgrade:** packs are read where the project really lies, so the approval holds when a pack lies outside `.wai` or is an installed module. Each pack that does not load in wairon 7 is named with the reason.
+  - **Pack names:** a pack whose own name differs from its file, module or selection passes `wairon lock-check`.
+  - **Packs that cannot be loaded at all:** the recorded packs stay as they are, `wairon pack sync` fails with the reason, and an upgrade stops with nothing written.
 
 - **Practices fill skill slots; a built-in pack ships with wairon.**
   - The built-in skills mark named slots, and a practice's `fills` append to a slot or replace its default. `PRACTICE_FILL_INVALID` and `PRACTICE_SLOT_CONFLICT` report problems.
@@ -219,6 +244,9 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - `sdd_add_external` with no source fills in the family project's relative path. `sdd_update_external` and `wairon externals use` take `--source`.
   - A project folder is read once per scan, which removes duplicate `AMBIGUOUS_TYPE_REF` findings.
   - A bare type name resolves only against the project's own types. `LOCAL_SHADOWS_IMPORT` (notice) reports a local type hiding a `*` import's name.
+  - A type belongs to a component of its own project. Before, a type of a member or a live external whose owner had the same id as one of your components put `UNASSERTED_INVARIANT` warnings on yours, put its file in your agent's brief, and was drawn as yours. Two projects that use the same file path no longer take it out of each other's briefs.
+  - `wairon externals status` and `externals pin` no longer tell you to re-pin an external that is read live.
+  - A method that takes its signature from a project wairon could not read is not judged. The unread project itself is reported.
 
 - **Canvas and the `wairon dev` page.**
   - **Layouts:** a new Top-down layout. Layered and Concentric place each box near the boxes it links with. A Reach toggle keeps only what a selected box reaches.
@@ -234,16 +262,22 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
   - **Clone:** `sdd_host_clone_project`, a Clone action and an Origin tab.
   - **Transfer links:** `sdd_host_export_tree` and `sdd_host_import_tree` hand out one-time links for large archives. An import makes the root answer to the hosted record's id.
   - **SSO sessions** follow the identity provider: renewed before they expire, ended when the provider refuses. Idle limit 7 days, absolute 30 days. The Users page shows names and emails.
+  - **Project keys:** the docs now say what a key made for one project holds: inside that project, everything its owner may do. A write key the built-in administrator makes can also approve and lock there. Give an AI tool a key of a user with only the permissions it needs.
 
 - **Smaller changes.**
   - wairon 5 forms are always refused, with the way forward (`npx @wairon/cli@6 upgrade`).
   - `wairon update` on Windows extracts with the system `tar.exe`, or PowerShell, and fails when the binary is not left behind.
   - Configuration writes no longer write down defaults that `project.yaml` leaves unstated.
   - A fresh `.wai/.gitignore` ignores `.local/`.
+  - Status says a design is "not locked yet" instead of "never approved", since a person may have approved it before the lock.
+  - The design workbook `wairon init` writes describes the wairon 7 roles of Store, Index and Registry.
+  - `wairon surface diff` in a shallow clone says that the history has to be fetched.
   - The design export carries `typeVocabulary`, the type read table.
 
 ### Known limitations
 
+- Python routes are read from route decorators (`@router.get(...)`). A Portal written as a class that registers its handlers with `add_api_route` is not read: name its router and it is `UNREADABLE_ROUTER`, name none and it is `ROUTER_UNDECLARED`, so an extra route there passes.
+- An extra call that lands in another project's library, which no narrative step names, does not fail `wairon validate --ci`: it is the notice `CALL_TARGET_UNJUDGED`, since that project's components are not matched to its code. A call through a port your own code declares, which a narrated call goes through too, is still `UNNARRATED_CALL` when the port writes out both methods itself; methods it takes over whole with `extends` or `Pick<...>` give the notice only. When the call can also land on one of your own classes, because a member inside your project folder declares an interface that class fits, your own class is still judged as on any other call, and the bodies of functions a relative import takes from such a member are followed as your own helpers are; import the member by its package name to avoid both. The notice needs that project on disk and its types resolved: a library that is not built yet, or that is installed from a registry, is not seen.
 - Groups inside the hosted canvas's deep-internals expansion are untested.
 - In Rust, the call-step tracer does not follow a call into a free function in another module of the crate, so such a call reads as `CALL_STEP_UNREALIZED`. Make the call inline, or model the helper as a component.
 - In Rust, a receiver bound by a pattern (`if let`, match arms), a closure parameter or a lock guard view (`self.store.locked().f()`) gives no landing, and `let` scoping is per function, not per block.
@@ -254,6 +288,8 @@ A design approved under 6.7.4 stays approved when `wairon upgrade` finds it unch
 - Hosted transfer uploads are capped at 8 MB, and a reverse proxy's access log records the link tokens.
 - On Windows, the approval notification is listed as coming from PowerShell.
 - Hosted: a reviewer without a web sign-in (no SSO) approves only by locking with their own key (`sdd_host_lock_project`, or `wairon lock` while attached). Approving without locking happens on the project's Review tab.
+- A write names the effects it moved on the contract it writes only, not those of other contracts that take their signature from it. In a part opened alone, an effect that comes from the parent project is not seen by that comparison.
+- `wairon lock` refuses once when the run itself pins a producer that changed an effect a contract inherits. The pin is kept; run the lock again.
 - A `signatureFrom` that names a method which itself borrows its signature is accepted on write and reported by validate (`SIGNATURE_SOURCE_CHAINED`), not refused when written.
 - Python code is read at pattern grade: a call the narrative does not name is not reported there, and a contract returning `void` is never compared with what the code returns, in any language.
 

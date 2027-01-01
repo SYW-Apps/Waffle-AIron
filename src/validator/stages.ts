@@ -271,11 +271,14 @@ export class StageGate {
     const names = [`${commit}:${wai}/lock.json`, `${commit}:${wai}/inputs.lock.yaml`, `${commit}:${wai}/project.yaml`];
     const read = gitHistory.readObjects(this.root, names);
     const record = lockRecordOf(read[names[0]], `${wai}/lock.json`);
-    // Steps 5-6: no readable lock.
-    if (writer === null || record === null) {
+    // Steps 5-6: no lock record that can hold — absent, unreadable, or one an upgrade rewrote
+    // without carrying its approval.
+    if (writer === null || record === null || record.upgraded?.carried === false) {
       const why = read[names[0]] === undefined || writer === null
         ? 'the commit records no lock (.wai/lock.json is absent)'
-        : 'its .wai/lock.json is no readable format-4 lock record';
+        : record === null
+          ? 'its .wai/lock.json is no readable format-4 lock record'
+          : `\`wairon upgrade\` rewrote its .wai/lock.json and could not carry the approval, so it holds nothing: one \`wairon lock\` gives the approval again`;
       return remember({ holds: false, commit, ratified: false, allowed: [], problems: [why] });
     }
     const inputs = inputsOf(read[names[1]]);
@@ -319,13 +322,15 @@ export class StageGate {
       keyed(root, listings.get(root.git) ?? gitHistory.blobsAt(this.root, commit, root.git), atCommit);
       keyed(root, gitHistory.blobsAt(this.root, writer, root.git), atWriter);
     }
-    // Step 12: compare blob ids.
+    // Step 12: compare blob ids. A record carrying `upgraded` is given none of this: the writer
+    // may hold specs the upgrade itself rewrote, so every spec and policy file counts as changed.
+    const upgraded = record.upgraded !== undefined;
     const isSpec = (key: string): boolean => key.endsWith('.yaml') && roots.some((r) => key.startsWith(`${r.key}/specs/`));
     const unchanged = new Set<string>();
     const changed: string[] = [];
     for (const [key, blob] of Object.entries(atCommit)) {
       if (!isSpec(key)) continue;
-      if (atWriter[key] === blob) unchanged.add(key);
+      if (!upgraded && atWriter[key] === blob) unchanged.add(key);
       else changed.push(key);
     }
     const catalogue = config?.catalogue === undefined ? '.wai/catalogue/' : null;
@@ -333,7 +338,7 @@ export class StageGate {
     const catalogueKeys = new Set([...Object.keys(atCommit), ...Object.keys(atWriter)].filter(isCatalogue));
     const catalogueSame = [...catalogueKeys].every((k) => atCommit[k] === atWriter[k]);
     const projectSame = atCommit['.wai/project.yaml'] === atWriter['.wai/project.yaml'];
-    const policyChanged = !projectSame || !catalogueSame;
+    const policyChanged = upgraded || !projectSame || !catalogueSame;
     const approvedParts = Object.keys(record.parts).filter((p) => p !== 'design');
     let digests: Record<string, string> = {};
     let policy: Record<string, string> = {};
@@ -349,7 +354,9 @@ export class StageGate {
       }
       const blobNames = [...new Set([...wanted].map((k) => atCommit[k]))];
       const writerProject = `${writer}:${wai}/project.yaml`;
-      const objects = gitHistory.readObjects(this.root, policyChanged ? [...blobNames, writerProject] : blobNames);
+      // The writer's configuration only where a part may be allowed as unchanged.
+      const compare = policyChanged && !upgraded;
+      const objects = gitHistory.readObjects(this.root, compare ? [...blobNames, writerProject] : blobNames);
       const texts: Record<string, string> = {};
       for (const k of wanted) {
         const bytes = objects[atCommit[k]];
@@ -364,7 +371,7 @@ export class StageGate {
         for (const [k, text] of Object.entries(texts)) if (k !== '.wai/project.yaml' && (isCatalogue(k) || implementations.includes(k))) files[k] = text;
         policy = policyPartsOf(files);
         policyUnchanged = new Set<string>();
-        const before = configOf(objects[writerProject]);
+        const before = compare ? configOf(objects[writerProject]) : null;
         if (config !== null && before !== null) {
           const same = (a: unknown, b: unknown): boolean => canonicalize(a ?? null) === canonicalize(b ?? null);
           if (same({ projectType: config.projectType, rules: config.rules }, { projectType: before.projectType, rules: before.rules })) policyUnchanged.add('rules');

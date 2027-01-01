@@ -37,7 +37,7 @@ methods:
   - name: familyApprovals
     narrative:
       - stepNumber: 1
-        description: Forward to the validator portal's pin tree
+        description: Forward to the validator portal's approvals
         type: call
         targetComponent: validator_portal
         targetMethod: familyApprovals
@@ -117,4 +117,4 @@ methods:
         targetMethod: limitValidation
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T20:11:11.569Z'
+updatedAt: '2026-12-31T19:57:44.870Z'

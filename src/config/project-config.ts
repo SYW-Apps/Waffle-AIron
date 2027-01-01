@@ -2,11 +2,11 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import * as YAML from 'yaml';
 import { z } from 'zod';
-import { getProjectRoot } from '../utils/fs.js';
+import { configDocumentAsRead, getProjectRoot } from '../utils/fs.js';
 import { WAIRON_MAJOR } from './defaults.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { readFileOrNull, writeFile } from '../utils/fs.js';
-import { ProjectNotInitializedError, WaironError } from '../utils/errors.js';
+import { InvalidProjectConfigError, ProjectNotInitializedError, WaironError, refusedFieldsText, type RefusedField } from '../utils/errors.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   ProjectConfigSchema,
@@ -106,6 +106,7 @@ export interface ProjectConfigRepository extends CloneRepository {
   repointExternal(alias: string, project: string | null, source: ExternalSource | null): boolean;
   removeExternal(alias: string): boolean;
   overwrite(config: ProjectConfig): void;
+  replaceValue(field: string, from: string, to: string, dryRun?: boolean): boolean;
 }
 
 /** iproject_config_index — the read half of the facade. */
@@ -181,6 +182,7 @@ export interface ProjectConfigStore {
   declares(field: string): boolean;
   readField(field: string): ProjectConfigDocument | undefined;
   rewriteScalars(edits: ScalarEdit[], dryRun?: boolean): void;
+  replaceValue(field: string, from: string, to: string, dryRun?: boolean): boolean;
 }
 
 /**
@@ -204,14 +206,14 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
   return {
     read() {
       if (!adapter.documentExists()) return null;
-      return parseConfig(adapter.readDocument(), root);
+      return parseConfig(configDocumentAsRead(adapter.readDocument()), root);
     },
     write(config) {
       // practices.family is inherited at load and never written.
       const stored = withoutInheritedFamily(config);
       const checked = ProjectConfigSchema.safeParse(stored);
       if (!checked.success) {
-        throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${checked.error.message}`);
+        throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${refusedFieldsText(refusedFieldsOf(checked.error))}`);
       }
       // A part's configuration is its schema version and partOf alone (stage 8).
       const onDisk = currentDocument();
@@ -237,6 +239,15 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
       if (text === null) throw new ProjectNotInitializedError();
       const next = rewriteScalarsInText(text, edits, root);
       if (!dryRun) adapter.writeText(next);
+    },
+    replaceValue(field, from, to, dryRun = false) {
+      // The raw document, before any schema parsing and any bound reading: a value the schema rejects can be moved.
+      if (valueAt(currentDocument(), field) !== from) return false;
+      if (dryRun) return true;
+      const text = adapter.readText();
+      if (text === null) return false;
+      adapter.writeText(replaceValueInText(text, field, from, to, root));
+      return true;
     },
   };
 }
@@ -432,6 +443,41 @@ function rewriteScalarsInText(text: string, edits: ScalarEdit[], root: string): 
   if (JSON.stringify(parseYaml(next)) !== JSON.stringify(expected)) {
     refuse('the edited text does not read back as exactly the intended change');
   }
+  return next;
+}
+
+/**
+ * The text with the one scalar at a dotted path replaced: the value's own
+ * characters, found by the position the YAML parser gives that node — a block
+ * or a flow mapping alike — in the quoting the value had, and nothing else. A
+ * value written over several lines is refused, and so is an edited text that
+ * does not read back as the document with exactly that value changed: the
+ * refusal names the project, the path and the value to write by hand.
+ */
+function replaceValueInText(text: string, field: string, from: string, to: string, root: string): string {
+  const refuse = (why: string): never => {
+    throw new WaironError(
+      `Cannot change ${field} in .wai/project.yaml at ${root}: ${why}. Nothing was written: replace \`${from}\` there by hand, writing \`${field}: ${to}\`.`,
+    );
+  };
+  const segments = field.split('.');
+  const node = YAML.parseDocument(text, PARSE_OPTIONS).getIn(segments, true);
+  if (!YAML.isScalar(node) || !node.range) return refuse('its value is not written there as one plain text (an alias, for example)');
+  const [start, end] = node.range;
+  const written = text.slice(start, end);
+  if (/[\r\n]/.test(written)) return refuse('its value is written over several lines');
+  const scalar = readScalar(written);
+  if (!scalar || scalar.value !== from || scalar.end !== written.length) return refuse(`its value is written as ${written}`);
+  const next = text.slice(0, start) + writeScalar(to, scalar.style) + text.slice(end);
+  const expected = parseYaml(text);
+  setAt(expected, segments, to);
+  let reread: unknown;
+  try {
+    reread = parseYaml(next);
+  } catch (e) {
+    return refuse(`the edited text does not parse (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (!sameValue(reread, expected)) return refuse('the edited text does not read back with only that value changed');
   return next;
 }
 
@@ -783,7 +829,8 @@ function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocu
   // part stating the schema defaults (rules, targets) would read as declaring
   // project fields.
   if (!isPlainObject(onDisk)) return config;
-  const read = ProjectConfigSchema.safeParse(readableConfigDocument(onDisk));
+  // Through the bound reading of older configurations, as read parses it.
+  const read = ProjectConfigSchema.safeParse(readableConfigDocument(configDocumentAsRead(onDisk)));
   if (!read.success) return config;
   const stated = withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
   // The stand-ins a part's document reads with are stated once it is no part: it must still read.
@@ -807,10 +854,16 @@ function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read
   return out;
 }
 
+/** The fields a schema refusal names, one entry per issue; the document itself is named where no field is. */
+function refusedFieldsOf(error: z.ZodError): RefusedField[] {
+  return error.issues.map((issue) => ({ path: issue.path.length > 0 ? issue.path.map(String).join('.') : 'the document', reason: issue.message }));
+}
+
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {
   try {
     return parseProjectConfigDocument(document);
   } catch (e: unknown) {
+    if (e instanceof z.ZodError) throw new InvalidProjectConfigError(refusedFieldsOf(e), root);
     throw new WaironError(
       `Invalid .wai/project.yaml: ${e instanceof Error ? e.message : String(e)}\n(project root: ${root})`,
     );
@@ -1324,6 +1377,10 @@ function registryOver(store: ProjectConfigStore, root: string): ProjectConfigReg
     // the field, a configuration the schema rejects, and then writes nothing.
     overwrite(config) {
       store.write(config);
+    },
+    // The one write that needs no readable configuration: the scalar is moved in the document as written.
+    replaceValue(field, from, to, dryRun) {
+      return store.replaceValue(field, from, to, dryRun);
     },
     create(config) {
       if (store.exists()) {
@@ -1841,6 +1898,7 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
     repointExternal(alias, project, source) { return registry.repointExternal(alias, project, source); },
     removeExternal(alias) { return registry.removeExternal(alias); },
     overwrite(config) { registry.overwrite(config); },
+    replaceValue(field, from, to, dryRun) { return registry.replaceValue(field, from, to, dryRun); },
     recordClone(change) { return cloneRepository.recordClone(change); },
   };
 }
@@ -1894,5 +1952,6 @@ export const projectConfigRepository: ProjectConfigRepository = {
   repointExternal(alias, project, source) { return bound().repointExternal(alias, project, source); },
   removeExternal(alias) { return bound().removeExternal(alias); },
   overwrite(config) { bound().overwrite(config); },
+  replaceValue(field, from, to, dryRun) { return bound().replaceValue(field, from, to, dryRun); },
   recordClone(change) { return bound().recordClone(change); },
 };

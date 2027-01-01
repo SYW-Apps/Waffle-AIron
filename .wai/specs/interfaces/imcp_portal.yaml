@@ -276,10 +276,11 @@ methods:
       and nothing else changes: no reference, export, external or lock entry, the same verdict. With
       `as: project`, into a member PROJECT instead, family-wide and all-or-nothing — the move
       followed by a promote: what crosses the new boundary exported and imported, references
-      respelled `alias::name`, the new member's external for this project pinned, and every other
-      family project's references checked to still resolve (a reference that would need a component
-      made public refuses the plan). dryRun answers the plan and writes nothing; run it first and
-      show the plan. Never locks: the answer names the projects to re-lock.
+      respelled `alias::name`, this project declared as the new member's external where it uses it
+      (read live, never pinned), and every other family project's references checked to still
+      resolve (a reference that would need a component made public refuses the plan). dryRun answers
+      the plan and writes nothing; run it first and show the plan. Never locks: the answer names the
+      projects to re-lock.
     signature: >-
       externalizeSubsystem(subsystem: string, path: string, as?: string, dryRun?: bool):
       FamilyMigrationReport
@@ -747,7 +748,8 @@ methods:
       digest. A path external is read live and never pinned. Answers one outcome per alias (pinned,
       unchanged, unresolved, unreachable, or refused: a producer with no approved design, or a used
       member renamed or removed) with its unexported references. A pin refreshes a build input and
-      never moves the approval.
+      never moves the approval, unless it changes an effect a contract inherits from the producer's
+      method (interface_spec.designView).
     signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
@@ -972,11 +974,12 @@ methods:
   - name: detachMember
     description: >-
       Tool: take a member out of the family; the bound project and every family consumer then reach
-      it as an external by path, pinned. No reference text changes. Refused (audience-too-narrow,
-      each export named with its users) while a family project uses an export the member gives the
-      family alone, unless widen is set: then exactly those used exports are widened to the instance
-      audience in the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan
-      and writes nothing. Never locks.
+      it as an external: by path and read live in a checkout, by its hosted id (pinned when a pin is
+      owed) on a hosted server. No reference text changes. Refused (audience-too-narrow, each export
+      named with its users) while a family project uses an export the member gives the family alone,
+      unless widen is set: then exactly those used exports are widened to the instance audience in
+      the member's L0, each shown in the plan. All-or-nothing; dryRun answers the plan and writes
+      nothing. Never locks.
     signature: 'detachMember(alias: string, widen?: bool, dryRun?: bool): FamilyMigrationReport'
     returns: FamilyMigrationReport
     params:
@@ -1027,12 +1030,12 @@ methods:
     description: >-
       Tool: promote a part of the bound project to an independent project in place (stage 8) — its
       files stay where they are; it gets an id, an L0 exporting exactly what the rest of the project
-      uses of it, its references across the new boundary respelled `alias::name`, the parent
-      declared as its external, and pins on both sides. Refused (each reason listed) for a part
-      fetched from git, a trusted link that would cross the new boundary, a used component its
-      subsystem does not publish, or an id already taken. All-or-nothing; dryRun answers the plan
-      and writes nothing — run it first and show the plan. Never locks: the answer names the project
-      to re-lock and the new one to lock.
+      uses of it, its references across the new boundary respelled `alias::name`, and the parent
+      declared as its external where it uses it (read live, so neither side pins the other). Refused
+      (each reason listed) for a part fetched from git, a trusted link that would cross the new
+      boundary, a used component its subsystem does not publish, or an id already taken.
+      All-or-nothing; dryRun answers the plan and writes nothing — run it first and show the plan.
+      Never locks: the answer names the project to re-lock and the new one to lock.
     signature: 'promoteMember(alias: string, id?: string, dryRun?: bool): FamilyMigrationReport'
     returns: FamilyMigrationReport
     params:
@@ -1633,15 +1636,15 @@ methods:
       the answer names the round owed. When a round asks for changes (an open finding at or above
       the gate), fix those findings and start a new reviewer; bring a finding you dispute to the
       human, who may ignore it. When the series stops converging (it reached the round cap, `wairon
-      approval --review-rounds`, 5 by default, or its blocking findings did not fall for two
-      rounds), the wait answers at once: start no other reviewer; bring the ledger to the human, who
-      decides how to go on (more rounds, fixing chosen findings, ignoring the rest and approving, or
-      checking chosen findings by hand). A review records against the project the reviewer's wairon
-      connection is rooted at, so a member project is reviewed from a session opened at that
-      member's root. Only where the AI tool has no subagents, show the handoff to the human to paste
-      into a fresh session opened in this project. The human approves, or tells you what to change.
-      Claude Code moves a long call to the background, so the agent can keep working and is told
-      when the answer arrives. Then call sdd_lock.
+      approval --review-rounds`, 5 by default, or its last three rounds all had blocking findings
+      and their number did not fall), the wait answers at once: start no other reviewer; bring the
+      ledger to the human, who decides how to go on (more rounds, fixing chosen findings, ignoring
+      the rest and approving, or checking chosen findings by hand). A review records against the
+      project the reviewer's wairon connection is rooted at, so a member project is reviewed from a
+      session opened at that member's root. Only where the AI tool has no subagents, show the
+      handoff to the human to paste into a fresh session opened in this project. The human approves,
+      or tells you what to change. Claude Code moves a long call to the background, so the agent can
+      keep working and is told when the answer arrives. Then call sdd_lock.
     signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
     returns: LockReadiness
     params:
@@ -2011,4 +2014,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T09:52:48.053Z'
+updatedAt: '2026-12-31T18:53:21.695Z'

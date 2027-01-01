@@ -71,6 +71,7 @@ import {
   publishedUsesOf,
   rehearsalCopy,
   discardRehearsal,
+  loadProjectExtensions,
   saveSpec,
   scanAllSpecs,
   updateSpec,
@@ -186,8 +187,13 @@ export interface SpecDeletion {
    * nothing removed is published.
    */
   published: ExportUse[];
-  /** What the deletion leaves that the tree does not report now, rehearsed on a copy: `<severity> <CODE> [spec] message`. */
+  /**
+   * What the deletion leaves that the tree does not report now, rehearsed on a copy:
+   * `<severity> <CODE> [spec] message`. Absent when findingsChecked is false; empty when the rehearsal found none.
+   */
   findings?: string[];
+  /** True when the rehearsal ran and findings is the complete delta. */
+  findingsChecked: boolean;
   /** The consumers whose specs reach a published name on a member it carries. Filled by the door that read them. */
   breaks?: ExternalConsumer[];
   /** False when the project declares no test roots: an empty testsToRevisit then means not searched. Absent when no method went. */
@@ -1186,6 +1192,31 @@ function canonical(value: unknown): string {
 }
 
 /**
+ * The effects in force a write of a contract moved without stating them, one
+ * notice each: the contract as it stood before the write against the one read
+ * back where the write was made, both as the loader resolves them. A write
+ * decides nothing about an effect a method only inherits, so its author is told
+ * what became of it. A method only one of the two holds is not compared, and
+ * neither is one the write gives an effect (`given`: the methods it states).
+ */
+function movedEffects(before: Spec | null, after: Spec | null, given: ReadonlyArray<Record<string, unknown>>): string[] {
+  const contract = (before as InterfaceSpec | null)?.id;
+  const stated = new Set(given.filter((m) => m.effect !== undefined && m.effect !== null).map((m) => m.name));
+  const now = new Map(((after as InterfaceSpec | null)?.methods ?? []).map((m) => [m.name, m.effect] as const));
+  const said = (effect: string | undefined): string => (effect === undefined ? 'no effect in force' : `\`${effect}\``);
+  return ((before as InterfaceSpec | null)?.methods ?? []).flatMap(({ name, effect }) => {
+    if (!now.has(name) || now.get(name) === effect || stated.has(name)) return [];
+    const advice = effect === undefined
+      ? 'State `effect` on the method where another one should hold.'
+      : `To keep it, state \`effect: ${effect}\` on the method.`;
+    return [`The effect of ${contract}.${name} moves from ${said(effect)} to ${said(now.get(name))}, which this write does not state. ${advice}`];
+  });
+}
+
+/** What a dry run says of a contract's effects when its rehearsal failed: nothing was read back to compare. */
+const EFFECTS_NOT_COMPARED = 'The rehearsal of this write failed, so the effects in force before and after it were not compared.';
+
+/**
  * Write a whole spec as a create tool states it, at any level, through the gate
  * (authoring_orchestrator.writeSpec; the portal method is this same function).
  *
@@ -1281,10 +1312,14 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
       cascade = removal.cascade;
     }
   }
-  // Steps 18-25: a write touching an abstraction lands findings on specs it does
-  // not name; rehearsed on a copy, they are reported, never refusing.
+  // Steps 19-27: a dry run, and a write touching an abstraction (its findings land on
+  // specs it does not name), is rehearsed on a copy; reported, never refusing.
   const rehearsal = restatement.dryRun || touchesAbstraction(restatement.kind, existing, application.spec)
-    ? rehearseWrite(['error', 'warning'], () => persistCandidate(restatement.kind, application.spec))
+    ? rehearseWrite(['error', 'warning'], bound, () => {
+      persistCandidate(restatement.kind, application.spec);
+      // Step 25: a contract read back from the copy, as the write leaves it.
+      return restatement.kind === 'interface' ? loadSpec(restatement.kind, id) : null;
+    })
     : undefined;
   const findingsField = rehearsal?.ran
     ? { findings: rehearsal.added.map((f) => f.text), findingsChecked: true }
@@ -1299,11 +1334,15 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   const cascaded = cascade.map((c) => `${c.implementation}.${c.method}`);
   const name = (application.spec as { name: string }).name;
   const status = application.status ? { status: application.status } : {};
+  // A re-authored contract names each effect in force the write moves without stating it.
+  const reauthored = restatement.kind === 'interface' && existing !== null;
+  const given = reauthored ? (restatement.spec as { methods?: Record<string, unknown>[] }).methods ?? [] : [];
   // Steps 20-21: a dry run answers the receipt the write would give.
   if (restatement.dryRun) {
+    const compared = rehearsal?.ran ? movedEffects(existing as Spec | null, rehearsal.result ?? null, given) : [EFFECTS_NOT_COMPARED];
     return {
       kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
-      notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true)],
+      notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true), ...(reauthored ? compared : [])],
       warnings: gateWarnings,
       respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField, dryRun: true,
     };
@@ -1314,10 +1353,12 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   for (const [implementation, methods] of groupCascade(cascade)) {
     updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) });
   }
-  // Step 24: the receipt.
+  // Step 36: a re-authored contract read back from the tree, for the effects the write moved.
+  const effects = reauthored ? movedEffects(existing as Spec | null, loadSpec(restatement.kind, id), given) : [];
+  // Step 37: the receipt.
   return {
     kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
-    notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false)],
+    notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false), ...effects],
     warnings: gateWarnings,
     respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField,
   };
@@ -1719,13 +1760,14 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   }
   // Steps 4-6: a qualified id keeps the single-document delete: its subtree is not this project's to plan.
   if (kind !== 'type' && id.includes('::')) {
-    const deleted = dryRun ? loadSpec(kind, id) !== null : coreDeleteSpec(kind, id);
+    // A dry run is refused by the core as the deletion would be.
+    const deleted = coreDeleteSpec(kind, id, dryRun);
     if (!deleted && loadSpec(kind, id) === null) throw new Error(crossProjectWriteRefusal([{ kind, id }], 'sdd_delete_spec', undefined, true) ?? missingRefusal(kind, id, scanAllSpecs({ memberDepth: 0 }), undefined));
-    return { kind, id, deleted: deleted && !dryRun, dryRun: dryRun === true, removed: [{ kind, id }], references: [], testsToRevisit: [], published: [] };
+    return { kind, id, deleted: deleted && !dryRun, dryRun: dryRun === true, removed: [{ kind, id }], references: [], testsToRevisit: [], published: [], findingsChecked: false };
   }
-  // Step 7: the test roots the report searches.
+  // Step 4: the settings the rehearsal is judged with, and the test roots the report searches.
   const bound = candidateOptions();
-  // Steps 8-9: the bound tree's own specs, and the L0 whose export table may name them.
+  // Steps 5-6: the bound tree's own specs, and the L0 whose export table may name them.
   const index = scanAllSpecs({ memberDepth: 0 });
   const system = loadSpec('system', 'system') as SystemSpec | null;
   // Steps 10-12: what the deletion takes; an id nothing holds is refused with what it might have meant.
@@ -1743,7 +1785,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   const released = allReferences.filter(isRelease);
   const references = allReferences.filter((r) => !isRelease(r));
   /** Drop each released entry from its owner (a no-op for an owner that no longer lists it). */
-  const dropReleased = (): void => {
+  const dropReleased = (dry?: boolean): void => {
     const byOwner = new Map<string, Set<string>>();
     for (const r of released) {
       if (!byOwner.has(r.id)) byOwner.set(r.id, new Set());
@@ -1753,10 +1795,15 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
       const stored = loadSpec('component', owner) as ComponentSpec | null;
       // A plain-value list in a delta appends and keeps: each released entry is removed by name.
       const dropped = (stored?.owns ?? []).filter((m) => members.has(m));
-      if (stored && dropped.length > 0) updateSpec('component', owner, { owns: dropped.map((value) => ({ value, action: 'delete' })) });
+      if (stored && dropped.length > 0) updateSpec('component', owner, { owns: dropped.map((value) => ({ value, action: 'delete' })) }, undefined, dry);
     }
   };
   const releasedField = released.length > 0 ? { released } : {};
+  // Steps 11-12: what the core refuses (a part read from git, a hosted request's
+  // reach) is refused here, for a dry run as for the deletion, before anything is
+  // rehearsed or removed.
+  for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id, true);
+  dropReleased(true);
   // Step 14: every public name a consumer reaches what goes through, read before anything goes.
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
@@ -1772,21 +1819,25 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
       ? [testSearchOf(ref.kind, ref.id, methods, [spec as Spec | null])]
       : [];
   }), bound));
-  // Steps 18-24: the deletion rehearsed on a copy — what it leaves that the tree does not report now.
-  const findings = rehearseWrite(['error', 'warning', 'notice'], () => {
+  // Steps 15-23: the deletion rehearsed on a copy — what it leaves that the tree does
+  // not report now. One that fails names nothing and the deletion goes on.
+  const rehearsal = rehearseWrite(['error', 'warning', 'notice'], bound, () => {
     for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);
     dropReleased();
-  }).added.map((f) => f.text);
+  });
+  const findingsField = rehearsal.ran
+    ? { findings: rehearsal.added.map((f) => f.text), findingsChecked: true }
+    : { findingsChecked: false };
   // Whether tests were searched: a project with no test roots searches none, so an empty list then is not "none found".
   const searched = tookMethods ? { testsSearched: (bound.rules?.conformance?.testRoots ?? []).length > 0 } : {};
   // Steps 25-26: the plan alone.
-  if (dryRun) return { kind, id, deleted: false, dryRun: true, removed, references, testsToRevisit, published, findings, ...searched, ...releasedField };
+  if (dryRun) return { kind, id, deleted: false, dryRun: true, removed, references, testsToRevisit, published, ...findingsField, ...searched, ...releasedField };
   // Steps 27-28: references a deletion would leave dangling refuse it, unless forced.
   if (references.length > 0 && !force) throw new Error(referencedRefusal(kind, id, references));
   // Innermost first, so a container goes after its content.
   for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);
   dropReleased();
-  return { kind, id, deleted: true, dryRun: false, removed, references, testsToRevisit, published, findings, ...searched, ...releasedField };
+  return { kind, id, deleted: true, dryRun: false, removed, references, testsToRevisit, published, ...findingsField, ...searched, ...releasedField };
 }
 
 /**
@@ -1903,11 +1954,13 @@ export function updateSpecGated(
   // The merged spec the judgement sees, kept for the signature comparison below (a dry run included).
   let merged: Spec | null = null;
   const gate: SpecWriteHooks = { ...judged, gate: (k, m) => { merged = m as Spec; return judged.gate?.(k, m); } };
-  // Steps 13-20: a write touching an abstraction lands findings on specs it does
+  // The contract as the rehearsal left it, read back from the copy (step 20).
+  let onCopy: Spec | null = null;
+  // Steps 14-23: a write touching an abstraction lands findings on specs it does
   // not name; rehearsed on a copy, they are reported, never refusing.
   const rehearsal = dryRun === true || touchesAbstraction(kind, stored, delta)
-    ? rehearseWrite(['error', 'warning'], () => {
-      // Step 17: the copy takes the write as the real one does, the removed
+    ? rehearseWrite(['error', 'warning'], bound, () => {
+      // Step 19: the copy takes the write as the real one does, the removed
       // methods' implementation entries included, so the findings judge the
       // tree the write leaves.
       const rehearsed = updateSpec(kind, id, delta, { ...judged }, false);
@@ -1916,15 +1969,24 @@ export function updateSpecGated(
           updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) }, undefined, false);
         }
       }
+      if (kind === 'interface') onCopy = loadSpec(kind, id);
       return rehearsed;
     })
     : undefined;
   const findings = rehearsal?.ran ? rehearsal.added.map((f) => f.text) : undefined;
-  // Step 21: apply the delta with the hook injected, so the judgement runs on
+  // Step 24: apply the delta with the hook injected, so the judgement runs on
   // the merged spec at the last point before anything reaches disk.
   const report = updateSpec(kind, id, delta, gate, dryRun);
   if (findings !== undefined) report.findings = findings;
   report.findingsChecked = findings !== undefined;
+
+  // Step 25: the effects in force a contract's write moved without stating them,
+  // read back where the write was made: the copy in a dry run, else the tree.
+  if (kind === 'interface' && report.changes.length > 0) {
+    const written: Record<string, unknown>[] = Array.isArray(delta?.methods) ? delta.methods : [];
+    if (dryRun === true && !rehearsal?.ran) report.notices.push(EFFECTS_NOT_COMPARED);
+    else report.notices.push(...movedEffects(stored as Spec | null, dryRun === true ? onCopy : loadSpec(kind, id), written));
+  }
 
   // Steps 14-15: the removed methods' implementation entries go in the same
   // write — a dry run says which would.
@@ -2238,14 +2300,21 @@ export function moveMethods(
     true,
   );
   if (foreign !== undefined) throw new Error(foreign);
-  // Steps 4-12: the judgement as a hook; the move rehearsed on a copy of the tree, errors and warnings.
-  const { result: rehearsed, added } = rehearseWrite(['error', 'warning'], () => coreMoveMethods(from, to, methods, methodMoveGate(from), false));
+  // Steps 4-5: the settings the move is judged with, and the judgement as a hook over them.
+  const bound = candidateOptions();
+  const gate = methodMoveGate(from);
+  // Steps 6-13: the move rehearsed on a copy of the tree, errors and warnings.
+  const rehearsal = rehearseWrite(['error', 'warning'], bound, () => coreMoveMethods(from, to, methods, gate, false));
+  // Steps 14-15: a move that could not be rehearsed is refused, a dry run exactly as the move.
+  if (!rehearsal.ran) throw rehearsal.failure;
+  const rehearsed = rehearsal.result!;
+  const added = rehearsal.added;
   const findings = added.map((f) => f.text);
-  // Steps 13-14: a rule refused the move on the copy.
-  if (rehearsed !== undefined && rehearsed.refusals.length > 0) return { ...rehearsed, dryRun: dryRun === true };
-  // Steps 15-16: a move that would leave a new error is refused, dry run or not.
+  // Steps 16-17: a rule refused the move on the copy.
+  if (rehearsed.refusals.length > 0) return { ...rehearsed, dryRun: dryRun === true };
+  // Steps 18-19: a move that would leave a new error is refused, dry run or not.
   const errors = added.filter((f) => f.severity === 'error');
-  if (rehearsed !== undefined && errors.length > 0) {
+  if (errors.length > 0) {
     return {
       ...rehearsed,
       moved: false,
@@ -2258,9 +2327,9 @@ export function moveMethods(
       findings,
     };
   }
-  // Steps 17-18: a dry run answers the rehearsal.
+  // Steps 20-21: a dry run answers the rehearsal.
   // The rehearsal wrote its copy; to the caller each edit is one the real move would write.
-  if (dryRun && rehearsed !== undefined) {
+  if (dryRun) {
     return {
       ...rehearsed,
       moved: false,
@@ -2271,8 +2340,8 @@ export function moveMethods(
       summary: rehearsed.summary.replace(/^Moved /, 'Dry run, nothing written: moving ').replace(/ written(?=[,.])/, ' to write').replace(/ re-pointed/, ' to re-point'),
     };
   }
-  // Steps 19-21: the move, written once for real, saying the code findings it may bring are not judged here.
-  const moved = coreMoveMethods(from, to, methods, methodMoveGate(from), dryRun);
+  // Steps 22-23: the move, written once for real, saying the code findings it may bring are not judged here.
+  const moved = coreMoveMethods(from, to, methods, gate, dryRun);
   return { ...moved, findings, notices: moved.moved ? [...moved.notices, MOVED_CODE_UNJUDGED] : moved.notices };
 }
 
@@ -2305,14 +2374,14 @@ export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string,
   const foreign = crossProjectWriteRefusal(ids.map((sid) => ({ kind, id: sid })), 'sdd_move_spec', undefined, true)
     ?? crossProjectWriteRefusal(subsystem ? [{ kind: 'subsystem', id: subsystem }] : [], 'sdd_move_spec');
   if (foreign !== undefined) throw new Error(foreign);
-  // Steps 4 and 12: types carry no edges — each is planned first, so one refused type refuses them all.
+  // Step 4: the settings the move is judged with, in its tree and in the rehearsal.
+  const bound = candidateOptions();
+  // Steps 5-6: types carry no edges — each is planned first, so one refused type refuses them all.
   if (kind !== 'component') {
     for (const sid of ids) coreMoveSpec(kind, sid, subsystem, true, parent);
-    return rehearsedMove(kind, id, ids, subsystem, dryRun === true, [], parent);
+    return rehearsedMove(kind, id, ids, subsystem, dryRun === true, [], bound, parent);
   }
-  // Step 5: the settings the move is judged with.
-  const bound = candidateOptions();
-  // Step 6: what moves, refused exactly as the move would be — a member a
+  // Step 5: what moves, refused exactly as the move would be — a member a
   // listed pattern owns moves with its owner, so it is not moved on its own.
   const owners = ids.filter((sid) => !ids.some((other) => other !== sid && ownsTransitively(other, sid)));
   const plans = owners.map((sid) => coreMoveSpec(kind, sid, subsystem, true));
@@ -2341,8 +2410,8 @@ export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string,
   }
   // Step 11: a curable boundary finding rides along.
   const notices = flatFindings(noticesFrom(verdict));
-  // Steps 13-25: rehearsed, then (unless a dry run) written, with the gate's notices.
-  return rehearsedMove(kind, id, owners, subsystem, dryRun === true, notices, parent);
+  // Steps 11-24: rehearsed, then (unless a dry run) written, with the gate's notices.
+  return rehearsedMove(kind, id, owners, subsystem, dryRun === true, notices, bound, parent);
 }
 
 /**
@@ -2394,71 +2463,92 @@ function findingsAdded(before: RehearsedFinding[], after: RehearsedFinding[]): R
   return added;
 }
 
+/** A rehearsal's answer: what the write answered on the copy and the findings it brings, or why it did not run. */
+interface Rehearsed<T> {
+  result: T | undefined;
+  added: RehearsedFinding[];
+  ran: boolean;
+  /** What ended the rehearsal, its message naming the project's folder, never the copy's. */
+  failure?: unknown;
+}
+
+/**
+ * A message of the copy read as the project's: the bound project's copy first,
+ * then the other projects the copy carries, which lie under the same folder of
+ * their drive.
+ */
+function asProjectPaths(text: string, copy: string, root: string): string {
+  const named = text.split(copy).join(root);
+  const drive = path.parse(root).root;
+  // Counted in folders, not compared by name: a short name in one spelling is a long one in the other.
+  const depth = path.relative(drive, root).split(path.sep).filter(Boolean).length;
+  if (depth === 0) return named;
+  const driveCopy = copy.split(path.sep).slice(0, -depth).join(path.sep) + path.sep;
+  return named.split(driveCopy).join(drive);
+}
+
 /**
  * Rehearse a write in a private copy of the bound tree: judge the copy before
  * and after `act` (code-judging findings set aside, the given severities kept)
  * and answer what `act` returned with the findings it brings (findingsAdded).
- * A rehearsal that throws names nothing: `result` is undefined.
+ * The packs, the rule set and the settings are read at the real root and handed
+ * to the judgements, which load nothing from the copy. A rehearsal that fails,
+ * a copy that could not be made included, names nothing.
  */
-function rehearseWrite<T>(severities: string[], act: () => T): { result: T | undefined; added: RehearsedFinding[]; ran: boolean } {
+function rehearseWrite<T>(severities: string[], settings: { rules?: RulesConfig; projectType?: string }, act: () => T): Rehearsed<T> {
   const root = getProjectRoot();
-  const copy = rehearsalCopy();
+  const extensions = loadProjectExtensions();
+  const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
+  let copy: string | undefined;
   try {
-    return runWithProjectRoot(copy, () => {
-      const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-      const judged = (): RehearsedFinding[] => validateProject().issues
+    const made = rehearsalCopy();
+    copy = made;
+    return runWithProjectRoot(made, () => {
+      const judged = (): RehearsedFinding[] => validateProject({ rules: settings.rules, projectType: settings.projectType, extensions, rehearsal: true }).issues
         .filter((i) => severities.includes(i.severity) && !codeCodes.has(i.code))
         .map((i) => ({
           severity: i.severity,
           key: `${i.severity}|${i.code}|${i.specId ?? ''}`,
-          text: `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.split(copy).join(root).replace(/\.\s*$/, '')}`,
+          text: `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${asProjectPaths(i.message, made, root).replace(/\.\s*$/, '')}`,
         }));
       const before = judged();
       const result = act();
       return { result: result as T | undefined, added: findingsAdded(before, judged()), ran: true };
     });
-  } catch {
-    return { result: undefined, added: [], ran: false };
+  } catch (error) {
+    if (copy !== undefined && error instanceof Error) error.message = asProjectPaths(error.message, copy, root);
+    const failure = copy === undefined
+      ? new Error(`The write could not be rehearsed: no copy of the tree could be made (${error instanceof Error ? error.message : String(error)}). Nothing was written.`)
+      : error;
+    return { result: undefined, added: [], ran: false, failure };
   } finally {
-    discardRehearsal(copy);
+    if (copy !== undefined) discardRehearsal(copy);
   }
 }
 
 /**
- * Steps 13-25 of moveSpec: rehearse the move in a private copy of the bound
+ * Steps 11-24 of moveSpec: rehearse the move in a private copy of the bound
  * tree — written there, the copy judged before and after — then answer the
- * rehearsal as the plan (a dry run), refuse a move that leaves a new error,
- * or write it for real. The report carries the files and references the move
- * writes, and the design errors and warnings it brings.
+ * rehearsal as the plan (a dry run), refuse a move that leaves a new error or
+ * could not be rehearsed, or write it for real. The report carries the files
+ * and references the move writes, and the design errors and warnings it brings.
  */
-function rehearsedMove(kind: WritableSpecKind, id: string, ids: string[], subsystem: string | undefined, dryRun: boolean, notices: string[], parent?: string): SpecMove {
-  const root = getProjectRoot();
-  // Step 13.
-  const copy = rehearsalCopy();
-  let reports: SpecMove[];
-  let added: RehearsedFinding[];
-  try {
-    ({ reports, added } = runWithProjectRoot(copy, () => {
-      // Step 14: the findings that judge code are set aside — a copy holds the design alone.
-      const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-      const judged = (): RehearsedFinding[] => validateProject().issues
-        .filter((i) => (i.severity === 'error' || i.severity === 'warning') && !codeCodes.has(i.code))
-        .map((i) => ({
-          severity: i.severity,
-          key: `${i.severity}|${i.code}|${i.specId ?? ''}`,
-          text: `${i.severity} ${i.code}${i.specId ? ` [${i.specId}]` : ''} ${i.message.split(copy).join(root).replace(/\.\s*$/, '')}`,
-        }));
-      // Steps 15-17.
-      const before = judged();
-      const written = ids.map((sid) => coreMoveSpec(kind, sid, subsystem, false, parent));
-      const after = judged();
-      // Step 19: what the result reports that the tree does not.
-      return { reports: written, added: findingsAdded(before, after) };
-    }));
-  } finally {
-    // Step 18.
-    discardRehearsal(copy);
-  }
+function rehearsedMove(
+  kind: WritableSpecKind,
+  id: string,
+  ids: string[],
+  subsystem: string | undefined,
+  dryRun: boolean,
+  notices: string[],
+  settings: { rules?: RulesConfig; projectType?: string },
+  parent?: string,
+): SpecMove {
+  // Steps 11-18.
+  const rehearsal = rehearseWrite(['error', 'warning'], settings, () => ids.map((sid) => coreMoveSpec(kind, sid, subsystem, false, parent)));
+  // Steps 19-20: nothing is written that was not rehearsed.
+  if (!rehearsal.ran) throw rehearsal.failure;
+  const reports = rehearsal.result!;
+  const added = rehearsal.added;
   const findings = added.map((f) => f.text);
   // Steps 20-21: a move that leaves a new error is refused — a dry run exactly as the move.
   const errors = added.filter((f) => f.severity === 'error');

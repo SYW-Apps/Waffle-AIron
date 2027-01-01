@@ -276,6 +276,14 @@ methods:
         targetComponent: project_config_store
         targetMethod: overwrite
     exportedVia: projectConfigRepository
+  - name: replaceValue
+    narrative:
+      - stepNumber: 1
+        description: Forward to the store
+        type: call
+        targetComponent: project_config_store
+        targetMethod: replaceValue
+    exportedVia: projectConfigRepository
 lint:
   allow:
     - code: FACADE_FORWARDING
@@ -298,4 +306,4 @@ lint:
           registry.create(config); })
 status: complete
 createdAt: '2026-09-13T11:19:36.287Z'
-updatedAt: '2026-12-23T20:46:45.568Z'
+updatedAt: '2026-12-26T16:48:23.212Z'

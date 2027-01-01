@@ -16,7 +16,8 @@ import { judgesCode, type SddRule } from './types.js';
 // certifies. What the project consumes is not in it: wairon's built-in rules
 // (the release), a pack's content, a consumed contract and a member's approval
 // are build inputs, judged beside the approval. A release, a pack update, a
-// re-pin or a member's re-lock never re-opens it.
+// re-pin or a member's re-lock never re-opens it, except where it changes an
+// effect a contract inherits from another project's method.
 //
 // Beside it, the code analyzer's doctrine gets a digest of its own
 // (analyzerDigest), recorded next to the claim and never inside it, and each

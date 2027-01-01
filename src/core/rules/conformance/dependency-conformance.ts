@@ -190,7 +190,7 @@ export const dependencyConformanceRule: SddRule = {
     { code: 'EXTERNAL_LEAKAGE_IN_CODE', defaultSeverity: 'warning', recodedFrom: [{ code: 'TECH_LEAKAGE_IN_CODE', since: '7.0.0' }], summary: 'A source file imports an external system\'s package although no component it realizes is that system\'s home in its project — the code twin of EXTERNAL_LEAKAGE' },
     { code: 'UNREALIZED_DEPENDENCY', defaultSeverity: 'warning', summary: 'A declared dependsOn/owns edge between components in different files is realized by no import between any of their files, nor by any call the type checker lands across it' },
     { code: 'PORTAL_CALL_UNRESOLVED', defaultSeverity: 'warning', summary: 'A call in a Portal\'s own code, under the name of a data component\'s write- or lifecycle-effect method — or with its member picked by a computed key on a receiver that was a data component before a cast — goes through a receiver the analysis cannot resolve (typed any or unknown, cast to either or to an index signature, or typed nothing), or lands only on a port no written class realizes — neither proven a shortcut nor cleared, so it fails closed until the receiver carries its type' },
-    { code: 'CROSS_PROJECT_SOURCE_IMPORT', defaultSeverity: 'warning', summary: 'A source file imports a name from ANOTHER project\'s source that the project does not export — code reaching into its internals past its surface, which no pin and no binding compares (a write into its Store through it included); a declared binding module is the sanctioned place for that reach', carryable: true },
+    { code: 'CROSS_PROJECT_SOURCE_IMPORT', defaultSeverity: 'warning', summary: 'A source file imports a name from ANOTHER project\'s source that the project does not export, or reads one off a namespace import of its package (`ns.name`, `ns[\'name\']`; not one destructured or read off another name for it) — code reaching into its internals past its surface, which no pin and no binding compares (a write into its Store through it included); a declared binding module is the sanctioned place for that reach', carryable: true },
     { code: 'CROSS_PROJECT_IMPORT_UNRESOLVED', defaultSeverity: 'warning', summary: 'A source file imports from ANOTHER project\'s source — a folder holding its own .wai/project.yaml — a module that is gone or a name it no longer exports: a type-only import is erased at run time, so only a compiler would notice, and the gate reads the file with one', carryable: true },
   ],
 
@@ -1091,6 +1091,7 @@ export const dependencyConformanceRule: SddRule = {
     // place for exactly this reach, compared by binding conformance, so it is
     // never reported here.
     const bindingFiles = new Set(ctx.implementations.flatMap(impl => impl.bindings ?? []).map(pathKey));
+
     const surfaces = new Map<string, { label: string; names: Set<string>; data: Map<string, string> } | null>();
     const surfaceOf = (project: string): { label: string; names: Set<string>; data: Map<string, string> } | null => {
       if (surfaces.has(project)) return surfaces.get(project)!;
@@ -1107,7 +1108,9 @@ export const dependencyConformanceRule: SddRule = {
       for (const [specifier, list] of bySpecifier) {
         const first = list[0];
         const surface = surfaceOf(first.project);
-        const internal = list.filter(reach => !(surface && reach.name !== undefined && reach.name !== '*' && surface.names.has(nameKey(reach.name))));
+        // A namespace import of the package itself takes its published entry, and each name the file then takes off it is a reach of its own; one of a file, or of a path inside it, takes a module.
+        const published = (name: string | undefined): boolean => name !== undefined && (name === '*' ? /^(?:@[^/]+\/)?[^./@][^/]*$/.test(specifier) : surface!.names.has(nameKey(name)));
+        const internal = list.filter(reach => !(surface && published(reach.name)));
         if (internal.length === 0) continue;
         const names = internal.map(reach => (reach.name === undefined ? 'the module itself' : reach.name === '*' ? 'the whole module' : `"${reach.name}"`));
         const owner = first.module !== undefined ? surface?.data.get(first.module) : undefined;
