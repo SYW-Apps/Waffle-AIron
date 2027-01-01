@@ -57,8 +57,9 @@ methods:
       so a silent mis-attachment stays observable. The entry point an AI tool spawns. A relayed
       session returns when the relayed session ends; a session served here returns once it is
       connected. Either way the process runs until stdin ends and then ends: for a session served
-      here, the requests in flight are not answered once stdin ends, and the process exits with code
-      0 after its CLI child runs and validations settled.
+      here, once stdin ends, the process lets the CLI child runs and the validations its calls wait
+      for settle and exits with code 0; a call that waited for one is still answered when its client
+      reads on, every other request in flight is not.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -111,9 +112,9 @@ methods:
       run-time require of the full bundle, when the session is served here (shared mode off, or the
       shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
       never reaches MCP server code, and hands the session to the hosting portal's serveHere.
-      Returns once the session is served; the process runs until stdin ends: the requests in flight
-      are then not answered, and the process exits with code 0 after its CLI child runs and
-      validations settled.
+      Returns once the session is served; the process runs until stdin ends, then lets the CLI child
+      runs and the validations its calls wait for settle and exits with code 0 (serveHere says what
+      is still answered).
     signature: >-
       serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -157,4 +158,4 @@ methods:
         require of a path the bundler leaves unresolved, not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2027-01-01T16:38:33.679Z'
+updatedAt: '2027-01-01T16:57:04.745Z'
