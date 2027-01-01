@@ -24,21 +24,23 @@ methods:
       and the shared process it launches through that same resolved path stamp the same file, and
       the stale-build check stats the same path — and the WHOLE environment minus a deny-list of
       variables known to differ per session, so an unlisted variable can only split sharing, never
-      mix environments; the working folder is not in it. Only when the dispatcher is a TypeScript
-      file (run from source, src/cli/index.ts), the key also hashes the stamp's source fingerprint:
-      the sha256 over the sorted (relative path, modification time, size) list of every file under
-      src/ of the dispatcher's package folder and of its package.json and package-lock.json when
-      they exist, found from the dispatcher's resolved path and never from the working folder, so a
-      session started after any edit under src/ or an npm install gets a new key (skills and packs
-      are read again on every call, and web/dist and the release notes on each use; a module changed
-      under node_modules without a lockfile change is a known limit of source runs); a built or
-      packaged dispatcher hashes no source fingerprint. The deny-list's categories are an AI host's
-      per-session ids, ports and folders, an editor's per-window IPC handles and debug endpoints, a
-      crash reporter's per-process pipe, the shell's per-process bookkeeping, and the variables a
-      starter adds for the shared process. It starts as: WAIRON_PROJECT_DIR (set per project by the
-      plugin's .mcp.json to ${CLAUDE_PROJECT_DIR} and by the Gemini extension to ${workspacePath};
-      what it gives the session is in the binding its hello carries), every CLAUDE_CODE_* variable
-      (wairon reads none of them; CLAUDE_CONFIG_DIR, which it reads, stays in the key), CLAUDE_PID,
+      mix environments (on Windows a name counts in upper case, as the platform reads it: one shell
+      writes Path and SystemRoot, another PATH and SYSTEMROOT); the working folder is not in it.
+      Only when the dispatcher is a TypeScript file (run from source, src/cli/index.ts), the key
+      also hashes the stamp's source fingerprint: the sha256 over the sorted (relative path,
+      modification time, size) list of every file under src/ of the dispatcher's package folder and
+      of its package.json and package-lock.json when they exist, found from the dispatcher's
+      resolved path and never from the working folder, so a session started after any edit under
+      src/ or an npm install gets a new key (skills and packs are read again on every call, and
+      web/dist and the release notes on each use; a module changed under node_modules without a
+      lockfile change is a known limit of source runs); a built or packaged dispatcher hashes no
+      source fingerprint. The deny-list's categories are an AI host's per-session ids, ports and
+      folders, an editor's per-window IPC handles and debug endpoints, a crash reporter's
+      per-process pipe, the shell's per-process bookkeeping, and the variables a starter adds for
+      the shared process. It starts as: WAIRON_PROJECT_DIR (set per project by the plugin's
+      .mcp.json to ${CLAUDE_PROJECT_DIR} and by the Gemini extension to ${workspacePath}; what it
+      gives the session is in the binding its hello carries), every CLAUDE_CODE_* variable (wairon
+      reads none of them; CLAUDE_CONFIG_DIR, which it reads, stays in the key), CLAUDE_PID,
       CLAUDE_EFFORT, CLAUDE_PROJECT_DIR (the folder of the session, which Claude Code sets for every
       server it starts: in the key it would give each project a shared wairon of its own),
       WORKSPACE_FOLDER_PATHS (Cursor's name for the same), every GEMINI_CLI_IDE_* variable,
@@ -268,9 +270,10 @@ methods:
     effect: io
   - name: answerInFlight
     description: >-
-      Answer on stdout each request the journal holds in flight with a JSON-RPC error saying the
-      shared wairon stopped and to call again, and clear them; an unanswered initialize is never
-      answered this way, it is replayed.
+      Answer on stdout each request the journal holds in flight with a JSON-RPC error saying that
+      the shared wairon stopped while the call ran, to look first whether a change was done, and
+      then to call again, and clear them; an unanswered initialize is never answered this way, it is
+      replayed.
     signature: 'answerInFlight(journal: relay_journal): relay_journal'
     returns: relay_journal
     params:
@@ -440,4 +443,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2027-01-01T17:44:47.759Z'
+updatedAt: '2027-01-01T23:44:44.087Z'

@@ -235,7 +235,8 @@ methods:
     description: >-
       Tool: the spec tree's status. By default a SUMMARY sized for an agent's context: the approval
       verdict, each level's counts per subsystem (members as projects), the findings counted by
-      code, and what to read next; `detail: full` answers the whole report — the spec tree as a
+      code, and what to read next; `detail: review` adds the last agent review's whole report and
+      the whole ledger, for a reviewer; `detail: full` answers the whole report — the spec tree as a
       structure with each level's completeness (types counted per subsystem and per group;
       components and subsystems listed under their groups), each member printed as a project holding
       its own subsystems. Optionally narrowed to one subsystem, and optionally descending into
@@ -2015,4 +2016,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T17:23:39.336Z'
+updatedAt: '2027-01-01T23:44:28.972Z'

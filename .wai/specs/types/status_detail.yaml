@@ -10,8 +10,14 @@ values:
   - name: summary
     description: >-
       Approval, counts per level and subsystem, any finding the report itself carries (a tree that
-      will not load), and what to read next — sdd_validate_tree for the findings
+      will not load), the Review section in short (the verdict, what blocks, the round owed, what
+      the lock needs), and what to read next — sdd_validate_tree for the findings
   - name: full
     description: The whole report, as the CLI's wairon status prints it
+  - name: review
+    description: >-
+      The summary with the Review section whole: the last agent review's report (every finding,
+      every claim checked with its evidence, every one left unchecked) and every ledger entry. What
+      a reviewer reads first
 createdAt: '2026-10-25T19:07:13.593Z'
-updatedAt: '2026-11-24T19:50:37.585Z'
+updatedAt: '2027-01-01T23:44:47.040Z'

@@ -133,15 +133,15 @@ methods:
       at once would cut a thread in the middle of a write of several files, or a review between its
       validation and its record. What takes longer: a validation, a dry run and the rehearsal of a
       write are cut, none of which wrote anything of the design yet; a lock, promotion, checkpoint
-      or reset goes on by itself, as the child process it is, though its client is told that the
-      call stopped. The status shows whether a lock or a promotion was done, the list of checkpoints
-      whether a checkpoint was, and a dry run of the reset whether that is still to do. A thread
-      that is done closes its connections, so its relays go on with another wairon while the others
-      finish.
+      or reset goes on by itself, as the child process it is, once it has written its first line
+      (one cut before that did nothing), though its client is told that the call stopped. The status
+      shows whether a lock or a promotion was done, the list of checkpoints whether a checkpoint
+      was, and a dry run of the reset whether that is still to do. A thread that is done closes its
+      connections, so its relays go on with another wairon while the others finish.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T18:55:17.551Z'
+updatedAt: '2027-01-01T23:44:40.166Z'
