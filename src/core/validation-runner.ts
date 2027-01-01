@@ -4,8 +4,9 @@
 // The gates take tens of seconds cold. A serving process hands them to ONE
 // worker thread instead of running them on its own: the worker loads the
 // validator once, keeps its memo warm between jobs, and binds each job's root
-// (and the session of the scope that posted it) for that job alone. The runner keys every request by root, gate and options
-// and lets identical callers share the run in flight.
+// (and the session of the scope that posted it) for that job alone. The runner
+// keys every request by root, gate and options and lets identical callers share a
+// run that has not begun.
 // ---------------------------------------------------------------------------
 import * as path from 'path';
 import { existsSync } from 'fs';
