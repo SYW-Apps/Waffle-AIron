@@ -238,9 +238,9 @@ export interface ValidationOptions {
    * Validate at FULL strictness: treat every spec as `complete`, so the
    * completeness rules that relax to warnings while draft/design apply as
    * errors. This is the as-complete gate behind `wairon lock`. The flip must
-   * happen INSIDE the validation run — clearLoaderIssues() invalidates the
-   * spec cache, so any status mutation done before calling in is lost to the
-   * rescan (statuses are restored before returning, so the flip is never
+   * happen INSIDE the validation run, on the specs that run judges: the gate
+   * scans afresh, so a status changed before calling in may be lost to that
+   * scan (statuses are restored before returning, so the flip is never
    * observable to later callers).
    */
   treatAllAsComplete?: boolean;
@@ -306,9 +306,9 @@ export function reachModel(options: ValidationOptions): ReachModel {
  * validate yet break the moment it is frozen, so lock must gate on this.
  *
  * The status flip lives inside validateProject (treatAllAsComplete) because
- * validation begins by invalidating the spec cache (clearLoaderIssues), which
- * would discard any objects mutated out here before the rules ever saw them —
- * exactly the silent degradation this wrapper previously suffered from.
+ * validation begins with a fresh scan, which may replace any objects mutated
+ * out here before the rules ever saw them — exactly the silent degradation
+ * this wrapper previously suffered from.
  */
 /**
  * validator_portal.validateAsComplete — the as-complete gate, answered by the

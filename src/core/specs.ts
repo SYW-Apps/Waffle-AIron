@@ -37,7 +37,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // icore_orchestrator readLockRecord: the lock store's read, bound by identity and
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
-import { canonicalPath, commitAcross, forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, removeSpecFile, releaseRoot as releaseRootFiles, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { canonicalPath, commitAcross, forgetSpecDocuments, forgetSpecDocumentsUnder, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, materializeCommit, readSpecFile, readSpecText, readTreeDocument, specPathExists, specPathsAt, specsDirAt, touchTree as touchTreeFile, specFileIdentity, readWindowMark, removeSpecFile, releaseRoot as releaseRootFiles, treeSignature, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -221,12 +221,15 @@ export interface SpecIndex {
 export { specIndexRetiredBy } from '../models/specs.js';
 
 /**
- * spec_scan_options — how deep a scan reads into chained subprojects:
- * `memberDepth` absent reads every level, 0 the bound project alone, n that
- * many levels.
+ * spec_scan_options — how deep a scan reads into chained subprojects
+ * (`memberDepth` absent reads every level, 0 the bound project alone, n that
+ * many levels), and whether a scan held a moment ago is compared with the disk
+ * first (`fresh`): what a gate asks for, so a change made outside wairon just
+ * before it is judged.
  */
 export interface SpecScanOptions {
   memberDepth?: number;
+  fresh?: boolean;
 }
 
 /** legacy_spec_file — a spec file stored under a legacy (undotted) name, and the name the current layout expects. */
@@ -3495,6 +3498,8 @@ export class SpecWorkspace {
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
+  /** The mark of the read window the cached scan was made or last compared under: while the window keeps it, the scan stands unasked. */
+  private comparedAtMark: number | null = null;
   /**
    * Each spec document the last scan read, with its identity as read (inode,
    * size, mtime and ctime, as statIdentity spells them): what the cached
@@ -3584,6 +3589,16 @@ export class SpecWorkspace {
     return this.loaderIssues;
   }
 
+  /**
+   * Record what a single spec read met. The diagnostics are the scan's: one the scan (or an earlier
+   * read) already recorded for the same spec adds nothing, so an issue is reported once however
+   * often its spec is read.
+   */
+  private noteReadIssue(found: ValidationIssue): void {
+    if (this.loaderIssues.some((i) => i.code === found.code && i.specId === found.specId)) return;
+    this.loaderIssues.push(found);
+  }
+
   private dropIndex(): void {
     this.cachedIndex = null;
     this.cachedDepth = null;
@@ -3608,15 +3623,22 @@ export class SpecWorkspace {
     if (this.madeUnderAnotherReading()) this.forgetScan();
     // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
     if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
+    // Inside a read window, a scan made or compared with the disk under the window's mark stands:
+    // nothing was written since, so a gate that binds many roots in turn compares each tree once.
+    const mark = readWindowMark();
+    if (this.cachedIndex && this.cachedDepth === maxDepth && mark !== null && this.comparedAtMark === mark) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
       // Cache hit — but the files may have been edited externally (hand edits,
       // another process) since we scanned. Re-verify via mtime signature at
-      // most once per TTL.
+      // most once per TTL, or now for a caller that asked for a fresh scan.
       const inputsMoved = treeSignature([], this.cachedInputFiles) !== this.cachedInputSignature;
       const now = Date.now();
-      if (!inputsMoved && now - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS) return this.cachedIndex;
+      if (!inputsMoved && !options?.fresh && now - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS) return this.cachedIndex;
       this.lastSignatureCheckMs = now;
-      if (!inputsMoved && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) return this.cachedIndex;
+      if (!inputsMoved && treeSignature(this.cachedSpecDirs, this.cachedConfigFiles) === this.cachedSignature) {
+        this.comparedAtMark = mark;
+        return this.cachedIndex;
+      }
       this.invalidate();
     }
 
@@ -3644,6 +3666,7 @@ export class SpecWorkspace {
     this.cachedInputFiles = this.scanVisitedInputFiles;
     this.cachedInputSignature = treeSignature([], this.cachedInputFiles);
     this.lastSignatureCheckMs = scanStartMs;
+    this.comparedAtMark = mark;
     return this.cachedIndex;
   }
 
@@ -5580,7 +5603,7 @@ export class SpecWorkspace {
       // A case-insensitive filesystem finds `Links` for `links`: only the exact id is that spec.
       return storedUnder(parsed.id, id) ? parsed : null;
     } catch (e: any) {
-      this.loaderIssues.push({
+      this.noteReadIssue({
         severity: 'error',
         code: 'SCHEMA_VALIDATION_ERROR',
         message: `Failed to parse subsystem spec "${id}": ${e.message || String(e)}`,
@@ -5801,7 +5824,7 @@ export class SpecWorkspace {
       refuseV5Forms('component', raw);
       return ComponentSpecSchema.parse(raw);
     } catch (e: any) {
-      this.loaderIssues.push({
+      this.noteReadIssue({
         severity: 'error',
         code: 'SCHEMA_VALIDATION_ERROR',
         message: `Failed to parse component spec "${id}": ${e.message || String(e)}`,
@@ -5954,7 +5977,7 @@ export class SpecWorkspace {
       // A file the scan did not index is resolved alone, against the index's components and types.
       return resolveTree([interfaceCanonicalTypes(InterfaceSpecSchema.parse(raw)).spec], index.components, index.types).interfaces[0];
     } catch (e: any) {
-      this.loaderIssues.push({
+      this.noteReadIssue({
         severity: 'error',
         code: 'SCHEMA_VALIDATION_ERROR',
         message: `Failed to parse interface spec "${id}": ${e.message || String(e)}`,
@@ -6073,7 +6096,7 @@ export class SpecWorkspace {
       if (!storedUnder(raw.id, id)) return null;
       return ImplementationSpecSchema.parse(raw);
     } catch (e: any) {
-      this.loaderIssues.push({
+      this.noteReadIssue({
         severity: 'error',
         code: 'SCHEMA_VALIDATION_ERROR',
         message: `Failed to parse implementation spec "${id}": ${e.message || String(e)}`,
@@ -9752,6 +9775,11 @@ export function workspaceFor(rootDir: string): SpecWorkspace {
   return ws;
 }
 
+/** The roots a workspace is held for right now (for tests of forgetFolder). */
+export function heldWorkspaceRoots(): string[] {
+  return [...workspaces.keys()];
+}
+
 /** Note the current scope's session (or that the lookup ran outside any session) with the workspace under `key`. */
 function noteLookup(key: string): void {
   let note = workspaceNotes.get(key);
@@ -9805,6 +9833,26 @@ function forgetServedBindingOf(roots: string[]): void {
  */
 export function releaseSession(session: string): RootRelease {
   return indexReleaseSession(session);
+}
+
+/**
+ * spec_index.forgetFolder — forget every workspace whose root is a folder that
+ * is gone for good (a rehearsal's copy) or lies under it, with its scan, and the
+ * kept parses of the documents under it; forwarded as spec_loader.forgetFolder.
+ * A root outside the folder keeps everything it holds, and nothing on disk
+ * changes.
+ */
+export function forgetFolder(directory: string): void {
+  // Step 1: the workspaces under the folder, and the last served binding when it is one of theirs.
+  const folder = path.resolve(directory);
+  const roots = [...workspaces.keys()].filter((root) => root === folder || root.startsWith(folder + path.sep));
+  for (const root of roots) {
+    workspaces.delete(root);
+    workspaceNotes.delete(root);
+  }
+  forgetServedBindingOf(roots);
+  // Step 2: the kept parses of the documents under it.
+  forgetSpecDocumentsUnder(folder);
 }
 
 /** The binding (or, outside any binding, the root) the last read was served under. */
@@ -9904,11 +9952,6 @@ export function inspectLock(): TreeLockState | null {
 
 export function getLoaderIssues(): ValidationIssue[] {
   return current().issuesOfScan();
-}
-
-export function clearLoaderIssues(): void {
-  current().loaderIssues = [];
-  invalidateSpecCache();
 }
 
 export function scanAllSpecs(options?: SpecScanOptions): SpecIndex {

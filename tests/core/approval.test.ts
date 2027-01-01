@@ -420,7 +420,7 @@ describe('the approval', () => {
     approve();
     const verdict = approvalVerdict([own(), member({ state: 'never' }), member({ key: 'claims', alias: 'claims', state: 'drifted', partsMoved: ['design'] })]);
     expect(verdict.drifted).toBe(false);
-    expect(verdict.text).toContain('billing (never)');
+    expect(verdict.text).toContain('billing (not locked yet)');
     expect(verdict.text).toContain('claims (drifted: the design itself (its own specs) moved)');
   });
 

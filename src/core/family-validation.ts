@@ -379,47 +379,55 @@ function notSelectedHint(left: { project: string; alias: string }[], explicit: b
  * and no family finding holds an error.
  */
 export function run(options: ValidationOptions): ValidationResult {
-  // Step 1: the bound root's graph — nothing above the bound root is in it.
+  let verdict!: ValidationResult;
+  // Step 1: every project's gate and the family checks inside one read window.
+  files.withReadWindow(() => { verdict = familyRun(options); });
+  return verdict;
+}
+
+/** The family run itself, inside the window run opened. */
+function familyRun(options: ValidationOptions): ValidationResult {
+  // Step 2: the bound root's graph — nothing above the bound root is in it.
   const family = projectFamily();
   const root = path.resolve(getProjectRoot());
-  // Step 2: grant reach before any further read.
+  // Step 3: grant reach before any further read.
   const ceiling = reachCeiling(root, options.family);
   const selected = selectProjects(family, options);
   const issues: ValidationIssue[] = [];
   const projects: ProjectVerdict[] = [];
   const left: { project: string; alias: string }[] = [];
   const models = new Map<string, ReachModel>();
-  // Step 3: each selected project, the root first.
+  // Step 4: each selected project, the root first.
   for (const { node, scope } of selected) {
-    // Steps 4-7: bound to the project's root within the ceiling.
+    // Steps 5-8: bound to the project's root within the ceiling.
     const judged = within(node.directory, ceiling, () => judgeProject(node.namespace, scope, options));
-    // Step 8: the project's own reach model under the same binding, for the family's reach checks.
+    // Step 9: the project's own reach model under the same binding, for the family's reach checks.
     models.set(node.namespace, within(node.directory, ceiling, () => ownReachOf(options)));
-    // Step 9: its findings verbatim under its key, the composition beside them, its totals.
+    // Step 10: its findings verbatim under its key, the composition beside them, its totals.
     issues.push(...judged.own.issues.map((i) => ({ ...i, project: node.namespace })), ...judged.composed.findings);
     projects.push(verdictOf(node, judged.own));
     left.push(...judged.composed.notSelected.map((alias) => ({ project: node.namespace, alias })));
   }
-  // Step 3 (stage 8): then each referenced project member, opened where it is
+  // Step 4 (stage 8): then each referenced project member, opened where it is
   // stored — one whose root cannot be opened is left out (checkMembers counts it).
   for (const ref of referencedOf(selected.map((s) => s.node)).filter((r) => r.directory !== undefined)) {
     const judged = atReferenced(ref, () => judgeProject(ref.key, undefined, options));
     issues.push(...judged.own.issues.map((i) => ({ ...i, project: ref.key })), ...judged.composed.findings);
     projects.push(verdictOf({ namespace: ref.key, directory: ref.directory! } as ProjectNode, judged.own));
   }
-  // Step 10: topics paired across the family — a topic a sibling consumes goes somewhere.
+  // Step 11: topics paired across the family — a topic a sibling consumes goes somewhere.
   const paired = pairTopicsAcrossFamily(issues, models);
   issues.splice(0, issues.length, ...paired);
-  // Step 11: the family checks over the root's graph, narrowed to the selection.
+  // Step 12: the family checks over the root's graph, narrowed to the selection.
   issues.push(...within(root, ceiling, () => checkMembers(narrowed(family, selected))));
   // A project whose own gate reported its use loop (PROJECT_USE_CYCLE) is not told the same loop again.
   const useLoops = new Set(issues.filter((i) => i.code === 'PROJECT_USE_CYCLE').map((i) => i.project ?? ''));
   for (let i = issues.length - 1; i >= 0; i--) {
     if (issues[i].code === 'PROJECT_DEPENDENCY_CYCLE' && useLoops.has(issues[i].project ?? '')) issues.splice(i, 1);
   }
-  // Step 10: the governance checks — each requiring project's requirements against the members below it.
+  // Step 13: the governance checks — each requiring project's requirements against the members below it.
   issues.push(...within(root, ceiling, () => checkPolicies(narrowed(family, selected))));
-  // Step 12: the reachability and network checks only the family can make. At
+  // Step 14: the reachability and network checks only the family can make. At
   // a member's own root inside a family in reach, they are the enclosing
   // family's — judged at its top root and narrowed to this member — since this
   // root's graph holds neither the family's network nor its callers.
@@ -427,7 +435,7 @@ export function run(options: ValidationOptions): ValidationResult {
   issues.push(...(enclosing
     ? memberReachFindings(enclosing, issues)
     : within(root, ceiling, () => checkReach(narrowed(family, selected), models))));
-  // Step 15: every project's totals counted from the findings listed under it,
+  // Step 17: every project's totals counted from the findings listed under it,
   // its own gate's and the family's alike, so a count never disagrees with the list.
   for (const p of projects) {
     const mine = issues.filter((i) => (i.project ?? '') === p.key);
@@ -436,9 +444,9 @@ export function run(options: ValidationOptions): ValidationResult {
     p.notices = mine.filter((i) => i.severity === 'notice').length;
     p.valid = p.errors === 0;
   }
-  // Steps 14-15: the externals the reach left out, and whether a family above the bound root holds it.
+  // Steps 15-16: the externals the reach left out, and whether a family above the bound root holds it.
   const hint = notSelectedHint(left, options.family === true || getHostedLookup() !== null, left.length > 0 && resolveChainingParent() !== null);
-  // Step 12: the family verdict, with the bound project's externals the run
+  // Step 17: the family verdict, with the bound project's externals the run
   // composed as its gate — the advisory pass gives them no second word.
   const rootSelected = selected.find((s) => s.node.namespace === '');
   const composed = rootSelected
@@ -837,15 +845,23 @@ export function advise(composed?: string[]): ValidationIssue[] {
  * reach. Writes nothing.
  */
 export function adviseNetwork(options: ValidationOptions, already?: ValidationIssue[]): ValidationIssue[] {
-  // Steps 1-2: a hosted request never walks to a family root.
+  let advised: ValidationIssue[] = [];
+  // Step 1: the climb to the family root inside one read window.
+  files.withReadWindow(() => { advised = networkAdvice(options, already); });
+  return advised;
+}
+
+/** The family root's word on the bound member itself, inside the window adviseNetwork opened. */
+function networkAdvice(options: ValidationOptions, already?: ValidationIssue[]): ValidationIssue[] {
+  // Steps 2-3: a hosted request never walks to a family root.
   if (getHostedLookup() !== null) return [];
   try {
-    // Steps 3-5: without a chaining parent in reach there is no family root to hear from.
+    // Steps 4-6: without a chaining parent in reach there is no family root to hear from.
     if (!resolveChainingParent()) return [];
-    // Step 6: the enclosing family's model, judged at its top root.
+    // Step 7: the enclosing family's model, judged at its top root.
     const enclosing = enclosingFamilyModel(options);
     if (!enclosing) return [];
-    // Steps 7-9: narrowed to the bound project, re-keyed, minus what its own gate carried, marked advisory.
+    // Steps 8-10: narrowed to the bound project, re-keyed, minus what its own gate carried, marked advisory.
     return memberReachFindings(enclosing, already ?? []).map((i) => ({ ...i, advisory: true }));
   } catch {
     // An unreadable family is the family root's run to report; the advisory pass never fails a run.
@@ -1827,30 +1843,38 @@ export function checkReach(family: ProjectFamily, models: Map<string, ReachModel
  * nothing.
  */
 export function reachModel(options: ValidationOptions): ReachModel {
-  // Steps 1-2: a member's view is its enclosing family's, unless the run asked for the member alone.
+  let model!: ReachModel;
+  // Step 1: every project's own model inside one read window.
+  files.withReadWindow(() => { model = familyReachModel(options); });
+  return model;
+}
+
+/** The family's reach model itself, inside the window reachModel opened. */
+function familyReachModel(options: ValidationOptions): ReachModel {
+  // Steps 2-3: a member's view is its enclosing family's, unless the run asked for the member alone.
   if (options.memberDepth !== 0) {
     const enclosing = enclosingFamilyModel(options);
     if (enclosing) return enclosing;
   }
-  // Step 5: the bound root's project graph, and the selection the family run makes.
+  // Step 6: the bound root's project graph, and the selection the family run makes.
   const family = projectFamily();
   const root = path.resolve(getProjectRoot());
   const ceiling = reachCeiling(root, options.family);
   const selected = selectProjects(family, options);
   const models = new Map<string, ReachModel>();
-  // Steps 2-4: each selected project's own model, under its own binding.
+  // Steps 7-9: each selected project's own model, under its own binding.
   for (const { node } of selected) {
     models.set(node.namespace, within(node.directory, ceiling, () => ownReachOf(options)));
   }
-  // Step 5: composed.
+  // Step 10: composed.
   const scoped = narrowed(family, selected);
   return within(root, ceiling, () => {
     const model = composeReach(models, scoped, networksOf(scoped));
-    // Steps 10-11: judged, so no derived output trusts a design that fails the
+    // Steps 11-12: judged, so no derived output trusts a design that fails the
     // gate: each finding tuned by the severity of the project whose spec it
     // sits on, and dropped when a lint.allow there covers it at its site (an
     // error is never allowed, so a refused flow stays refused).
-    // Step 12: with the root's id, its externals' aliases and each renamed member's former names.
+    // Step 13: with the root's id, its externals' aliases and each renamed member's former names.
     const config = configOrNull();
     const externals = Object.keys(config?.externals ?? {});
     return {
@@ -1878,7 +1902,7 @@ function formerNamesOf(family: ProjectFamily): { formerNames?: Record<string, st
 }
 
 /**
- * Steps 1-4 of reachModel: at a member's own root, the enclosing family's
+ * Steps 2-5 of reachModel: at a member's own root, the enclosing family's
  * model — read at its top root by this same workflow, focused on the member's
  * key there and naming that root — so a member's view and its family's agree
  * row for row. Null at a top root, or when no parent is in the request's reach.

@@ -203,6 +203,11 @@ function touchKept(key: string, kept: ParsedDocument): void {
   parsedDocuments.set(key, kept);
 }
 
+/** spec_file_store.readWindowMark — the mark of the open read window, or null outside one: while it stays the same, a comparison of the tree with the disk made under it still stands. */
+export function readWindowMark(): number | null {
+  return files.readWindowMark();
+}
+
 /** Forget one kept parse, its weight with it. */
 function dropKept(key: string): void {
   const kept = parsedDocuments.get(key);
@@ -267,18 +272,13 @@ export function forgetSpecDocuments(): void {
 }
 
 /**
- * Forget every kept parse, and every remembered read, of a document under
- * `dir`. The hook for a future caller that removes a folder outside the file
- * helper and wants its memory back at once; no production path calls it yet
- * (a committed clone forgets every kept parse through the spec cache's
- * invalidation; a discarded staging directory forgets nothing through this
- * hook). Meanwhile a removed folder's kept parses are never served —
- * every read asks the disk first — and the text budget (KEPT_TEXT_BUDGET)
- * bounds the memory they hold until they are evicted.
+ * spec_file_store.forgetFolder — forget every kept parse, and every remembered
+ * read, of a document under a folder that is gone for good (a rehearsal's
+ * copy), giving back its memory. Nothing on disk changes.
  */
-export function forgetSpecDocumentsUnder(dir: string): void {
-  forgetParsed(dir, true);
-  remember(dir, null);
+export function forgetSpecDocumentsUnder(directory: string): void {
+  forgetParsed(directory, true);
+  remember(directory, null);
 }
 
 /** Forget the kept parse of `file`, and with `under` every one beneath it (a folder renamed or removed). */

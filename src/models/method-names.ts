@@ -100,6 +100,23 @@ export function nameWords(name: string): string[] {
  * break in the other two.
  */
 function render(name: string, convention: 'snake_case' | 'PascalCase' | 'camelCase'): string {
+  const key = `${convention} ${name}`;
+  let rendered = renderings.get(key);
+  if (rendered === undefined) {
+    rendered = renderOnce(name, convention);
+    if (renderings.size >= RENDERINGS_MAX) renderings.clear();
+    renderings.set(key, rendered);
+  }
+  return rendered;
+}
+
+/** The renderings made, by convention and name: a gate renders the same few thousand names many times over. */
+const renderings = new Map<string, string>();
+/** Past this many they are forgotten together; forgetting only costs rendering again. */
+const RENDERINGS_MAX = 50_000;
+
+/** One rendering, made anew. */
+function renderOnce(name: string, convention: 'snake_case' | 'PascalCase' | 'camelCase'): string {
   let leadEnd = 0;
   while (leadEnd < name.length && name[leadEnd] === '_') leadEnd++;
   let trailStart = name.length;

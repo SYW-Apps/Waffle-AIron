@@ -867,7 +867,7 @@ function memberNotes(approvals: ProjectApproval[], record: LockRecord): string {
     lines.push(upgradeLine(record.upgraded.fromFormat, record.upgraded.carried));
   }
   if (unapproved.length) {
-    lines.push(`Member(s) not approved at their own root: ${unapproved.map((a) => `${a.alias ?? a.key} (${a.state}${a.partsMoved && a.partsMoved.length > 0 ? `: ${describeApprovalParts(a.partsMoved)} moved` : ''})`).join(', ')}.`);
+    lines.push(`Member(s) not approved at their own root: ${unapproved.map((a) => `${a.alias ?? a.key} (${a.state === 'never' ? 'not locked yet' : a.state}${a.partsMoved && a.partsMoved.length > 0 ? `: ${describeApprovalParts(a.partsMoved)} moved` : ''})`).join(', ')}.`);
   }
   return lines.map((l) => `\n${l}`).join('');
 }
