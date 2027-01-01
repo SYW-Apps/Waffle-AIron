@@ -101,7 +101,7 @@ export async function serveMcpHere(hello: SharedSessionHello, journal: RelayJour
 
 /**
  * cli_mcp_adapter.serveMcpShared — be the shared wairon of this build and environment through the
- * hosting portal's serveShared, until it ends the process after its idle period. Writes nothing on
+ * hosting portal's serveShared, until its idle period or a termination signal ends the process. Writes nothing on
  * stdout: the shared wairon sends its stderr to the log file in the run folder.
  */
 export async function runMcpShared(): Promise<void> {

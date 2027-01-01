@@ -16,6 +16,18 @@ import { McpSession } from './session.js';
 import { FramedTransport, type McpTransport } from './transport.js';
 import type { McpServerFactory, RelayJournal, SharedSessionHello } from './types.js';
 
+/** How long an ending process waits for its client to take the last answers. */
+const OUTPUT_BOUND_MS = 10_000;
+
+/** Wait until standard output took what was written to it, at most the bound (ms); a closed pipe ends the wait. A project's thread writes nothing there. */
+function outputTaken(bound: number): Promise<void> {
+  if (process.stdout.writableLength === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, bound);
+    process.stdout.write('', () => { clearTimeout(timer); resolve(); });
+  });
+}
+
 /** One live session: its Actor and the transport it holds now. */
 interface LiveSession { actor: McpSession; transport: McpTransport }
 
@@ -104,7 +116,9 @@ export class McpSessionSupervisor {
       await new Promise<void>((resolve) => setImmediate(resolve));
       waited = await settle();
     } while (waited && Date.now() < deadline);
-    // Steps 7-8: no session is closed and nothing is drained.
+    // Step 7: the last answers leave whole.
+    await outputTaken(Math.max(0, Math.min(OUTPUT_BOUND_MS, deadline - Date.now())));
+    // Steps 8-9: no session is closed and nothing is drained.
     process.exit(0);
   }
 }

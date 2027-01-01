@@ -86,7 +86,7 @@ afterEach(async () => {
   try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* a pipe still open */ }
 });
 
-interface Inside { threads: Map<string, { thread: { end(): Promise<void>; isGone: boolean }; linger: NodeJS.Timeout | null }>; stopIdle(): void; serving: { listener: net.Server } }
+interface Inside { threads: Map<string, { thread: { end(): Promise<void>; isGone(): boolean }; linger: NodeJS.Timeout | null }>; stopIdle(): void; serving: { listener: net.Server } }
 
 async function sharedWairon(): Promise<Inside> {
   const supervisor = new SharedWaironSupervisor(handleConnection);
@@ -233,7 +233,7 @@ describe('a project\'s thread', () => {
     const [held] = [...inside.threads.values()];
     await held!.thread.end();
     await over;
-    expect(held!.thread.isGone).toBe(true);
+    expect(held!.thread.isGone()).toBe(true);
   });
 
   it('asked to end before it ever ran is gone at once, and told so', async () => {
@@ -241,7 +241,7 @@ describe('a project\'s thread', () => {
     let ended = 0;
     const thread = new ProjectThread(base, { dispatcher: 'd', buildStamp: adapter.endpoint().stamp }, () => { ended++; });
     await thread.end();
-    expect([thread.isGone, ended]).toEqual([true, 1]);
+    expect([thread.isGone(), ended]).toEqual([true, 1]);
     await expect(thread.openSession(1, { sessionId: 's', practices: [], binding: { root: base, folder: base, how: '' } }, new net.Socket())).rejects.toThrow(/ending/);
     expect(ended).toBe(1);
   });

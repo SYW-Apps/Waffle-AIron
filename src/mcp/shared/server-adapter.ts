@@ -39,6 +39,8 @@ const SESSION_VARIABLES: ReadonlyArray<string | RegExp> = [
   'WAIRON_PROJECT_DIR',
   // AI hosts: Claude Code (wairon reads none of CLAUDE_CODE_*; CLAUDE_CONFIG_DIR stays in the key), Gemini CLI.
   /^CLAUDE_CODE_/, 'CLAUDE_PID', 'CLAUDE_EFFORT', /^GEMINI_CLI_IDE_/,
+  // The session's folder, under the name its host gives it: Claude Code, Cursor.
+  'CLAUDE_PROJECT_DIR', 'WORKSPACE_FOLDER_PATHS',
   'BRIDGE_SESSION_ID', 'CHILD_SESSION', 'CHILD_NOTES_DIR',
   // Editors: per-window IPC handles, askpass bridges and debug endpoints.
   /^VSCODE_.*IPC/, /^VSCODE_GIT_ASKPASS_/, 'VSCODE_DEBUGPY_ADAPTER_ENDPOINTS', 'VSCODE_JDWP_ADAPTER_ENDPOINTS',

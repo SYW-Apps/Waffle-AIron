@@ -58,6 +58,8 @@ interface Serving {
 export class SharedWaironSupervisor {
   /** The thread each project folder is served on, by the folder's key. */
   private readonly threads = new Map<string, HeldThread>();
+  /** Set once stop has begun: nobody is admitted any more. */
+  private stopping = false;
   /** The threads let go of that have not ended yet. */
   private readonly ending = new Set<ProjectThread>();
   private serving: Serving | null = null;
@@ -123,40 +125,42 @@ export class SharedWaironSupervisor {
     const serving = this.requireServing();
     const base = { processId: process.pid, logFile: serving.logFile };
     const refused = (reason: string): SharedAdmission => ({ ...base, accepted: false, reason });
-    // Steps 1-2, 14: a wrong proof is refused (logged, never the token).
+    // Steps 1, 18: once stop has begun nobody is taken; closed unanswered, the relay reaches again.
+    if (this.stopping) throw new Error('the shared wairon is ending');
+    // Steps 2-3, 15: a wrong proof is refused (logged, never the token).
     if (!server.checkProof(serving.token, endpointNonce, proof, relayNonce)) {
       process.stderr.write('[wairon mcp] refused a connection: its proof of the connection token is wrong\n');
       return refused('the proof of the connection token is wrong');
     }
-    // Step 3: the connection's number, and its close heard of before anything is waited for.
+    // Step 4: the connection's number, and its close heard of before anything is waited for.
     const session = ++this.admitted;
     const { root } = hello.binding;
     connection.once('close', () => this.sessionClosed(root, session));
-    // Steps 4-5: the project's thread, one that is not ending.
+    // Steps 5-6: the project's thread, one that is not ending.
     let held = this.threads.get(folderKey(root));
     if (!held) {
-      // Steps 6-7, 15: a thread started now would load the build that is on disk now.
+      // Steps 7-8, 16: a thread started now would load the build that is on disk now.
       if (isBuildStale(serving.ep.stamp)) return refused('the build on disk changed since this shared wairon started');
-      // Step 8: a new thread, its end heard of.
+      // Step 9: a new thread, its end heard of.
       held = this.hold(root, serving.ep);
     }
-    // Step 9: the session counted, which stops the thread's linger and the idle countdown.
+    // Step 10: the session counted, which stops the thread's linger and the idle countdown.
     held.sessions.add(session);
     if (held.linger) { clearTimeout(held.linger); held.linger = null; }
     this.stopIdle();
-    // Steps 10, 16: opened on the thread, its server not connected.
+    // Steps 11, 17: opened on the thread, its server not connected.
     let announcement: string;
     try {
       announcement = await held.thread.openSession(session, hello, connection);
     } catch (e) {
       return refused(`the session could not be opened (${e instanceof Error ? e.message : String(e)})`);
     }
-    // Step 11: the accepted admission is the first frame on the connection.
+    // Step 12: the accepted admission is the first frame on the connection.
     const admission: SharedAdmission = { ...base, accepted: true, announcement };
     connection.write(`${JSON.stringify(admission)}\n`);
-    // Step 12: only now the session is connected and its bytes carried.
+    // Step 13: only now the session is connected and its bytes carried.
     await held.thread.connectSession(session);
-    // Step 13.
+    // Step 14.
     return admission;
   }
 
@@ -192,11 +196,11 @@ export class SharedWaironSupervisor {
     // Step 1: forget it when it is still the one held for its root (a fresh one there runs on), and stop its linger.
     const key = folderKey(root);
     const held = this.threads.get(key);
-    if (held?.thread.isGone) {
+    if (held?.thread.isGone()) {
       if (held.linger) clearTimeout(held.linger);
       this.threads.delete(key);
     }
-    for (const thread of this.ending) if (thread.isGone) this.ending.delete(thread);
+    for (const thread of this.ending) if (thread.isGone()) this.ending.delete(thread);
     // Step 2: its memory goes back to the system once V8 lets go of it.
     setTimeout(() => this.reclaimMemory(), RECLAIM_AFTER_MS).unref();
     // Steps 3-5: with no thread left the idle countdown starts.
@@ -238,6 +242,7 @@ export class SharedWaironSupervisor {
    * call it is running first, so no write of several files is cut half way, for at most STOP_BOUND_MS together.
    */
   async stop(): Promise<void> {
+    this.stopping = true;
     // Steps 1-3: no session is taken from here on; a second signal finds no handler of ours and ends the process at once.
     this.shutdown();
     // Step 4: a thread reads the request to end only when the call it runs is over.

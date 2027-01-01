@@ -31,7 +31,7 @@ vi.mock('../../../src/mcp/shared/project-thread.js', () => {
     readonly opened: number[] = [];
     readonly connected: number[] = [];
     private readonly connections = new Map<number, net.Socket>();
-    isGone = false;
+    private gone = false;
     endAsked = false;
     constructor(readonly root: string, readonly build: unknown, private readonly onEnded: () => void) { ProjectThread.all.push(this); }
     async openSession(session: number, _hello: unknown, connection: net.Socket): Promise<string> {
@@ -47,7 +47,8 @@ vi.mock('../../../src/mcp/shared/project-thread.js', () => {
     /** A worker reads the request to end only when the call it runs is over. */
     async end(): Promise<void> { this.endAsked = true; await seam.busy; this.stop(); }
     /** The worker is gone, asked or unasked. */
-    stop(): void { this.isGone = true; this.onEnded(); }
+    stop(): void { this.gone = true; this.onEnded(); }
+    isGone(): boolean { return this.gone; }
   }
   return { ProjectThread };
 });
@@ -56,7 +57,7 @@ const { SharedWaironSupervisor } = await import('../../../src/mcp/shared/supervi
 const { handleConnection } = await import('../../../src/mcp/shared/listener.js');
 const adapter = await import('../../../src/mcp/shared/server-adapter.js');
 const { ProjectThread } = await import('../../../src/mcp/shared/project-thread.js') as unknown as {
-  ProjectThread: { all: Array<{ root: string; build: { dispatcher: string; buildStamp: unknown }; opened: number[]; connected: number[]; isGone: boolean; endAsked: boolean; stop(): void }> };
+  ProjectThread: { all: Array<{ root: string; build: { dispatcher: string; buildStamp: unknown }; opened: number[]; connected: number[]; isGone(): boolean; endAsked: boolean; stop(): void }> };
 };
 
 const savedEnv = { ...process.env };
@@ -262,7 +263,7 @@ describe('the end of the shared wairon', () => {
     session.destroy();
     // The linger, then the idle period.
     await wait(1400);
-    expect(ProjectThread.all[0]!.isGone).toBe(true);
+    expect(ProjectThread.all[0]!.isGone()).toBe(true);
     expect(exits).toEqual([]);
     await wait(1000);
     expect(exits).toEqual([0]);
@@ -281,10 +282,13 @@ describe('the end of the shared wairon', () => {
     expect(adapter.readToken(ep)).toBeNull();
     expect((await reach('s3')).outcome).toBe('unreachable');
     expect(ProjectThread.all.map((thread) => thread.endAsked)).toEqual([true, true]);
+    // A relay whose challenge was answered just before: nobody is taken any more, and no thread is started for it.
+    await expect(supervisor.admit('a proof', 'a nonce', hello('s4', path.join(base, 'r')), new net.Socket(), 'a nonce')).rejects.toThrow(/ending/);
+    expect(ProjectThread.all).toHaveLength(2);
     expect(exits).toEqual([]);
     finish();
     await stopped;
-    expect(ProjectThread.all.every((thread) => thread.isGone)).toBe(true);
+    expect(ProjectThread.all.every((thread) => thread.isGone())).toBe(true);
     expect(exits).toEqual([0]);
   });
 

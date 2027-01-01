@@ -84,8 +84,8 @@ export class ProjectThread {
     private readonly onEnded: () => void,
   ) {}
 
-  /** Whether this thread is gone: its worker ended, could not be started, or was never needed. */
-  get isGone(): boolean {
+  /** project_thread.isGone — whether this thread has no worker any more and will have none: it ended, could not be started, or was ended before it ever ran. */
+  isGone(): boolean {
     return this.gone;
   }
 
