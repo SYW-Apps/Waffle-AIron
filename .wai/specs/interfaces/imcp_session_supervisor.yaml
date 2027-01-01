@@ -68,16 +68,21 @@ methods:
     effect: lifecycle
   - name: connect
     description: >-
-      Connect an opened session's server to its transport and let it follow the client's roots:
-      called after the admission is written in the shared wairon (first connection and every
-      reconnect), at once for a stdio session served here, and after the primed transport is set up
-      for a resumed one.
-    signature: 'connect(sessionId: string): async void'
+      Connect an opened session's server to the transport it was opened on and let it follow the
+      client's roots: called after the admission is written in the shared wairon (first connection
+      and every reconnect), at once for a stdio session served here, and after the primed transport
+      is set up for a resumed one. A transport that no longer holds the session (a newer connection
+      took its id over, or it closed meanwhile) is left alone: nothing of the newer one is ever
+      connected by it.
+    signature: 'connect(sessionId: string, transport: mcp_transport): async void'
     returns: async void
     params:
       - name: sessionId
         type: string
         description: The opened session's id
+      - name: transport
+        type: mcp_transport
+        description: The transport the session was opened on here
     effect: lifecycle
   - name: exitWhenSettled
     description: >-
@@ -111,4 +116,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2027-01-01T13:52:27.745Z'
+updatedAt: '2027-01-01T14:26:21.271Z'

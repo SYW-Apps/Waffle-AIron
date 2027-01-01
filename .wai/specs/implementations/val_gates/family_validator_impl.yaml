@@ -16,9 +16,11 @@ methods:
       - stepNumber: 1
         description: >-
           Run everything that follows inside one read window, every project's gate and the family
-          checks alike: each question about a file or a folder looks at the disk once, so a tree
-          read again under another binding is not looked at file by file again; the window ends when
-          this method answers or throws
+          checks alike: a question about a file or a folder is asked of the disk once and then
+          answered from that look, so binding project after project does not look at every file
+          again. Each gate that runs afresh proves itself against the disk and starts the looks over
+          (validation_memo), so a family is looked at about once per project judged anew; the window
+          ends when this method answers or throws
         type: call
         targetComponent: files_adapter
         targetMethod: withReadWindow
@@ -1227,4 +1229,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2027-01-01T13:52:30.291Z'
+updatedAt: '2027-01-01T14:26:39.842Z'

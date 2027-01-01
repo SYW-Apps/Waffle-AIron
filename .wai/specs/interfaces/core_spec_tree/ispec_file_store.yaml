@@ -67,14 +67,15 @@ methods:
   - name: lockTree
     description: >-
       Take the write lock of the spec tree under the given project root, across every process on the
-      machine: a lock file beside the tree created exclusively, held until unlockTree. A process
-      already holding it takes it again (reentrant, counted). Another holder is waited for; a lock
-      left by a process that is gone, older than any write could take, or unreadable (no holder can
-      be read from it) and older than a short grace, is broken. Refused after a bounded wait, naming
-      the holder, so a stuck writer never hangs a session. The same lock guards every single write
-      into a .wai tree made outside such a hold: the store installs the guard into the shared file
-      helper, so a CLI command, a migration's swap, doctor --fix and the hosted server never write
-      past it.
+      machine: a lock file beside the tree created exclusively, held until unlockTree. The thread
+      already holding it takes it again (reentrant, counted): a process is one thread to this lock,
+      but for the shared wairon, whose project threads wait for each other as two processes do.
+      Another holder is waited for; a lock left by a process that is gone, older than any write
+      could take, or unreadable (no holder can be read from it) and older than a short grace, is
+      broken. Refused after a bounded wait, naming the holder, so a stuck writer never hangs a
+      session. The same lock guards every single write into a .wai tree made outside such a hold:
+      the store installs the guard into the shared file helper, so a CLI command, a migration's
+      swap, doctor --fix and the hosted server never write past it.
     signature: 'lockTree(root: string): void'
     returns: void
     params:
@@ -85,7 +86,7 @@ methods:
   - name: unlockTree
     description: >-
       Release one hold of the write lock of the spec tree under the given project root; the lock
-      file goes with the last hold. Releasing a lock this process does not hold does nothing.
+      file goes with the last hold. Releasing a lock this thread does not hold does nothing.
     signature: 'unlockTree(root: string): void'
     returns: void
     params:
@@ -515,4 +516,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.287Z'
-updatedAt: '2027-01-01T13:54:36.466Z'
+updatedAt: '2027-01-01T14:27:37.580Z'

@@ -6,11 +6,16 @@ description: >-
   project's sessions, and two projects share no memory: specs, code models and remembered
   validations are each thread's own. It starts its worker with the first session, carries each
   session's bytes between the relay's connection and the worker without reading them, and ends the
-  worker when the supervision asks. A worker has Node's default heap limit for itself, as a process
-  of its own would. One that ends unasked (out of memory, an uncaught error) takes only its own
-  sessions along: their connections are closed, and their relays come back on the client's next
-  call, to a fresh thread. A session that later follows its client to another project's folder
-  (mcp_session.rescope) stays on the thread it was opened on. Holds the live worker and the
+  worker when the supervision asks. A session whose client turns out to work in another project is
+  brought to that project's thread by its relay, which opens it again with the client's roots as
+  soon as no request is in flight (shared_server_adapter.pump); what it runs until then is bound to
+  the right project and only waits on this thread. A worker has Node's default heap limit for
+  itself, as a process of its own would. One that ends unasked (out of memory, an uncaught error)
+  takes only its own sessions along: their connections are closed, and their relays come back on the
+  client's next call, to a fresh thread. Known limit: Node does not promise that for every way to
+  run out of memory. A single allocation too large for what is left can end the whole process (seen
+  with limits of 300 and 600 MB, not with 1000 MB and more, nor with the default); every relay then
+  starts the shared wairon again on its client's next call. Holds the live worker and the
   connections it carries (live handles, no domain state).
 subsystem: sdd_mcp
 componentType: Actor
@@ -18,4 +23,4 @@ owns: []
 dependsOn: []
 status: complete
 createdAt: '2027-01-01T13:46:32.824Z'
-updatedAt: '2027-01-01T13:46:32.996Z'
+updatedAt: '2027-01-01T14:26:37.414Z'

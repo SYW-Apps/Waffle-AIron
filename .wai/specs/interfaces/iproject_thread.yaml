@@ -8,7 +8,9 @@ methods:
       Open a session on the project's thread without connecting it: start the worker when none runs,
       have it open the session (project_thread_portal.openSession) and answer the session's binding
       announcement. Fails, saying why, when the worker could not be started, ended before it
-      answered, or could not open the session.
+      answered, or could not open the session, and when the connection closed while the thread was
+      still opening it (a relay that stopped waiting and came back on a new one): the thread is then
+      told to close what it opened.
     signature: >-
       openSession(session: int, hello: shared_session_hello, connection: shared_connection): async
       string
@@ -32,7 +34,7 @@ methods:
       on every byte the relay sends goes to the thread in order and every byte of the session's
       server goes to the relay, until either side closes. A connection that closes closes the
       session on the thread; a session the thread closes (a newer connection took its session id
-      over) closes the connection.
+      over) closes the connection; one that is closed already is left alone.
     signature: 'connectSession(session: int): async void'
     returns: async void
     params:
@@ -64,4 +66,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:46:33.315Z'
-updatedAt: '2027-01-01T13:46:33.766Z'
+updatedAt: '2027-01-01T14:26:34.029Z'

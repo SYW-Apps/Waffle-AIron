@@ -10,6 +10,23 @@ methods:
   - name: bind
     narrative:
       - stepNumber: 1
+        description: Look at each root the client named before; with none, go on
+        type: loop
+        loopKind: forEach
+        over: the client's roots the hello carries, in its order
+        endStep: 3
+      - stepNumber: 2
+        description: Does this root hold a spec tree?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 3
+        description: Bind to it?
+        type: branch
+        condition: the root names a folder that holds a tree
+        onTrueStep: 6
+        onFalseStep: 1
+      - stepNumber: 4
         title: The session folder follows a pinned folder holding .wai or .wairon
         description: >-
           Does the pinned project folder from the hello, when there is one, hold a .wai or a
@@ -17,17 +34,19 @@ methods:
         type: call
         targetComponent: mcp_server
         targetMethod: holdsTree
-      - stepNumber: 2
+      - stepNumber: 5
         description: >-
-          Resolve the root and how: the pinned folder when it holds a .wai, else the binding rule
-          from the hello's launch folder, else a launch folder with a .wai of its own, else the
-          launch folder; and the session folder: the pinned folder when it holds a .wai or a
-          .wairon, else the launch folder
+          Resolve the root and how, when none of the client's roots was bound: the pinned folder
+          when it holds a .wai, else the binding rule from the hello's launch folder, else a launch
+          folder with a .wai of its own, else the launch folder
         type: local
-      - stepNumber: 3
-        description: Answer the three
+      - stepNumber: 6
+        description: >-
+          Answer the root and how it was found, with the session folder: the first of the client's
+          roots that names a folder, when it named any; else the pinned folder when it holds a .wai
+          or a .wairon, else the launch folder
         type: return
         outcome: the binding
 status: complete
 createdAt: '2027-01-01T13:46:32.362Z'
-updatedAt: '2027-01-01T13:46:32.517Z'
+updatedAt: '2027-01-01T14:25:43.402Z'

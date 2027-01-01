@@ -14,9 +14,10 @@ description: >-
   guardStanding, and `mcp shared` joins `mcp serve` there. runCli parses argv and turns ANY error a
   command throws into one `✖` line with its message and exit 1 — the stack only when WAIRON_DEBUG is
   set — so user input never meets a raw Node stack trace. main.ts runs nothing when it is loaded;
-  beside runCli it re-exports, for the relay's bundle, the serveHere trampoline of
-  src/commands/mcp.ts (cli_mcp_adapter.serveMcpHere), which it never calls, so the CLI's own code
-  reaches no MCP server code. Neither file holds a workflow.
+  beside runCli it re-exports two trampolines of src/commands/mcp.ts, serveHere for the relay's
+  bundle (cli_mcp_adapter.serveMcpHere) and serveProjectThread for the entry of a project's thread
+  in the shared wairon (cli_mcp_adapter.serveMcpProjectThread), which it never calls, so the CLI's
+  own code reaches no MCP server code. Neither file holds a workflow.
 contract: icli_portal
 sourcePath: src/cli/main.ts
 methods:
@@ -930,4 +931,4 @@ methods:
     symbol: shared
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-26T00:52:26.785Z'
+updatedAt: '2027-01-01T14:27:52.179Z'

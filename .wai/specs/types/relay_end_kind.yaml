@@ -20,5 +20,10 @@ values:
       The relay closed the connection itself: nothing went either way for the park time and no
       request was in flight. The session lasts, and the relay reaches the shared wairon again on the
       client's next bytes
+  - name: moved
+    description: >-
+      The relay closed the connection itself, with no request in flight, because the client named
+      another workspace than the connection was opened for: the session is opened again at once,
+      with the client's roots, on the thread of the project they bind
 createdAt: '2026-12-25T19:30:26.609Z'
-updatedAt: '2027-01-01T13:51:48.222Z'
+updatedAt: '2027-01-01T14:25:41.058Z'

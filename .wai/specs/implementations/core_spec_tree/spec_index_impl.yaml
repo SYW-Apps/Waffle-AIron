@@ -4,10 +4,13 @@ description: >-
   Read/lookup pipeline of the spec workspace: path resolution across flat and per-subsystem layouts,
   document reads through the file store, and level-schema parsing that collects loader issues
   instead of throwing. Freshness: a scan is answered from memory while the files it read stand,
-  which is checked against the disk on the first read of each root binding and at most once per two
-  seconds otherwise; inside a read window (files_adapter.withReadWindow) a scan that was made or
-  checked once stands for as long as the window's mark does, so a gate that binds many roots in turn
-  checks each tree once. scanInputs, the proof a remembered run rests on, always compares anew.
+  which is checked against the disk on the first read of each root binding, whenever a caller asks
+  for a fresh one (spec_scan_options.fresh) and at most once per two seconds otherwise; inside a
+  read window (files_adapter.withReadWindow) a scan that was made or checked once stands for as long
+  as the window's mark does, so a gate that binds many roots in turn checks each tree once.
+  scanInputs, the proof a remembered run rests on, always compares anew. The loader issues are the
+  scan's: they start empty with each scan, and a single spec read from a held scan that meets one
+  already there adds nothing, so an issue is reported once however often its spec is read.
 contract: ispec_index
 sourcePath: src/core/specs.ts
 methods:
@@ -854,4 +857,4 @@ methods:
         targetMethod: forgetFolder
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2027-01-01T13:56:21.500Z'
+updatedAt: '2027-01-01T14:26:39.703Z'

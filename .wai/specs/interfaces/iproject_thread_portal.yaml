@@ -23,7 +23,10 @@ methods:
       channel: 'the worker''s message port: open'
     effect: lifecycle
   - name: connectSession
-    description: 'Connect an opened session''s server to its transport: its frames flow from here on.'
+    description: >-
+      Connect the session opened under this number to its own transport: its frames flow from here
+      on. One whose connection closed, or whose session a newer number took over meanwhile, is left
+      alone.
     signature: 'connectSession(session: int): async void'
     returns: async void
     params:
@@ -49,4 +52,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:46:35.054Z'
-updatedAt: '2027-01-01T13:46:36.227Z'
+updatedAt: '2027-01-01T14:26:30.808Z'

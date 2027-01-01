@@ -34,7 +34,9 @@ methods:
   - name: validateAsComplete
     narrative:
       - stepNumber: 1
-        description: Scan the tree as validateProject step 1 does; the loader's diagnostics are the scan's own
+        description: >-
+          Scan the tree as validateProject does first, asked for fresh; the loader's diagnostics are
+          the scan's own
         type: local
       - stepNumber: 2
         description: Load system spec
@@ -355,9 +357,11 @@ methods:
           Scan the tree through the core adapter: the scan reads the bound project, the members it
           contains and its path producers (`../` sibling checkouts declared as externals, read live
           like a sibling member), because the project's own references into them are judged against
-          their live L0 tables. Nothing else above the bound root is read. A scan already held
-          answers only when the files it read stand, and an unchanged document is never read or
-          parsed again; the loader's diagnostics are the scan's own, so nothing is cleared first
+          their live L0 tables. Nothing else above the bound root is read. The scan is asked for
+          fresh (spec_scan_options.fresh): one already held answers only when the files it read are
+          compared with the disk now and stand, so a change another program made a moment ago is
+          judged, and an unchanged document is never read or parsed again. The loader's diagnostics
+          are the scan's own, each once, so nothing is cleared first
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanAllSpecs
@@ -770,7 +774,7 @@ methods:
         description: For each rule in the run sequence
         type: loop
         loopKind: forEach
-        over: the rule run sequence read in step 35 (built-ins, then pack rules, lint-allows last)
+        over: the rule run sequence just read (built-ins, then pack rules, lint-allows last)
         endStep: 54
       - stepNumber: 54
         label: run-rule
@@ -782,7 +786,7 @@ methods:
         label: hint
         description: Does the project declare externals?
         type: branch
-        condition: the reference sources read in step 23 hold an external alias
+        condition: the reference sources hold an external alias
         onFalseStep: 57
       - stepNumber: 56
         description: >-
@@ -1016,26 +1020,17 @@ lint:
       reason: >-
         validateProject gathers every input the rule context needs before it runs a single rule, and
         each core or surfaces read is a narrated call on the validator's own client adapters rather
-        than an unnamed local: the recursion depth, the loader reset, six spec reads, the foreign
-        snapshots and the pins, the code model, the approval's settled files and their index, the
-        loader diagnostics, the packs, the round-trip findings, four rule-repository reads, the
-        configuration, the lock record, the variant registry, the export tables, the project graph
-        and the export usages. Folding calls into prose would hide exactly the cross-subsystem hops
-        those adapters exist to make visible; the count tracks how many inputs a project's own gate
-        has, and stage 4 removed the parent walk rather than adding to it.
+        than an unnamed local: the recursion depth, six spec reads, the foreign snapshots and the
+        pins, the code model, the approval's settled files and their index, the loader diagnostics,
+        the packs, the round-trip findings, four rule-repository reads, the configuration, the lock
+        record, the variant registry, the export tables, the project graph and the export usages.
+        Folding calls into prose would hide exactly the cross-subsystem hops those adapters exist to
+        make visible; the count tracks how many inputs a project's own gate has, and stage 4 removed
+        the parent walk rather than adding to it.
       evidence:
         - >-
-          validateProject narrative: 59 steps (40 calls, 2 registers, 7 locals, 4 loops, 3 branches,
-          3 returns); the part opened alone gathers its reference sources and registers the resolver
-          at steps 10-11, the whole project gathers them at step 23 and registers the resolver at
-          step 53, before the rule loop at step 54
-        - >-
-          Inputs named: recursion depth and loader reset (1-2), six spec reads (16-21), groups (22),
-          reference sources with pins and foreign snapshots (23), binding modules (24-25), code
-          model (26), settled files and index (27-28), loader diagnostics (29), packs (31),
-          round-trip (32), four rule-repository reads (33-36), config and lock (37-38), variants
-          (40), external systems (41), export tables (43-44, 47), project graph (45), export usages
-          (49)
+          validateProject narrative: 58 steps (39 calls, 2 registers, 7 locals, 4 loops, 3 branches,
+          3 returns); each call reads one input of the rule context, named by its target
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2027-01-01T13:43:44.185Z'
+updatedAt: '2027-01-01T14:27:58.466Z'

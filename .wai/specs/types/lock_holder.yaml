@@ -3,14 +3,16 @@ id: lock_holder
 name: LockHolder
 description: >-
   Who a file lock names as its holder, as the lock file's record carries it: the process id, the
-  time it was taken, the machine, and the PID namespace the id belongs to. A process id means
-  something only inside one PID namespace, and the same host name does not prove a shared one:
-  containers started with the same hostname (or host networking) on one volume, or a data directory
-  bind-mounted into a container and also used from the host, name one host while their pids collide
-  or are invisible to each other. The record therefore carries the namespace and the local/remote
-  judgement is host AND namespace, shared by the spec-tree write lock (spec_file_store.lockTree) and
-  the hosted file lock primitive. Liveness is probed only for a local holder; a remote one holds
-  until its lock is older than any write.
+  worker thread in it, the time it was taken, the machine, and the PID namespace the id belongs to.
+  A process id means something only inside one PID namespace, and the same host name does not prove
+  a shared one: containers started with the same hostname (or host networking) on one volume, or a
+  data directory bind-mounted into a container and also used from the host, name one host while
+  their pids collide or are invisible to each other. The record therefore carries the namespace and
+  the local/remote judgement is host AND namespace, shared by the spec-tree write lock
+  (spec_file_store.lockTree) and the hosted file lock primitive. Liveness is probed only for a local
+  holder in another process; a remote one, and one in another thread of the judging process (the
+  shared wairon serves each project on a thread of its own, and a thread cannot be asked whether
+  another lives), holds until its lock is older than any write.
 fields:
   - name: pid
     type: int
@@ -31,6 +33,13 @@ fields:
       pid:[4026531836]); absent where the platform has no PID namespaces (Windows, macOS) or the
       link cannot be read, and in every record written before this field. Written in the record as a
       trailing `pidns=<id>` line, so older readers ignore it and no positional line moves.
+    optional: true
+  - name: thread
+    type: int
+    description: >-
+      The worker thread of that process the lock was taken in; absent for its main thread. Written
+      in the record as a trailing `thread=<id>` line, so older readers ignore it. A thread id is
+      never used twice in one process
     optional: true
 methods:
   - name: isLocalTo
@@ -56,4 +65,4 @@ methods:
 sourcePath: src/utils/lock-holder.ts
 symbol: LockHolder
 createdAt: '2026-10-23T22:16:54.454Z'
-updatedAt: '2026-10-23T22:16:55.208Z'
+updatedAt: '2027-01-01T14:25:39.862Z'

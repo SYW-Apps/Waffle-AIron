@@ -16,6 +16,60 @@ settingBindings:
   sharedMode: WAIRON_MCP_SHARED
   parkAfter: WAIRON_SHARED_PARK
 methods:
+  - name: goOn
+    narrative:
+      - stepNumber: 1
+        description: Did the AI tool end the session?
+        type: branch
+        condition: the relay end is not ended
+        onFalseStep: 9
+      - stepNumber: 2
+        description: >-
+          When the connection dropped (the shared wairon or the project's thread ended, crashed or
+          ran out of memory), say so on stderr and answer the requests it left in flight with an
+          error to call again; an unanswered initialize is kept for the replay and its drop counted.
+          After a park or a move nothing is in flight and nothing is said
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: answerInFlight
+      - stepNumber: 3
+        description: Is there something to reach for at once?
+        type: branch
+        condition: the client waits for the answer to its initialize, or named another workspace
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Is an opening that failed this often worth another try?
+        type: branch
+        condition: at most one connection dropped while the initialize was unanswered
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 5
+        label: parked
+        title: Reach again only on the client's next bytes
+        description: Hold no connection until the client has something to say
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: awaitClient
+      - stepNumber: 6
+        description: Did the client send more?
+        type: branch
+        condition: the client sent bytes
+        onFalseStep: 9
+      - stepNumber: 7
+        label: reach
+        description: Reach the shared wairon again
+        type: return
+        outcome: reach
+      - stepNumber: 8
+        label: here
+        description: Serve the session in this process
+        type: return
+        outcome: serve_here
+      - stepNumber: 9
+        label: over
+        description: The session is over
+        type: return
+        outcome: over
   - name: serve
     narrative:
       - stepNumber: 1
@@ -60,10 +114,10 @@ methods:
         title: Mutual proof first, then the hello
         description: >-
           Reach the endpoint and have the session admitted, the hello carrying the journal's
-          practice entries, telling it whether an earlier connect answered unproven, and passing one
-          deadline for the whole connect: the earliest of now plus the 5 s handshake bound, the end
-          of retryBound since the last start or the first unproven answer, and (before the first
-          admission) the end of the admission budget
+          practice entries and the client's roots, telling it whether an earlier connect answered
+          unproven, and passing one deadline for the whole connect: the earliest of now plus the 5 s
+          handshake bound, the end of retryBound since the last start or the first unproven answer,
+          and (before the first admission) the end of the admission budget
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
@@ -100,7 +154,9 @@ methods:
         targetComponent: shared_server_adapter
         targetMethod: replay
       - stepNumber: 10
-        description: Carry the session's frames, keeping the journal
+        description: >-
+          Carry the session's frames, keeping the journal and knowing which folder this connection
+          was opened for
         type: call
         targetComponent: shared_server_adapter
         targetMethod: pump
@@ -121,7 +177,7 @@ methods:
         onTrueStep: 13
         onFalseStep: 14
       - stepNumber: 13
-        label: dropped
+        label: ended
         description: The AI tool ended the session
         type: return
         outcome: relayed
@@ -196,10 +252,11 @@ methods:
           Say once on stderr why the session is served here: the shared wairon could not be started
           or reached within the bound or the admission budget (with the reason start gave), what
           listens failed the token proof again after a retry or kept failing it past the bound (so
-          nothing but nonces was sent to it), the session was refused (with the reason), or the
-          build on disk is no longer this relay's own (so no shared wairon is started from it). The
-          relay never answers initialize itself: the server's instructions depend on the project the
-          session binds, so only the server built here answers it, after a load of 0.5–4 s
+          nothing but nonces was sent to it), the session was refused (with the reason), its opening
+          dropped twice before its initialize was answered, or the build on disk is no longer this
+          relay's own (so no shared wairon is started from it). The relay never answers initialize
+          itself: the server's instructions depend on the project the session binds, so only the
+          server built here answers it, after a load of 0.5–4 s
         type: local
       - stepNumber: 23
         description: >-
@@ -217,60 +274,6 @@ methods:
           build stamp, so the caller serves it exactly as today
         type: return
         outcome: serve_here
-  - name: goOn
-    narrative:
-      - stepNumber: 1
-        description: Did the AI tool end the session?
-        type: branch
-        condition: the relay end is not ended
-        onFalseStep: 9
-      - stepNumber: 2
-        description: >-
-          When the connection dropped (the shared wairon or the project's thread ended, crashed or
-          ran out of memory), say so on stderr and answer the requests it left in flight with an
-          error to call again; an unanswered initialize is kept for the replay and its drop counted.
-          After a park nothing is in flight and nothing is said
-        type: call
-        targetComponent: shared_server_adapter
-        targetMethod: answerInFlight
-      - stepNumber: 3
-        description: Is the client waiting for its initialize?
-        type: branch
-        condition: the journal holds an initialize request that was not answered
-        onFalseStep: 5
-      - stepNumber: 4
-        description: Was it the first drop before that answer?
-        type: branch
-        condition: one connection dropped while the initialize was unanswered
-        onTrueStep: 7
-        onFalseStep: 8
-      - stepNumber: 5
-        label: parked
-        title: Reach again only on the client's next bytes
-        description: Hold no connection until the client has something to say
-        type: call
-        targetComponent: shared_server_adapter
-        targetMethod: awaitClient
-      - stepNumber: 6
-        description: Did the client send more?
-        type: branch
-        condition: the client sent bytes
-        onFalseStep: 9
-      - stepNumber: 7
-        label: reach
-        description: Reach the shared wairon again
-        type: return
-        outcome: reach
-      - stepNumber: 8
-        label: here
-        description: Serve the session in this process
-        type: return
-        outcome: serve_here
-      - stepNumber: 9
-        label: over
-        description: The session is over
-        type: return
-        outcome: over
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2027-01-01T13:55:08.638Z'
+updatedAt: '2027-01-01T14:26:18.884Z'

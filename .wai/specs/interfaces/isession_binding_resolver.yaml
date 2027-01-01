@@ -5,18 +5,23 @@ component: session_binding_resolver
 methods:
   - name: bind
     description: >-
-      The root a session binds: a pinned project folder that holds a .wai, else the binding rule
-      from the launch folder (the nearest folder with an L0, never past the repository root unless
-      an ancestor declares the crossing as a member), else a launch folder with a .wai of its own,
-      else the launch folder. And its session folder: the pinned folder when it holds a .wai or a
-      .wairon, else the launch folder. A folder that holds no project is an answer like any other.
+      The root a session binds. When the hello carries the client's workspace roots, the first of
+      them that holds a spec tree, as mcp_session.rescope binds it. Else, or when none of them holds
+      one: a pinned project folder that holds a .wai, else the binding rule from the launch folder
+      (the nearest folder with an L0, never past the repository root unless an ancestor declares the
+      crossing as a member), else a launch folder with a .wai of its own, else the launch folder.
+      And its session folder: the first root that names a folder, when the hello carries any; else
+      the pinned folder when it holds a .wai or a .wairon, else the launch folder. A folder that
+      holds no project is an answer like any other.
     signature: 'bind(hello: shared_session_hello): session_binding'
     returns: session_binding
     params:
       - name: hello
         type: shared_session_hello
-        description: The session's launch folder and pinned project folder
+        description: >-
+          The session's launch folder, pinned project folder and the client's roots as far as they
+          are known
     effect: io
 status: complete
 createdAt: '2027-01-01T13:46:31.606Z'
-updatedAt: '2027-01-01T13:46:32.068Z'
+updatedAt: '2027-01-01T14:25:42.095Z'

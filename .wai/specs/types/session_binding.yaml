@@ -15,8 +15,9 @@ fields:
   - name: folder
     type: string
     description: >-
-      The session folder: the pinned folder when it holds a .wai or a .wairon, else the launch
-      folder, absolute
+      The session folder, absolute: the first of the client's roots that names a folder, when the
+      hello carries any; else the pinned folder when it holds a .wai or a .wairon, else the launch
+      folder
     optional: false
   - name: how
     type: string
@@ -26,4 +27,4 @@ methods: []
 sourcePath: src/mcp/shared/session-binding.ts
 symbol: SessionBinding
 createdAt: '2027-01-01T13:46:29.768Z'
-updatedAt: '2027-01-01T13:46:30.245Z'
+updatedAt: '2027-01-01T14:25:41.440Z'

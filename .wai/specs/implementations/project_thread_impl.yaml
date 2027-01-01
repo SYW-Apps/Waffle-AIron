@@ -37,12 +37,12 @@ methods:
         label: running
         description: >-
           Keep the connection under its session number, paused, and post the session's hello to the
-          thread; wait for its answer
+          thread; wait for its answer, or for the connection to close
         type: local
       - stepNumber: 5
-        description: Did the thread open the session?
+        description: Did the thread open the session, its connection still there?
         type: branch
-        condition: the thread answered with the announcement
+        condition: the thread answered with the announcement and the connection is open
         onFalseStep: 7
       - stepNumber: 6
         description: Answer the announcement
@@ -51,8 +51,8 @@ methods:
       - stepNumber: 7
         label: failed
         description: >-
-          Forget the connection, and say why: the thread's own reason, or that it ended before it
-          answered
+          Forget the connection, tell a living thread that it closed, and say why: the thread's own
+          reason, that it ended before it answered, or that the connection closed meanwhile
         type: throw
         error: the session could not be opened on the project's thread
   - name: connectSession
@@ -96,4 +96,4 @@ methods:
         outcome: lost
 status: complete
 createdAt: '2027-01-01T13:46:34.105Z'
-updatedAt: '2027-01-01T13:46:34.262Z'
+updatedAt: '2027-01-01T14:26:35.754Z'

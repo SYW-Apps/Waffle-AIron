@@ -137,6 +137,23 @@ methods:
         run-time require of the full bundle (src/cli/main.ts, dist/cli/main.js built), which
         re-exports this trampoline as serveHere: a require of a path the bundler leaves unresolved,
         not a modelled call
+  - name: serveMcpProjectThread
+    description: >-
+      Serve one project's sessions inside a worker thread of the shared wairon: the trampoline the
+      thread's small entry file reaches in the full bundle. Loads the MCP server module only now, as
+      serveMcpHere does, and hands over to the hosting portal's serveProjectThread. Returns once the
+      thread listens; it runs until the shared wairon ends it.
+    signature: 'serveMcpProjectThread(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+    invokedBy:
+      kind: runtime
+      caller: >-
+        The entry of a project's worker thread in the shared wairon
+        (src/mcp/shared/project-thread-entry.ts, dist/cli/project-thread.js built), by a run-time
+        require of the full bundle, which re-exports this trampoline as serveProjectThread: a
+        require of a path the bundler leaves unresolved, not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2026-12-26T01:55:41.640Z'
+updatedAt: '2027-01-01T14:26:48.075Z'

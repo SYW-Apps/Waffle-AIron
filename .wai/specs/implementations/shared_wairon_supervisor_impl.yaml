@@ -332,8 +332,9 @@ methods:
       - stepNumber: 2
         title: An ended thread's memory goes back to the system
         description: >-
-          Give its memory back 10 seconds from now: a worker's pages reach the process's pool only
-          after its exit was told, and V8 lets go only of pages that lay there for 8 seconds
+          Give its memory back 30 seconds from now: a worker's pages reach the process's pool only
+          after its exit was told, and V8 lets go only of pages that lay there for a while
+          (reclaimMemory)
         type: register
         targetComponent: shared_wairon_supervisor
         targetMethod: reclaimMemory
@@ -358,11 +359,12 @@ methods:
     narrative: []
     intent: >-
       Collect the main thread's garbage once, a few milliseconds on its small heap: the collection
-      makes V8 hand back the pool's pages (measured on Node 26: two ended threads left 424 MB with
-      the process, 28 MB after it; collecting right at the exit frees nothing). The collector is
-      reached without a start flag: v8.setFlagsFromString('--expose-gc') and the gc function of a
-      fresh vm context, taken once. Where it cannot be reached, nothing happens and the memory is
-      used again by the next thread.
+      makes V8 hand back the pool's pages. Measured on Node 26.12.1: two ended threads left 350 to
+      424 MB with the process; a collection right at the exit, or 10 to 11 seconds after it, freed
+      nothing, and every one from 12 seconds on freed all of it. The 30 seconds are that bound with
+      a margin. The collector is reached without a start flag: v8.setFlagsFromString('--expose-gc')
+      and the gc function of a fresh vm context, taken once. Where it cannot be reached, nothing
+      happens and the memory is used again by the next thread.
   - name: idleExpired
     narrative:
       - stepNumber: 1
@@ -403,4 +405,4 @@ methods:
         outcome: kept
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T13:47:05.178Z'
+updatedAt: '2027-01-01T14:26:37.572Z'

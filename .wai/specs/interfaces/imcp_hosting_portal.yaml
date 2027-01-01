@@ -131,11 +131,6 @@ methods:
     returns: async void
     params: []
     effect: lifecycle
-    invokedBy:
-      kind: runtime
-      caller: >-
-        The worker thread project_thread starts for a project in the shared wairon: its entry file
-        requires the full bundle and calls this
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2027-01-01T13:47:37.425Z'
+updatedAt: '2027-01-01T14:26:50.837Z'

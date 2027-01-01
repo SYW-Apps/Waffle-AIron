@@ -95,14 +95,23 @@ methods:
   - name: connect
     narrative:
       - stepNumber: 1
+        description: Does the session still hold this transport?
+        type: branch
+        condition: the session id is held by this transport
+        onFalseStep: 4
+      - stepNumber: 2
         description: Connect the session's server to its transport and follow the client's roots
         type: call
         targetComponent: mcp_session
         targetMethod: connect
-      - stepNumber: 2
+      - stepNumber: 3
         description: Done
         type: return
         outcome: connected
+      - stepNumber: 4
+        description: 'A newer connection took the session over, or this one closed: nothing to connect'
+        type: return
+        outcome: left alone
   - name: exitWhenSettled
     narrative:
       - stepNumber: 1
@@ -157,4 +166,4 @@ methods:
       answer can be false in exactly the case the re-check exists for.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2027-01-01T13:47:13.796Z'
+updatedAt: '2027-01-01T14:26:28.902Z'

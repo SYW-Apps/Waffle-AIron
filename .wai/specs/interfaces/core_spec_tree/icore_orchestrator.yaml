@@ -1614,8 +1614,8 @@ methods:
     description: >-
       Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the folder directly in the
       system's temporary folder that holds it, the other projects' copies included, however deep the
-      bound project's root lies in it, and everything this process holds of the trees in it, so a
-      process that rehearses many writes does not grow with each. Nothing else is touched.
+      bound project's root lies in it, and the specs this process read from it, so a process that
+      rehearses many writes does not grow with each. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
@@ -2168,4 +2168,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T13:49:45.087Z'
+updatedAt: '2027-01-01T14:26:46.027Z'

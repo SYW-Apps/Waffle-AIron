@@ -25,7 +25,7 @@ methods:
   - name: connectSession
     narrative:
       - stepNumber: 1
-        description: Connect the session of this number
+        description: Connect the session of this number on the transport made for it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: connect
@@ -48,4 +48,4 @@ methods:
         outcome: ended
 status: complete
 createdAt: '2027-01-01T13:46:37.243Z'
-updatedAt: '2027-01-01T13:46:37.399Z'
+updatedAt: '2027-01-01T14:26:32.170Z'

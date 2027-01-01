@@ -35,8 +35,15 @@ fields:
       The practice entries the session picked through sdd_use_practices, as its last successful
       answer gave them; empty for a new session
     optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The client's workspace roots (their URIs, in its order) as its last answer to a roots/list
+      request gave them; empty until it answered one. With them a session is bound where its client
+      works from its first message on, and lands on that project's thread
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedSessionHello
 createdAt: '2026-12-25T19:30:15.538Z'
-updatedAt: '2026-12-25T20:03:00.147Z'
+updatedAt: '2027-01-01T14:25:40.266Z'
