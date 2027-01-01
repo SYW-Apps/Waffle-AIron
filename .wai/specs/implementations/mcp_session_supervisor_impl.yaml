@@ -119,54 +119,62 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Wait for the CLI child runs in flight to settle, within the bound, and keep its answer:
-          true when any run was in flight at the call. These runs are the only work a stdin end can
-          cut, since every spec write runs synchronously under the tree lock and no synchronous
-          handler is mid-run when the stdin event fires
+          Wait for the CLI child runs in flight, within the bound, and keep the answer: true when
+          there was any at the call
         type: call
         targetComponent: process_adapter
         targetMethod: settled
       - stepNumber: 2
         description: >-
-          After the first settled, always wait one setImmediate tick and ask settled again; repeat
-          while the last answer was true; all within the one bound. Always, because a tool call
-          delivered but not yet dispatched when the hook fired has no run in flight yet (its handler
-          starts a few microtasks later), so the first answer can be false in exactly the case the
-          re-check exists for
-        type: loop
-        condition: the last settled answer was true and the bound has not passed
-        loopKind: doWhile
-        endStep: 4
+          Wait for the validations the calls of this process or thread wait for, within what is left
+          of the bound, and keep the answer
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: settleBackground
       - stepNumber: 3
-        description: Wait one setImmediate tick
-        type: local
+        description: Always one more round after the first, and another while the last one waited for anything
+        type: loop
+        condition: the last round waited for anything and the bound has not passed
+        loopKind: doWhile
+        endStep: 6
       - stepNumber: 4
         description: >-
-          Ask again, with what is left of the same bound, and keep its answer; it answers false at
-          once when no run is in flight
+          Wait one setImmediate tick: a call delivered but not dispatched starts its run, and a call
+          whose validation answered does its write (sdd_review records its review in one synchronous
+          go)
+        type: local
+      - stepNumber: 5
+        description: >-
+          Ask for the child runs again, with what is left of the bound; false at once when none is
+          in flight
         type: call
         targetComponent: process_adapter
         targetMethod: settled
-      - stepNumber: 5
+      - stepNumber: 6
+        label: again
+        description: Ask for the validations again, with what is left of the bound
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: settleBackground
+      - stepNumber: 7
         label: exit
         description: >-
           Exit with code 0: no session is closed and nothing is drained; the transport and the
-          protocol library's state go with the process, and the requests in flight are not answered.
-          The one write an exit can tear is the validation memo file, which a validation thread of
-          an async sdd_validate_tree writes with a plain writeFileSync
-          (src/core/validation-memo.ts:166): harmless, since readResultFile reads a malformed file
-          as no entries (:133-147)
+          protocol library's state go with the process. Only a run that outlasts the bound is cut; a
+          validation cut while it writes its remembered result (a plain writeFileSync in
+          src/core/validation-memo.ts) leaves a malformed file, which reads as no entries
         type: local
-      - stepNumber: 6
-        description: The process has ended
+      - stepNumber: 8
+        description: The process, or the thread, has ended
         type: return
         outcome: exited
     intent: >-
-      End a process serving here once its client went away, cutting no CLI child run: after the
-      first settled, always wait one setImmediate tick and ask settled again; repeat while the last
-      answer was true; all within the one bound. The re-check is unconditional because a tool call
-      delivered but not yet dispatched when the hook fired has no run in flight yet, so the first
-      answer can be false in exactly the case the re-check exists for.
+      End a process serving here once its client went away, or a project's thread, cutting no CLI
+      child run and no call that waits for a validation: ask both for what is in flight, then always
+      wait one setImmediate tick and ask both again; repeat while the last round waited for
+      anything; all within the one bound. The second round is unconditional because a tool call
+      delivered but not yet dispatched at the call has no run in flight yet, and because a call goes
+      on with its work when its validation has answered: both happen before the tick is over.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2027-01-01T16:08:43.721Z'
+updatedAt: '2027-01-01T16:37:41.025Z'

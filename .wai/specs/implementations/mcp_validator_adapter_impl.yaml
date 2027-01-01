@@ -101,6 +101,13 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: stageProducerVersions
+  - name: settleBackground
+    narrative:
+      - stepNumber: 1
+        description: Call settleBackground on the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: settleBackground
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T16:08:22.198Z'
+updatedAt: '2027-01-01T16:37:37.486Z'

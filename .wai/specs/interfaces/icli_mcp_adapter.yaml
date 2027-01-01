@@ -58,7 +58,7 @@ methods:
       session returns when the relayed session ends; a session served here returns once it is
       connected. Either way the process runs until stdin ends and then ends: for a session served
       here, the requests in flight are not answered once stdin ends, and the process exits with code
-      0 after its CLI child runs settled.
+      0 after its CLI child runs and validations settled.
     signature: 'serveMcpStdio(): Promise<void>'
     returns: async void
   - name: planInstall
@@ -112,7 +112,8 @@ methods:
       shared wairon cannot be reached). Loads the MCP server module only now, so the CLI's own entry
       never reaches MCP server code, and hands the session to the hosting portal's serveHere.
       Returns once the session is served; the process runs until stdin ends: the requests in flight
-      are then not answered, and the process exits with code 0 after its CLI child runs settled.
+      are then not answered, and the process exits with code 0 after its CLI child runs and
+      validations settled.
     signature: >-
       serveMcpHere(hello: shared_session_hello, journal: relay_journal, buildStamp: build_stamp?):
       async void
@@ -156,4 +157,4 @@ methods:
         require of a path the bundler leaves unresolved, not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2027-01-01T15:12:57.239Z'
+updatedAt: '2027-01-01T16:38:33.679Z'

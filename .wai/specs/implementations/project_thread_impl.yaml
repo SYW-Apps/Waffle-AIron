@@ -84,8 +84,9 @@ methods:
         description: >-
           Mark the end as asked, post it to the thread and wait for the worker's exit, at most 11
           minutes; a worker still running then is terminated. Once it is gone, clear its id from the
-          table of live threads; with no worker running, the supervision is told at once that the
-          thread ended
+          table of live threads, end each connection it still carries after what was written to it,
+          an open still waiting for its answer failing, and wait until those bytes are handed to the
+          system; with no worker running, the supervision is told at once that the thread ended
         type: local
       - stepNumber: 2
         description: The worker is gone
@@ -105,4 +106,4 @@ methods:
         outcome: lost
 status: complete
 createdAt: '2027-01-01T13:46:34.105Z'
-updatedAt: '2027-01-01T16:08:37.076Z'
+updatedAt: '2027-01-01T16:37:45.357Z'

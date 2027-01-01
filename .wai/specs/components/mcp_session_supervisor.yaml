@@ -4,9 +4,10 @@ description: >-
   Supervises the live MCP sessions of this process, or of one project thread of the shared wairon:
   opens a session Actor for each session it is handed (the one stdio session of `wairon mcp serve`,
   or each session whose bytes the thread carries), counts it live until its transport closes, and
-  closes it then. It also ends what it runs in once the client is gone and the CLI child runs have
-  settled (exitWhenSettled): a process serving its one session here, or a project thread the shared
-  wairon ends. Owns the live sessions (live handles, no domain state); holds no persistence.
+  closes it then. It also ends what it runs in once the client is gone and the CLI child runs and
+  the validations its calls wait for have settled (exitWhenSettled): a process serving its one
+  session here, or a project thread the shared wairon ends. Owns the live sessions (live handles, no
+  domain state); holds no persistence.
 subsystem: sdd_mcp
 componentType: Supervisor
 owns: []
@@ -14,7 +15,8 @@ dependsOn:
   - mcp_session
   - shared_server_adapter
   - process_adapter
+  - mcp_validator_adapter
 settings: []
 status: complete
 createdAt: '2026-12-25T19:30:58.098Z'
-updatedAt: '2027-01-01T13:47:44.653Z'
+updatedAt: '2027-01-01T16:38:29.395Z'

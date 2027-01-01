@@ -222,7 +222,7 @@ methods:
       source, so this module and the CLI program are not loaded for it; this method is the modelled
       route of that command, whose links only forward. The process runs until stdin ends and then
       ends: for a session served here, the requests in flight are not answered once stdin ends, and
-      the process exits with code 0 after its CLI child runs settled.
+      the process exits with code 0 after its CLI child runs and validations settled.
     calls:
       - mcp_hosting_portal.serveStdio
     symbol: runMcpServe
@@ -288,4 +288,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2027-01-01T15:01:21.690Z'
+updatedAt: '2027-01-01T16:38:29.565Z'

@@ -184,14 +184,14 @@ methods:
           be lost): on stdin's 'end' or 'close', whichever comes first (a piped stdin emits both;
           the second is ignored), or at once when stdin.readableEnded or stdin.destroyed is already
           true at registration. The client is then gone: the hook has the supervision end the
-          process once the CLI child runs in flight settled, within the run timeout (10 minutes),
-          with exit code 0. It closes no session and drains nothing. The same hook on both branches;
-          no idle wait, since a process serving here holds exactly one session and the protocol
-          library's stdio transport never closes on stdin's end by itself. Known limit: under the
-          MCP stdio shutdown sequence the client closes stdin, waits its own grace period, then
-          sends SIGTERM and SIGKILL; this process installs no signal handler, so a signal during the
-          wait ends it and a child run can be orphaned. The wait covers clients that only close
-          stdin
+          process once the CLI child runs in flight and the validations its calls wait for settled,
+          within the run timeout (10 minutes), with exit code 0. It closes no session and drains
+          nothing. The same hook on both branches; no idle wait, since a process serving here holds
+          exactly one session and the protocol library's stdio transport never closes on stdin's end
+          by itself. Known limit: under the MCP stdio shutdown sequence the client closes stdin,
+          waits its own grace period, then sends SIGTERM and SIGKILL; this process installs no
+          signal handler, so a signal during the wait ends it, a child run can be orphaned and a
+          review can stay unrecorded. The wait covers clients that only close stdin
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: exitWhenSettled
@@ -212,7 +212,7 @@ methods:
       - stepNumber: 5
         description: >-
           The session runs until stdin ends; the hook of step 2 then ends the process (exit 0) once
-          the CLI child runs settled
+          the CLI child runs and the validations settled
         type: return
         outcome: serving
       - stepNumber: 6
@@ -237,7 +237,7 @@ methods:
       - stepNumber: 9
         description: >-
           The session runs until stdin ends; the hook of step 2 then ends the process (exit 0) once
-          the CLI child runs settled
+          the CLI child runs and the validations settled
         type: return
         outcome: serving
   - name: serveProjectThread
@@ -286,4 +286,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T16:08:41.838Z'
+updatedAt: '2027-01-01T16:38:35.253Z'
