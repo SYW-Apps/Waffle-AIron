@@ -28,9 +28,10 @@ methods:
       A connection's second frame: the relay's proof, HMAC-SHA256(token, "wairon-shared-relay" ‖
       endpointNonce ‖ relayNonce) over the two nonces this connection exchanged, with the session's
       hello. A wrong proof is answered with a refusal and the connection closed; a right one admits
-      the session (or refuses it, with the reason). The admission is the first frame written after
-      the challenge; only once an accepted one is written is the connection made the session's MCP
-      transport, served by the session's own server from the next frame on.
+      the session (or refuses it, with the reason). When the shared wairon was told to end meanwhile
+      the admission fails, and the connection is closed unanswered. The admission is the first frame
+      written after the challenge; only once an accepted one is written is the connection made the
+      session's MCP transport, served by the session's own server from the next frame on.
     signature: 'openSession(proof: string, hello: shared_session_hello): async shared_admission'
     returns: async shared_admission
     params:
@@ -50,4 +51,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:46.334Z'
-updatedAt: '2027-01-01T15:01:26.714Z'
+updatedAt: '2027-01-01T17:44:54.733Z'

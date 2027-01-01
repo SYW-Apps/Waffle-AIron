@@ -106,17 +106,23 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Install the guard that ignores EPIPE on standard output and standard error, whoever serves
+          the session: a client that stops reading is no error, and that it went away is told by the
+          end of stdin
+        type: local
+      - stepNumber: 2
+        description: >-
           Resolve where this session works, from the folder this process was launched in and
           WAIRON_PROJECT_DIR when set
         type: call
         targetComponent: session_binding_resolver
         targetMethod: bind
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Make the session's hello: that binding, and a session id minted now (a random UUID), the
           session's for the life of this process whoever serves it; no practice entries yet
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         title: The relay decides first
         description: >-
           Hand the session to the relay, which relays it to the shared wairon when shared mode is on
@@ -124,16 +130,21 @@ methods:
         type: call
         targetComponent: shared_relay_orchestrator
         targetMethod: serve
-      - stepNumber: 4
+      - stepNumber: 5
         description: Is the session served already?
         type: branch
         condition: the relay answered relayed
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Wait until standard output took the last answers, at most 10 seconds; a client that
+          neither takes them nor closes its end is left then, by ending the process with exit code 0
+        type: local
+      - stepNumber: 7
         description: 'Nothing more to do here: the AI tool ended the relayed session'
         type: return
         outcome: relayed
-      - stepNumber: 6
+      - stepNumber: 8
         label: here
         title: The full bundle, loaded only now
         description: >-
@@ -145,7 +156,7 @@ methods:
         type: call
         targetComponent: mcp_hosting_portal
         targetMethod: serveHere
-      - stepNumber: 7
+      - stepNumber: 9
         description: The session runs until stdin ends
         type: return
         outcome: serving
@@ -185,13 +196,14 @@ methods:
           the second is ignored), or at once when stdin.readableEnded or stdin.destroyed is already
           true at registration. The client is then gone: the hook has the supervision end the
           process once the CLI child runs in flight and the validations its calls wait for settled,
-          within the run timeout (10 minutes), with exit code 0. It closes no session and drains
-          nothing. The same hook on both branches; no idle wait, since a process serving here holds
-          exactly one session and the protocol library's stdio transport never closes on stdin's end
-          by itself. Known limit: under the MCP stdio shutdown sequence the client closes stdin,
-          waits its own grace period, then sends SIGTERM and SIGKILL; this process installs no
-          signal handler, so a signal during the wait ends it, a child run can be orphaned and a
-          review can stay unrecorded. The wait covers clients that only close stdin
+          within the run timeout (10 minutes), with exit code 0. It closes no session, and waits at
+          most 10 seconds for the client to take the last answers. The same hook on both branches;
+          no idle wait, since a process serving here holds exactly one session and the protocol
+          library's stdio transport never closes on stdin's end by itself. Known limit: under the
+          MCP stdio shutdown sequence the client closes stdin, waits its own grace period, then
+          sends SIGTERM and SIGKILL; this process installs no signal handler, so a signal during the
+          wait ends it, a child run can be orphaned and a review can stay unrecorded. The wait
+          covers clients that only close stdin
         type: register
         targetComponent: mcp_session_supervisor
         targetMethod: exitWhenSettled
@@ -286,4 +298,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T17:23:52.182Z'
+updatedAt: '2027-01-01T17:47:47.506Z'

@@ -129,15 +129,15 @@ methods:
       stop listening and remove the token file and the socket, let every project thread finish what
       its calls are doing, at most 10 seconds for all of them together, and exit. Ending the process
       at once would cut a thread in the middle of a write of several files, or a review between its
-      validation and its record. What takes longer: a validation is cut, and a lock, promotion,
-      checkpoint or reset goes on by itself, as the child process it is, though its client is told
-      that the call stopped (a second one then finds the lock record written, or waits for the tree
-      lock). A thread that is done closes its connections, so its relays go on with another wairon
-      while the others finish.
+      validation and its record. What takes longer: a validation, a dry run and the rehearsal of a
+      write are cut, none of which wrote anything of the design yet; a lock, promotion, checkpoint
+      or reset goes on by itself, as the child process it is, though its client is told that the
+      call stopped: the status shows whether it was done. A thread that is done closes its
+      connections, so its relays go on with another wairon while the others finish.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T17:23:34.309Z'
+updatedAt: '2027-01-01T17:44:57.798Z'

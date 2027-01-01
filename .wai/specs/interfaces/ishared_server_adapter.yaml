@@ -200,28 +200,29 @@ methods:
   - name: pump
     description: >-
       Carry whole frames only, from stdin to the admitted connection and from the connection to
-      stdout, until one of four things happens. Stdin closes (ended). The connection drops
-      (dropped). Nothing went either way for parkAfter while no request was in flight, the
-      initialize was answered and no client frame was half read (parked: the connection is closed
-      here). Or, under the same three conditions, the client's roots bind the session to another
-      project than the one it was bound to when this pump began (moved: the connection is closed
-      here); two roots are one project when the platform's file system says so (Windows and macOS
-      ignore letter case), and roots that leave the project as it is change nothing for the
-      connection. One frame is not passed on as it came: the client's answer to a roots/list request
-      goes to the server as an answer whose list of roots is there and empty (the protocol library
-      refuses one without it) and which carries the binding they give (`_meta["wairon/binding"]`),
-      so the folders are looked at once, in this process, and the session on the project's thread
-      takes the answer instead of looking itself; only an answer whose first bytes a replay already
-      sent goes on as it was written. Note in the journal the session's initialize request and
-      initialized notification, whether the initialize was answered, the roots and the binding they
-      give, the id of every other request in flight (an answer clears its id, and so does the
-      client's own notifications/cancelled, which the protocol library never answers), and the
-      practice entries of each successful sdd_use_practices answer (the `session` entries of its
-      JSON text). Only the relay knows that it has sent nothing unanswered, so only the relay lets
-      go: no request is ever lost to it. The bytes of a client frame read but not complete when the
-      connection drops stay in the journal (pendingClientBytes); a server frame not complete when it
-      drops is discarded, its request being in flight and answered as such. Answers the journal as
-      it stands.
+      stdout, until one of four things happens. Stdin closes (ended): what the server still answers
+      is carried until nothing of the client's is unanswered, for at most 10 seconds, since a client
+      that closed its end may read on. The connection drops (dropped). Nothing went either way for
+      parkAfter while no request was in flight, the initialize was answered and no client frame was
+      half read (parked: the connection is closed here). Or, under the same three conditions, the
+      client's roots bind the session to another project than the one it was bound to when this pump
+      began (moved: the connection is closed here); two roots are one project when the platform's
+      file system says so (Windows and macOS ignore letter case), and roots that leave the project
+      as it is change nothing for the connection. One frame is not passed on as it came: the
+      client's answer to a roots/list request goes to the server as an answer whose list of roots is
+      there and empty (the protocol library refuses one without it) and which carries the binding
+      they give (`_meta["wairon/binding"]`), so the folders are looked at once, in this process, and
+      the session on the project's thread takes the answer instead of looking itself; only an answer
+      whose first bytes a replay already sent goes on as it was written. Note in the journal the
+      session's initialize request and initialized notification, whether the initialize was
+      answered, the roots and the binding they give, the id of every other request in flight (an
+      answer clears its id, and so does the client's own notifications/cancelled, which the protocol
+      library never answers), and the practice entries of each successful sdd_use_practices answer
+      (the `session` entries of its JSON text). Only the relay knows that it has sent nothing
+      unanswered, so only the relay lets go: no request is ever lost to it. The bytes of a client
+      frame read but not complete when the connection drops stay in the journal
+      (pendingClientBytes); a server frame not complete when it drops is discarded, its request
+      being in flight and answered as such. Answers the journal as it stands.
     signature: >-
       pump(connection: shared_connection, journal: relay_journal, parkAfter: duration, follow:
       roots_follower): async relay_end
@@ -439,4 +440,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2027-01-01T17:23:41.735Z'
+updatedAt: '2027-01-01T17:44:47.759Z'
