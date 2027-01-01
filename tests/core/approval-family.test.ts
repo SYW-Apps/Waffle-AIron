@@ -378,7 +378,7 @@ describe('gate truth — the root lock-check judges every member project, and pl
     bind(fam.top);
     const strict = checkApproval(true);
     expect(strict.approved).toBe(false);
-    expect(strict.message).toContain('sib (never approved');
+    expect(strict.message).toContain('sib (not locked yet');
     const plain = checkApproval(false);
     expect(plain.approved).toBe(true);
     expect(plain.message).toContain('NOT gated: sib');

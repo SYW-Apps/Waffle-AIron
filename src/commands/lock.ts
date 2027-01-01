@@ -286,24 +286,24 @@ export function checkApproval(strict: boolean, requireHuman?: boolean): Approval
 
   switch (state) {
     case 'locked': {
-      // Steps 18-19: --strict asks for an approved family; a member never
-      // approved by anyone fails it.
+      // Steps 18-19: --strict asks for an approved family; a member not locked
+      // yet fails it (a person may have approved it, so that is never denied).
       if (strict && never.length > 0) {
         const where = memberFolders();
         return {
           state: 'locked',
           approved: false,
-          message: `This project's own design is approved, but --strict asks for an approved family and member project(s) were never approved by anyone: ${never.map((m) => describeMemberAt(m, where)).join('; ')}. `
+          message: `This project's own design is approved, but --strict asks for an approved family and member project(s) are not locked yet: ${never.map((m) => describeMemberAt(m, where)).join('; ')}. `
             + 'Fix: run `wairon lock` in each member\'s own folder and commit its .wai/lock.json.',
         };
       }
-      // Step 20: pass, and never call a never-approved member approved.
+      // Step 20: pass, and never call a member without a lock approved.
       const approvedMembers = members.length - never.length;
       const family = members.length === 0
         ? ''
         : ` ${approvedMembers} member project(s) approved at their own roots.`
           + (never.length > 0
-            ? ` NOT gated: ${never.map((m) => m.alias ?? m.key).join(', ')} — never approved by anyone (\`--strict\` fails here).`
+            ? ` NOT gated: ${never.map((m) => m.alias ?? m.key).join(', ')} — not locked yet (\`--strict\` fails here).`
             : '');
       return {
         state: 'locked',
@@ -543,7 +543,7 @@ function memberIn(member: ProjectApproval, folders: Map<string, string>): string
 function describeMemberAt(member: ProjectApproval, folders: Map<string, string>): string {
   const dir = folders.get(member.key);
   const shown = dir ? (path.relative(currentFolder(), dir) || '.') : undefined;
-  const state = member.state === 'drifted' ? memberDriftWords(member) : 'never approved';
+  const state = member.state === 'drifted' ? memberDriftWords(member) : 'not locked yet';
   return `${member.alias ?? member.key} (${state}${shown ? `, in ${shown}` : ''})`;
 }
 

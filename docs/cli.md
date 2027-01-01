@@ -952,7 +952,7 @@ record counts too, so commit it before you rely on a local pass.
 | no `.wai/specs` (or none left), while `.wai/lock.json` approves spec files | **fail (1)**: the tree was deleted | **fail (1)** |
 | `.wai/project.yaml` missing while an approval is on record | **fail (1)**, naming the file | **fail (1)** |
 | a member project's own approval does not cover it (spec changes, inputs that moved, a record that predates recorded inputs) | **fail (1)**, in the member's own terms | **fail (1)** |
-| a member project was never approved by anyone | pass, naming it as *not gated* (0) | **fail (1)** |
+| a member project is not locked yet | pass, naming it as *not gated* (0) | **fail (1)** |
 | only a member's own approval moved (it re-locked) | pass (0): the root records nothing about it | pass (0) |
 | a build input is owed (an unpinned git or hosted external, a use beyond its pin, an unrecorded pack) | **fail (1)**, naming it and the command | **fail (1)** |
 | a member project, at any depth, owes a build input at its own root | **fail (1)**, naming the member, the debt and the command to run in its folder | **fail (1)** |
@@ -993,7 +993,7 @@ instead.
 **It is optional by construction.** By default only a moved approval (or a
 member's unapproved changes) refuses, and neither can happen in a project that
 never locked — so adding this to an existing repository's CI cannot make it start
-failing. `--strict` is what turns "never approved" into a failure, and a project
+failing. `--strict` is what turns "not locked yet" into a failure, and a project
 has to ask for it — which is why a project that has locked should run it strict.
 
 It is **not** `wairon validate`. Validate asks whether the design is *legal* and
