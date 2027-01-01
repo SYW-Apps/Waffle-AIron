@@ -2,9 +2,10 @@ id: validation_runner
 name: Validation Runner
 description: >-
   Supervises the validation thread: starts it on first use, starts a fresh one after it exits, and
-  hands it jobs for the bound project. Callers waiting on the same project, gate and options share
-  one run. Owns the live thread and the in-flight runs (live handles, no domain state); holds no
-  persistence.
+  hands it the jobs for the bound project one after another. Callers asking for the same project,
+  gate and options share a run that has not begun yet, never one that has: the tree may have changed
+  since it began. Owns the live thread and the runs that wait or are in flight (live handles, no
+  domain state); holds no persistence.
 subsystem: sdd_validator
 group: val_memo_thread
 componentType: Supervisor
@@ -13,4 +14,4 @@ dependsOn:
   - validation_thread
 status: complete
 createdAt: '2026-11-11T23:25:37.410Z'
-updatedAt: '2027-01-01T13:50:13.180Z'
+updatedAt: '2027-01-01T16:37:25.793Z'

@@ -293,6 +293,17 @@ methods:
         description: Answer its result
         type: return
         outcome: the family verdict
+  - name: settleBackground
+    narrative:
+      - stepNumber: 1
+        description: Wait for the runs, within the bound
+        type: call
+        targetComponent: validation_runner
+        targetMethod: settled
+      - stepNumber: 2
+        description: Answer whether there was any
+        type: return
+        outcome: whether it waited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T16:07:44.452Z'
+updatedAt: '2027-01-01T16:37:34.487Z'

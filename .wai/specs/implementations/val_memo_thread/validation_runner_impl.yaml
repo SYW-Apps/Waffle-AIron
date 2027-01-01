@@ -1,8 +1,9 @@
 id: validation_runner_impl
 name: Validation Runner Implementation
 description: >-
-  Keys each run by root, gate and options; an identical request while one is in flight shares it. A
-  thread that exits is replaced on the next job.
+  Keys each run by root, gate and options. Runs are handed to the thread one after another, and a
+  run's key is held only until it is handed over, so at most one run per key waits while one is in
+  flight. A thread that exits is replaced on the next job.
 contract: ivalidation_runner
 sourcePath: src/core/validation-gate-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -24,24 +25,41 @@ methods:
         description: Key the run by the bound project's root, the gate and the options
         type: local
       - stepNumber: 4
-        description: Is a run with this key in flight?
+        description: Does a run with this key wait, not begun yet?
         type: branch
-        condition: a run with this key is in flight
+        condition: a run with this key waits for the runs before it
         onFalseStep: 6
       - stepNumber: 5
-        description: Share its result
+        description: 'Share its result: it reads the tree after this call'
         type: return
-        outcome: the in-flight run's result
+        outcome: the waiting run's result
       - stepNumber: 6
-        label: start
-        description: Hand the thread the job, holding the run in flight under the key
+        label: wait
+        description: >-
+          Hold this run under the key as the waiting one, and wait until the runs before it settled,
+          answered or failed
+        type: local
+      - stepNumber: 7
+        description: Was the thread stopped while it waited?
+        type: branch
+        condition: stop was called since
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Fail the callers that wait for it
+        type: throw
+        error: the validation thread was stopped
+      - stepNumber: 9
+        label: begin
+        description: >-
+          Release the key at once, before the job is handed over: from here on the run may have read
+          the tree, and a caller that comes later gets a run of its own
+        type: local
+      - stepNumber: 10
+        description: Hand the thread the job
         type: call
         targetComponent: validation_thread
         targetMethod: run
-      - stepNumber: 7
-        description: Release the key once the run settles, answered or failed
-        type: local
-      - stepNumber: 8
+      - stepNumber: 11
         description: Answer the result
         type: return
         outcome: the gate's result
@@ -50,7 +68,9 @@ methods:
     sourcePath: src/core/validation-gate-runner.ts
     narrative:
       - stepNumber: 1
-        description: Stop the validation thread
+        description: >-
+          Mark the runs that wait as stopped, and stop the validation thread, which fails the run in
+          flight
         type: call
         targetComponent: validation_thread
         targetMethod: stop
@@ -59,6 +79,12 @@ methods:
         type: return
         outcome: stopped
     symbol: stop
+  - name: settled
+    narrative: []
+    intent: >-
+      Count the runs that wait or are in flight, from their call to their end, whatever it is.
+      Answer false at once when the count is zero; otherwise wait until it is zero or the bound
+      passed, whichever comes first, and answer true. Never reject.
 status: complete
 createdAt: '2026-11-11T23:26:23.500Z'
-updatedAt: '2027-01-01T13:50:15.738Z'
+updatedAt: '2027-01-01T16:37:30.348Z'

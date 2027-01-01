@@ -31,12 +31,14 @@ methods:
   - name: follow
     narrative:
       - stepNumber: 1
-        description: Read each root as the folder its file:// URI names here
+        description: Read each root as the folder its file:// URI names on this machine
         type: local
       - stepNumber: 2
         description: Did the client name folders, and nothing else?
         type: branch
-        condition: 'there is at least one root and every root is a file: URI'
+        condition: >-
+          there is at least one root, every root starts with file://, and each names a folder this
+          machine can read
         onFalseStep: 8
       - stepNumber: 3
         description: Look for the first that holds a tree
@@ -68,9 +70,11 @@ methods:
         type: return
         outcome: the project the client works in
       - stepNumber: 8
-        description: 'Answer the binding as it is: no roots, or an answer the protocol library refuses whole'
+        description: >-
+          Answer the binding as it is: no roots, a root that does not start with file:// (the
+          protocol library refuses such an answer whole), or one that names no folder here
         type: return
         outcome: unchanged
 status: complete
 createdAt: '2027-01-01T13:46:32.362Z'
-updatedAt: '2027-01-01T16:08:54.333Z'
+updatedAt: '2027-01-01T16:37:52.448Z'

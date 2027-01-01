@@ -41,8 +41,8 @@ methods:
     effect: lifecycle
   - name: endThread
     description: >-
-      End this thread, and only it: wait for the CLI child runs in flight (at most the 10 minutes of
-      their own timeout), then exit.
+      End this thread, and only it: wait for the CLI child runs in flight and the validations its
+      calls wait for (at most the 10 minutes of a child run's own timeout), then exit.
     signature: 'endThread(): async void'
     returns: async void
     params: []
@@ -52,4 +52,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:46:35.054Z'
-updatedAt: '2027-01-01T14:26:30.808Z'
+updatedAt: '2027-01-01T16:38:38.720Z'

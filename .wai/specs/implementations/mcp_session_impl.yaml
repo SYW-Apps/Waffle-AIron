@@ -62,10 +62,12 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Is the binding settled already: by the session's relay, or because the client named the
-          same roots it named before the session was handed back here?
+          Is the binding settled already: by the session's relay, or because the client names the
+          roots it named before the session was handed back here and has named no others since?
         type: branch
-        condition: the answer carries a binding, or names the roots the hello carries
+        condition: >-
+          the answer carries a binding, or names the roots the hello carries and no others were
+          named since
         onTrueStep: 4
         onFalseStep: 3
       - stepNumber: 3
@@ -122,4 +124,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T16:08:45.154Z'
+updatedAt: '2027-01-01T16:37:50.675Z'

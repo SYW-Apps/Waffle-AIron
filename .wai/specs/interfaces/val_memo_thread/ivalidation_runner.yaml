@@ -1,15 +1,17 @@
 id: ivalidation_runner
 name: Validation Runner Interface
 description: >-
-  Runs a remembered gate for the bound project off the request path, sharing one run among identical
-  waiting callers; stops the thread.
+  Runs a gate for the bound project off the request path, sharing a run that has not begun among
+  identical callers; says when no run is in flight; stops the thread.
 component: validation_runner
 methods:
   - name: run
     description: >-
-      Answer the gate for the bound project from the validation thread. Callers asking for the same
-      root, gate and options while a run is in flight share it. Options carrying loaded extensions
-      are refused: they are code and cannot cross to the thread.
+      Answer the gate for the bound project from the validation thread, for the tree as it stands at
+      the call or later: callers asking for the same root, gate and options share a run only while
+      it still waits for the runs before it. A run that has begun may have read the tree before the
+      caller's own write, so a caller that comes then gets a run of its own. Options carrying loaded
+      extensions are refused: they are code and cannot cross to the thread.
     signature: 'run(gate: ValidationGate, options?: ValidationOptions): async ValidationResult'
     returns: async ValidationResult
     params:
@@ -20,11 +22,24 @@ methods:
         optional: true
     effect: io
   - name: stop
-    description: Stop the validation thread when it runs.
+    description: Stop the validation thread when it runs; the run in flight and the runs still waiting fail.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
+  - name: settled
+    description: >-
+      Answer once no run waits or is in flight, or once the bound passed, whichever comes first; at
+      once when there is none. Answers true when there was one at the call, so the call waited for
+      it (or for the bound). Never rejects. The runs are this Supervisor's own live handles, not
+      domain state.
+    signature: 'settled(bound: duration): async bool'
+    returns: async bool
+    params:
+      - name: bound
+        type: duration
+        description: The longest wait
+    effect: read
 status: complete
 createdAt: '2026-11-11T23:25:54.605Z'
-updatedAt: '2027-01-01T13:50:18.010Z'
+updatedAt: '2027-01-01T16:37:26.710Z'

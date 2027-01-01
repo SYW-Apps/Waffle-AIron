@@ -124,14 +124,15 @@ methods:
   - name: stop
     description: >-
       The process is told to end by a signal (POSIX; Windows ends a detached process without one):
-      stop listening and remove the token file and the socket, let every project thread finish the
-      call it is running, at most 10 seconds for all of them together, and exit. Ending the process
-      at once would cut a thread in the middle of a write of several files; a call that takes longer
-      is cut, as it was before.
+      stop listening and remove the token file and the socket, let every project thread finish what
+      its calls are doing, at most 10 seconds for all of them together, and exit. Ending the process
+      at once would cut a thread in the middle of a write of several files, or a review between its
+      validation and its record. What takes longer than that is cut. A thread that is done closes
+      its connections, so its relays go on with another wairon while the others finish.
     signature: 'stop(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T16:08:33.963Z'
+updatedAt: '2027-01-01T16:37:47.610Z'

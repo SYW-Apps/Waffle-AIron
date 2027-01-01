@@ -38,8 +38,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Exit once the CLI child runs settled; inside a worker thread that ends the thread, its
-          validation thread with it, and nothing else
+          Exit once the CLI child runs and the validations its calls wait for settled; inside a
+          worker thread that ends the thread, its validation thread with it, and nothing else
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: exitWhenSettled
@@ -62,4 +62,4 @@ lint:
           openSession, connectSession and endThread
 status: complete
 createdAt: '2027-01-01T13:46:37.243Z'
-updatedAt: '2027-01-01T16:08:46.617Z'
+updatedAt: '2027-01-01T16:38:36.689Z'

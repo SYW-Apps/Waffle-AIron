@@ -115,6 +115,17 @@ methods:
       holds at its stage now, which the externals tools hand to the pin and the status.
     signatureFrom: validator_portal.stageProducerVersions
     effect: io
+  - name: settleBackground
+    description: >-
+      Forward to validator_portal.settleBackground: wait, within the bound, until no validation a
+      call of this process or project thread waits for is left. Answers whether there was any.
+    signature: 'settleBackground(bound: duration): async bool'
+    returns: async bool
+    params:
+      - name: bound
+        type: duration
+        description: The longest wait
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T16:07:46.474Z'
+updatedAt: '2027-01-01T16:37:36.654Z'

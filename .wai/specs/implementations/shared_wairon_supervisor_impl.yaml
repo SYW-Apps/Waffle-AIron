@@ -431,7 +431,8 @@ methods:
       - stepNumber: 4
         description: >-
           Ask every project thread to end, all at once and waiting at most 10 seconds for them
-          together: a thread reads the request only when the call it runs is over
+          together: a thread reads the request when the call that runs on its JS thread is over, and
+          ends once the child runs and the validations its calls wait for have settled
         type: call
         targetComponent: project_thread
         targetMethod: end
@@ -444,4 +445,4 @@ methods:
         outcome: ended
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T16:08:34.841Z'
+updatedAt: '2027-01-01T16:37:49.143Z'
