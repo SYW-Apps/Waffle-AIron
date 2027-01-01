@@ -1916,6 +1916,18 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
+### One wairon for all your sessions
+
+By default each AI session starts a `wairon mcp serve` of its own. Set `WAIRON_MCP_SHARED=1` in the environment your AI tool starts in to let all sessions of the same wairon build and environment use one shared process instead. `wairon mcp serve` is then a small relay, and nothing else changes for you or the AI tool.
+
+- **One thread per project.** Projects do not wait for each other and share no memory. Sessions in the same project share what is already read, and take turns as they do now.
+- **Idle costs nothing.** A session with no traffic for 10 minutes lets go of the shared process, a project's thread ends 2 minutes after its last session, and the process ends 10 minutes after its last project. The next call brings each back.
+- **Trouble stays small.** A project that runs out of memory loses its own thread only. A call that was running then answers that it should be made again. When the shared process cannot be started or reached, the session is served in its own process.
+- **Where to look.** The log of each start lies in the run folder (Windows: `%LOCALAPPDATA%\wairon\run`; elsewhere `$XDG_RUNTIME_DIR/wairon` or the wairon home), and each session prints the process id and log file on its stderr.
+- A new wairon build or another environment gets a shared process of its own, so an update never mixes two builds.
+
+### What the server offers
+
 The local server offers 68 tools:
 
 | Group | Tools |

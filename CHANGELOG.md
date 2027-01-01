@@ -203,6 +203,21 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
   - **Replaced executable:** when wairon is replaced under a running MCP server, validation falls back to the server's own thread, and the server shows its STALE SERVER banner and refuses spec writes until reconnected.
   - Saves re-read only the files that changed.
 
+- **Validation reads your design once per run.** A family run read every project's specs again for each member, and looked at every file again each time it moved to another project. The findings are the same.
+  - Measured on a family of 13 projects (5,600 spec files): a first validation went from 68 to 20 seconds, one after an edit from 59 to 17, and one with nothing changed from 37 to 6.
+  - Everything that validates gains: `lock`, `review`, `status`, the network commands, and the dry runs of the authoring tools.
+  - A dry run no longer leaves its copy of the design in the server's memory.
+
+- **One local wairon for all your AI sessions (opt-in).** Each AI session used to start a wairon server of its own. With `WAIRON_MCP_SHARED=1` in the environment your AI tool starts in, every session talks to one shared process through a small relay.
+  - Each project in use has a thread of its own in that process, so a long validation in one project never holds another. Sessions in the same project share what is already read.
+  - A session that is idle for 10 minutes lets go of it, and a project nobody uses gives its memory back. The next call brings it back by itself.
+  - When the shared process or a project's thread stops, the next call starts it again and the session goes on. When it cannot be reached, the session is served in its own process, as without the setting.
+  - Only your own user can connect to it, and it needs no set-up and no clean-up.
+
+- **`wairon mcp serve` ends when its AI tool does.** It kept running after the tool closed its input. It now exits once a running lock, promotion, checkpoint, reset or review has finished.
+
+- **`sdd_validate_tree` and `sdd_review` no longer block a session's other calls** while a family is validated. `sdd_review` refuses a report when the design changed while it was validated: review it as it stands now.
+
 - **Data blocks: writes go to the Store, an Index does no IO, and a Portal's direct read is said.**
   - **Registry:** the write-path Registry is retired. Writes go to the Store, which checks its invariants with pure logic. A Registry is now only a directory of live things that a Supervisor keeps. A Repository is one Store with optional Indexes, Queries and a backend Adapter.
   - **Index:** `INDEX_DOES_IO` is an error. An Index keeps a lookup over its Store's entries in memory; the read it needs from the backend is a read method on the Store.
@@ -279,6 +294,7 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
 - Python routes are read from route decorators (`@router.get(...)`). A Portal written as a class that registers its handlers with `add_api_route` is not read: name its router and it is `UNREADABLE_ROUTER`, name none and it is `ROUTER_UNDECLARED`, so an extra route there passes.
 - An extra call that lands in another project's library, which no narrative step names, does not fail `wairon validate --ci`: it is the notice `CALL_TARGET_UNJUDGED`, since that project's components are not matched to its code. A call through a port your own code declares, which a narrated call goes through too, is still `UNNARRATED_CALL` when the port writes out both methods itself; methods it takes over whole with `extends` or `Pick<...>` give the notice only. When the call can also land on one of your own classes, because a member inside your project folder declares an interface that class fits, your own class is still judged as on any other call, and the bodies of functions a relative import takes from such a member are followed as your own helpers are; import the member by its package name to avoid both. The notice needs that project on disk and its types resolved: a library that is not built yet, or that is installed from a registry, is not seen.
 - Groups inside the hosted canvas's deep-internals expansion are untested.
+- The shared local wairon (`WAIRON_MCP_SHARED=1`) was not run on macOS. In it, sessions of one project take turns for what is not a validation: a dry run of a spec edit holds the others for as long as it takes.
 - In Rust, the call-step tracer does not follow a call into a free function in another module of the crate, so such a call reads as `CALL_STEP_UNREALIZED`. Make the call inline, or model the helper as a component.
 - In Rust, a receiver bound by a pattern (`if let`, match arms), a closure parameter or a lock guard view (`self.store.locked().f()`) gives no landing, and `let` scoping is per function, not per block.
 - `UNNARRATED_CALL` and `OPEN_ROUTE_CALL` see calls into contract methods only. A call into code no contract declares is not seen, so their counts are a lower bound.
