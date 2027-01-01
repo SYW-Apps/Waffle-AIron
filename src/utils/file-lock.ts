@@ -1,7 +1,7 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { setPreRenameCheck } from './fs.js';
-import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from './lock-holder.js';
+import { currentHolder, holderIsLocal, isThisThread, localHolderGone, parseHolder, serializeHolder, type LockHolder } from './lock-holder.js';
 
 // ---------------------------------------------------------------------------
 // The write lock of one data file (file_write_lock_impl)
@@ -39,7 +39,7 @@ export const HOSTED_LOCK_LIMITS: FileLockLimits = { staleMs: 15_000, waitMs: 20_
 export type LockPoint = 'listed' | 'judged' | 'created' | 'relisted';
 
 export interface FileLockOptions extends Partial<FileLockLimits> {
-  /** Whether a lock file naming THIS process, with no hold counted by the caller, is a leftover to reclaim (the spec-tree lock's re-entrancy count). */
+  /** Whether a lock file naming THIS process and thread, with no hold counted by the caller, is a leftover to reclaim (the spec-tree lock's re-entrancy count). */
   ownLeftover?: () => boolean;
   /** Builds the error thrown when the wait ends; the default names the file. */
   timeoutError?: (info: LockTimeout) => Error;
@@ -49,7 +49,7 @@ export interface FileLockOptions extends Partial<FileLockLimits> {
   now?: () => number;
   /** Test seam: the wait between two looks. */
   sleep?: (ms: number) => void;
-  /** Test seam: the identity of the judging process. */
+  /** Test seam: the identity of the judging process (and thread). */
   here?: LockHolder;
 }
 
@@ -80,7 +80,7 @@ export interface FileLockInspection {
   /** The holder the file names, when it can be read. */
   holder: LockHolder | null;
   ageMs: number;
-  /** live, gone (local holder's pid is gone), unreadable (names no holder) or remote (cannot be probed). */
+  /** live, gone (local holder's process, or the thread of this process it was, is gone), unreadable (names no holder) or remote (cannot be probed). */
   state: 'live' | 'gone' | 'unreadable' | 'remote';
   /** Whether the next acquire reclaims it instead of waiting. */
   breaks: boolean;
@@ -189,13 +189,10 @@ function judge(file: string, g: number, o: FileLockOptions): Judgement | null {
   if (holder === null) return { holder, ageMs: age, state: 'unreadable', breaks: age > limits.graceMs };
   const here = o.here ?? currentHolder(now);
   if (!holderIsLocal(holder, here)) return { holder, ageMs: age, state: 'remote', breaks: age > limits.staleMs };
-  if (holder.pid === here.pid) {
-    // This process cannot be writing elsewhere (synchronous): its own file is live unless the caller counts no hold of it.
-    const leftover = o.ownLeftover?.() ?? false;
-    return { holder, ageMs: age, state: leftover ? 'gone' : 'live', breaks: leftover || age > limits.staleMs };
-  }
-  const alive = pidAlive(holder.pid);
-  return { holder, ageMs: age, state: alive ? 'live' : 'gone', breaks: !alive || age > limits.staleMs };
+  // This thread cannot be writing elsewhere (synchronous): its own file is live unless the caller counts no hold of it.
+  // Another thread of this process is judged by the table of live threads, another process by its pid.
+  const gone = isThisThread(holder, here) ? o.ownLeftover?.() ?? false : localHolderGone(holder, here);
+  return { holder, ageMs: age, state: gone ? 'gone' : 'live', breaks: gone || age > limits.staleMs };
 }
 
 /**

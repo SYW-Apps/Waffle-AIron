@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { threadId } from 'worker_threads';
 import { files } from '../io/index.js';
 import { getProjectRoot, placedStageFolder, stagesPlaced } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
@@ -102,15 +103,15 @@ function plain(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value));
 }
 
-/** Write to a temporary sibling, then rename over the target. */
+/** Write to a temporary sibling of this process and thread's own, then rename over the target. */
 function placeText(file: string, text: string): void {
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${threadId}.tmp`;
   files.writeText(tmp, text);
   files.rename(tmp, file);
 }
 
 function placeBytes(file: string, bytes: Uint8Array): void {
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${threadId}.tmp`;
   files.writeBytes(tmp, bytes);
   files.rename(tmp, file);
 }

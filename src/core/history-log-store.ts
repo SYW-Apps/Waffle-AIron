@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { threadId } from 'worker_threads';
 import { files } from '../io/index.js';
 import { getProjectRoot } from '../utils/fs.js';
 import type { HistoryEntry } from '../models/history.js';
@@ -44,8 +45,8 @@ export const historyLogStore: HistoryLogStore = {
     files.ensureDir(path.dirname(file));
     // Step 5: the entry as one JSON line, last; only the newest `keep` lines stay.
     const kept = [...lines, JSON.stringify(entry)].slice(-Math.max(1, Math.floor(keep)));
-    // Step 6: write the lines to a temporary sibling of history.jsonl.
-    const tmp = `${file}.${process.pid}.tmp`;
+    // Step 6: write the lines to a temporary sibling of history.jsonl, this process and thread's own.
+    const tmp = `${file}.${process.pid}.${threadId}.tmp`;
     files.writeText(tmp, `${kept.join('\n')}\n`);
     // Step 7: rename it over the log.
     files.rename(tmp, file);
