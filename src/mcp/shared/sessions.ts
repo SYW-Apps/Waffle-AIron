@@ -11,22 +11,11 @@
 
 import * as processes from '../../io/process.js';
 import { settleBackground } from '../adapters/validator.js';
+import { OUTPUT_BOUND_MS, outputTaken } from './common.js';
 import * as server from './server-adapter.js';
 import { McpSession } from './session.js';
 import { FramedTransport, type McpTransport } from './transport.js';
 import type { McpServerFactory, RelayJournal, SharedSessionHello } from './types.js';
-
-/** How long an ending process waits for its client to take the last answers. */
-const OUTPUT_BOUND_MS = 10_000;
-
-/** Wait until standard output took what was written to it, at most the bound (ms); a closed pipe ends the wait. A project's thread writes nothing there. */
-function outputTaken(bound: number): Promise<void> {
-  if (process.stdout.writableLength === 0) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, bound);
-    process.stdout.write('', () => { clearTimeout(timer); resolve(); });
-  });
-}
 
 /** One live session: its Actor and the transport it holds now. */
 interface LiveSession { actor: McpSession; transport: McpTransport }

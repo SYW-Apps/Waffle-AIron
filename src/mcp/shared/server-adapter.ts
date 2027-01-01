@@ -600,9 +600,13 @@ function noteServerFrame(journal: RelayJournal, line: Buffer, practiceCalls: Set
   return false;
 }
 
+/** How long a relay whose client closed its end goes on carrying the answers it still waits for. */
+const LAST_ANSWERS_MS = 10_000;
+
 /**
  * shared_server_adapter.pump — carry whole frames between stdin and the admitted connection, keeping
- * the journal, until stdin closes (ended), the connection drops (dropped), or this relay lets go of
+ * the journal, until stdin closes and nothing of the client's is unanswered any more, or
+ * LAST_ANSWERS_MS passed (ended: a client that closed its end may read on), the connection drops (dropped), or this relay lets go of
  * it with nothing of the client's unanswered: no frame went either way for parkAfter ms (parked), or
  * the client's roots bind the session to another project than the one it was bound to when this pump
  * began (moved). The client's answer to a roots/list request is read here: follow makes the binding
@@ -622,6 +626,8 @@ export function pump(connection: SharedConnection, journal: RelayJournal, parkAf
     const practiceCalls = new Set<string>();
     const rootsAsked = new Set<string>();
     let parkTimer: NodeJS.Timeout | null = null;
+    let lastAnswersTimer: NodeJS.Timeout | null = null;
+    let stdinEnded = false;
     let done = false;
 
     // Nothing of the client's is unanswered or half read: only then may this relay close the connection itself.
@@ -629,10 +635,15 @@ export function pump(connection: SharedConnection, journal: RelayJournal, parkAf
     // Each frame starts the park time over; what keeps a session awake when it runs out ends with a frame.
     const frameWent = (): void => {
       if (parkTimer) clearTimeout(parkTimer);
+      if (stdinEnded) return;
       parkTimer = setTimeout(() => { if (settled()) finish('parked'); }, parkAfter);
     };
     const letGoWhenMoved = (): void => {
-      if (!done && settled() && folderKey(j.binding.root) !== openedFor) finish('moved');
+      if (!done && !stdinEnded && settled() && folderKey(j.binding.root) !== openedFor) finish('moved');
+    };
+    // Once the client closed its end: over as soon as it waits for no answer.
+    const overWhenAnswered = (): void => {
+      if (stdinEnded && j.inFlight.length === 0 && (j.initializeRequest === null || j.initializeAnswered)) finish('ended');
     };
     // A client frame as the server gets it: an answer with the client's roots becomes one with their binding.
     const clientFrame = (frame: Buffer): Buffer => {
@@ -677,12 +688,14 @@ export function pump(connection: SharedConnection, journal: RelayJournal, parkAf
           stdout.once('drain', () => { if (!done) connection.resume(); });
         }
       }
+      overWhenAnswered();
       letGoWhenMoved();
     };
     const finish = (kind: RelayEndKind): void => {
       if (done) return;
       done = true;
       if (parkTimer) clearTimeout(parkTimer);
+      if (lastAnswersTimer) clearTimeout(lastAnswersTimer);
       stdin.off('data', onClient);
       stdin.off('end', onStdinEnd);
       connection.off('data', onServer);
@@ -699,7 +712,12 @@ export function pump(connection: SharedConnection, journal: RelayJournal, parkAf
       // Steps 4, 7, 8.
       resolve({ kind, journal: j });
     };
-    const onStdinEnd = (): void => finish('ended');
+    const onStdinEnd = (): void => {
+      stdinEnded = true;
+      if (parkTimer) clearTimeout(parkTimer);
+      lastAnswersTimer = setTimeout(() => finish('ended'), LAST_ANSWERS_MS);
+      overWhenAnswered();
+    };
     const onDrop = (): void => finish('dropped');
     connection.on('error', () => { /* a drop is told by its close */ });
     connection.on('data', onServer);
@@ -707,10 +725,10 @@ export function pump(connection: SharedConnection, journal: RelayJournal, parkAf
     connection.on('end', onDrop);
     stdin.on('data', onClient);
     stdin.on('end', onStdinEnd);
-    if (stdin.readableEnded) { finish('ended'); return; }
     frameWent();
     connection.resume();
-    stdin.resume();
+    if (stdin.readableEnded) onStdinEnd();
+    else stdin.resume();
   });
 }
 

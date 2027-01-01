@@ -126,6 +126,7 @@ import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, li
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import { useLiveThreads } from '../utils/lock-holder.js';
+import { ignoreBrokenPipes } from './shared/common.js';
 import { McpSessionSupervisor } from './shared/sessions.js';
 import { SharedWaironSupervisor } from './shared/supervisor.js';
 import { ProjectThreadPortal } from './shared/thread-portal.js';
@@ -5190,8 +5191,7 @@ export async function serveHere(hello: SharedSessionHello, journal: RelayJournal
   // Step 1: this process's one session supervision (a process serves here once), built first.
   const sessions = new McpSessionSupervisor();
   // Step 2: before anything opens, EPIPE is ignored and the client's going away ends the process.
-  ignoreEpipe(process.stdout);
-  ignoreEpipe(process.stderr);
+  ignoreBrokenPipes();
   onStdinGone(() => { void sessions.exitWhenSettled(SERVE_HERE_EXIT_BOUND_MS); });
   // Steps 3-5: a session that lost the shared wairon is resumed here.
   if (journal.initializeRequest !== null) {
@@ -5209,16 +5209,6 @@ export async function serveHere(hello: SharedSessionHello, journal: RelayJournal
 
 /** How long a process serving here waits for its CLI child runs once its client went away: a run's own timeout. */
 const SERVE_HERE_EXIT_BOUND_MS = 10 * 60 * 1000;
-
-/**
- * Ignore EPIPE on an output stream (the client stopped reading). Any other error is thrown again, so
- * the process ends on it exactly as it would with no listener.
- */
-function ignoreEpipe(stream: NodeJS.WriteStream): void {
-  stream.on('error', (e: NodeJS.ErrnoException) => {
-    if (e.code !== 'EPIPE') throw e;
-  });
-}
 
 /** Run fire once when stdin ends or closes, whichever comes first; at once when it already has. */
 function onStdinGone(fire: () => void): void {

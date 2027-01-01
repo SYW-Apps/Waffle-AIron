@@ -62,6 +62,7 @@ class EndpointConnection {
   async openSession(proof: string, hello: SharedSessionHello): Promise<SharedAdmission> {
     // Step 1: the second frame is the proof and the hello (read by the caller).
     // Step 2: the supervisor admits it, writing an accepted admission itself before the session is connected.
+    // Steps 2, 4: an admission that fails (the shared wairon was told to end) fails this call, and the router closes the connection unanswered.
     const admission = await this.supervisor.admit(proof, this.endpointNonce ?? '', hello, this.socket, this.relayNonce ?? '');
     // Step 3: a refused connection is closed after the answer.
     if (!admission.accepted) this.socket.end(`${JSON.stringify(admission)}\n`);

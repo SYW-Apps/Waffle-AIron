@@ -215,6 +215,42 @@ async function relayed(sessions: Admitted[]): Promise<Promise<Awaited<ReturnType
   return [served];
 }
 
+describe('a relayed client that closed its end and reads on', () => {
+  beforeEach(() => { process.env['WAIRON_MCP_SHARED'] = '1'; });
+
+  it('gets every answer it still waits for, the one to its initialize included, and the relay ends with the last', async () => {
+    const held: Array<() => void> = [];
+    await standInSharedWairon(({ socket, frames }) => {
+      const asked = frames.at(-1);
+      if (asked && asked['id'] !== undefined) held.push(() => socket.write(frame({ jsonrpc: '2.0', id: asked['id'], result: { content: [] } })));
+    });
+    const served = serve(hello);
+    // A script: everything at once, then the end of its input.
+    stdin.end(frame(initialize) + frame(initialized) + call(1) + call(2));
+    await until('the three requests', () => held.length === 3);
+    await tick(200);
+    let over = false;
+    void served.then(() => { over = true; });
+    held[0]!(); held[2]!();
+    await until('two answers', () => toClient().length === 2);
+    await tick(100);
+    expect(over).toBe(false);
+    held[1]!();
+    expect((await served).outcome).toBe('relayed');
+    expect(toClient().map((m) => m['id'])).toEqual([0, 2, 1]);
+  });
+
+  it('is let go after ten seconds when an answer does not come', async () => {
+    const sessions = await answering();
+    const [served] = await relayed(sessions);
+    stdin.end(call(1, 'slow'));
+    const at = Date.now();
+    expect((await served!).outcome).toBe('relayed');
+    expect(Date.now() - at).toBeGreaterThan(9_000);
+    expect(Date.now() - at).toBeLessThan(13_000);
+  }, 30_000);
+});
+
 describe('an idle relayed session', () => {
   beforeEach(() => {
     process.env['WAIRON_MCP_SHARED'] = '1';

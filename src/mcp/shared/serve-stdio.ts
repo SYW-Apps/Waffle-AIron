@@ -8,6 +8,7 @@
 
 import * as crypto from 'crypto';
 import * as path from 'path';
+import { ignoreBrokenPipes, OUTPUT_BOUND_MS, outputTaken } from './common.js';
 import { serve } from './relay.js';
 import { bind } from './session-binding.js';
 import type { SharedSessionHello } from './types.js';
@@ -34,16 +35,21 @@ function loadFullBundle(): FullBundle {
  * relayed to the shared wairon when shared mode is on, else served here through serveHere.
  */
 export async function startMcpServer(): Promise<void> {
-  // Step 1: where this session works, from the folder this process was launched in and the pinned one when set.
+  // Step 1: a client that stops reading is no error, whoever serves it.
+  ignoreBrokenPipes();
+  // Step 2: where this session works, from the folder this process was launched in and the pinned one when set.
   const binding = bind(process.cwd(), process.env['WAIRON_PROJECT_DIR'] || undefined);
-  // Step 2: the session's hello, its id minted now for the life of this process.
+  // Step 3: the session's hello, its id minted now for the life of this process.
   const hello: SharedSessionHello = { binding, sessionId: crypto.randomUUID(), practices: [] };
-  // Step 3: the relay decides first.
+  // Step 4: the relay decides first.
   const result = await serve(hello);
-  // Steps 4-5: the AI tool ended the relayed session.
-  if (result.outcome === 'relayed') return;
-  // Step 6: the full bundle, loaded only now, serves the session here, as the journal leaves it.
+  // Steps 5-7: the AI tool ended the relayed session: gone once it took the last answers, or does not take them.
+  if (result.outcome === 'relayed') {
+    if (!(await outputTaken(OUTPUT_BOUND_MS))) process.exit(0);
+    return;
+  }
+  // Step 8: the full bundle, loaded only now, serves the session here, as the journal leaves it.
   const { journal } = result;
   await loadFullBundle().serveHere({ ...hello, binding: journal.binding, practices: journal.practices }, journal, result.buildStamp);
-  // Step 7: the session runs until stdin ends.
+  // Step 9: the session runs until stdin ends.
 }
