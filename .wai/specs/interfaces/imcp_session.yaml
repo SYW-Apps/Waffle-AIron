@@ -68,15 +68,17 @@ methods:
   - name: connect
     description: >-
       Connect the opened session's server to its transport so that every message is handled inside
-      the session's scope, then prefer the client's workspace roots (rescope, whose roots/list
-      request is the server's first frame of its own) and follow them whenever they change. Called
-      only after the admission is written, on the first connection and on every reconnect, and after
-      the primed stdio transport is set up for a resumed session; it then runs until its transport
-      closes.
+      the session's scope, in the order the client sent them, then prefer the client's workspace
+      roots (rescope, whose roots/list request is the server's first frame of its own) and follow
+      them whenever they change. A call the client sends after its answer about its roots is handled
+      in the project that answer gives, however close behind it arrives; one sent before it, in the
+      project the session had. Called only after the admission is written, on the first connection
+      and on every reconnect, and after the primed stdio transport is set up for a resumed session;
+      it then runs until its transport closes.
     signature: 'connect(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T17:23:38.668Z'
+updatedAt: '2027-01-01T18:24:36.600Z'
