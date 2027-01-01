@@ -26,12 +26,12 @@ methods:
     description: >-
       The binding after the client named its workspace roots. The root becomes the first of them
       that holds a spec tree (a .wai or a .wairon); with none that does, the session keeps the
-      project it is bound to. The session folder becomes the first root that names a folder, whether
-      or not it holds a tree. A root is a file: URI, or a plain path as some clients send it; one
-      that is neither names no folder and is passed over, and roots that name none leave the binding
-      as it is.
+      project it is bound to. The session folder becomes the first root, whether or not it holds a
+      tree. Every root has to be a file: URI, as the protocol asks: roots of which any is not one
+      leave the binding as it is, as the protocol library refuses such an answer whole, and so do no
+      roots at all.
     signatureFrom: roots_follower
     effect: io
 status: complete
 createdAt: '2027-01-01T13:46:31.606Z'
-updatedAt: '2027-01-01T14:59:36.781Z'
+updatedAt: '2027-01-01T15:12:45.265Z'

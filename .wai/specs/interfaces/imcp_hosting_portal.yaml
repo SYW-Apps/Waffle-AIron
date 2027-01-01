@@ -113,8 +113,8 @@ methods:
       - name: journal
         type: relay_journal
         description: >-
-          The journal the relay answered: empty, or holding a lost session's initialization and
-          practice entries
+          The journal the relay answered: where the session works and its id, and, for a session
+          that was lost mid-way, its initialization and practice entries
       - name: buildStamp
         type: build_stamp?
         description: >-
@@ -124,13 +124,14 @@ methods:
   - name: serveProjectThread
     description: >-
       Serve one project's sessions inside a worker thread of the shared wairon: take the
-      dispatcher's path and the build stamp the main thread handed it, and answer the main thread's
-      messages through project_thread_portal, each session served by its own server, built by
-      createMcpServer standing for the shared process's build. Runs until the main thread ends it.
+      dispatcher's path, the build stamp and the table of live project threads the main thread
+      handed it, and answer the main thread's messages through project_thread_portal, each session
+      served by its own server, built by createMcpServer standing for the shared process's build.
+      Runs until the main thread ends it.
     signature: 'serveProjectThread(): async void'
     returns: async void
     params: []
     effect: lifecycle
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2027-01-01T15:01:01.791Z'
+updatedAt: '2027-01-01T15:13:08.483Z'

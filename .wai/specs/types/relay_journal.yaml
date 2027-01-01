@@ -51,8 +51,15 @@ fields:
     type: session_binding
     description: Where the session works, as the client's last answer to a roots/list request left it
     optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The client's workspace roots as it named them last; empty before it named any. Named the same
+      again, they are not looked at again: a session keeps its project over a reconnection as it
+      does in a process of its own
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayJournal
 createdAt: '2026-12-25T20:03:11.459Z'
-updatedAt: '2027-01-01T14:59:39.032Z'
+updatedAt: '2027-01-01T15:12:48.207Z'

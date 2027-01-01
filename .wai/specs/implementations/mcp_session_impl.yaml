@@ -15,19 +15,19 @@ description: >-
   relative to the session folder from the scope, since the shared wairon's own working folder is its
   run folder: lockfile.ts:65, yaml.ts:55, spec-files.ts:795, commands/lock.ts:538, :545 and :1280,
   commands/subsystem.ts:418, runner.ts:358 and the getProjectRoot fallback of fs.ts:829, and any
-  other process.cwd() display site the implementer finds. The root rule that src/commands/mcp.ts
-  applies today (serveRoot) moves here, unchanged. Ordering rule: open builds the server and answers
-  the announcement without connecting it; connect, called only after the shared wairon wrote the
-  session's admission (and on every reconnect, and after a resumed session's primed transport is set
-  up), connects the server and only then rescopes, so the server's roots/list request never precedes
-  the admission.
+  other process.cwd() display site the implementer finds. Which root a session binds is decided
+  before it, by session_binding_resolver; the session only takes the answer, from its hello and from
+  the client's roots. Ordering rule: open builds the server and answers the announcement without
+  connecting it; connect, called only after the shared wairon wrote the session's admission (and on
+  every reconnect, and after a resumed session's primed transport is set up), connects the server
+  and only then rescopes, so the server's roots/list request never precedes the admission.
 contract: imcp_session
 sourcePath: src/mcp/shared/session.ts
 methods:
   - name: open
     narrative:
       - stepNumber: 1
-        title: The session folder follows a pinned folder holding .wai or .wairon
+        title: Bound where the hello says
         description: >-
           Take the root the session binds, its session folder and how the root was found from its
           hello
@@ -58,21 +58,27 @@ methods:
       - stepNumber: 1
         description: >-
           Ask the client for its workspace roots; a client that did not advertise the roots
-          capability keeps the binding the session has
+          capability, or whose answer the protocol library refuses, leaves the binding as it is
         type: local
       - stepNumber: 2
+        description: Did the session's relay settle the binding already?
+        type: branch
+        condition: the answer carries a binding
+        onTrueStep: 4
+        onFalseStep: 3
+      - stepNumber: 3
         description: >-
           Take the binding the roots give: the first that holds a tree, else the project the session
           has, and the first folder as the session folder
         type: call
         targetComponent: session_binding_resolver
         targetMethod: follow
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Bind the session's scope to it, and log on stderr the choice, or that none of the client's
           roots holds a .wai and the project is kept
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: The binding stands for every message from now on
         type: return
         outcome: rescoped
@@ -113,4 +119,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T14:59:55.923Z'
+updatedAt: '2027-01-01T15:13:07.795Z'

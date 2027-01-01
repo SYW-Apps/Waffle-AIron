@@ -19,9 +19,8 @@ subsystem: sdd_mcp
 componentType: Actor
 owns: []
 dependsOn:
-  - mcp_server
   - mcp_core_adapter
   - session_binding_resolver
 status: complete
 createdAt: '2026-12-25T19:30:51.713Z'
-updatedAt: '2027-01-01T15:00:53.274Z'
+updatedAt: '2027-01-01T15:12:54.627Z'

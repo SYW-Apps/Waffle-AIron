@@ -201,9 +201,14 @@ methods:
       initialize was answered and no client frame was half read (parked: the connection is closed
       here). Or, under the same three conditions, the client's roots bind the session to another
       project than the one it was bound to when this pump began (moved: the connection is closed
-      here); roots that leave the project as it is change nothing for the connection. Note in the
+      here); two roots are one project when the platform's file system says so (Windows and macOS
+      ignore letter case), and roots that leave the project as it is change nothing for the
+      connection. One frame is not passed on as it came: the client's answer to a roots/list request
+      goes to the server as an answer without roots that carries the binding they give
+      (`_meta["wairon/binding"]`), so the folders are looked at once, in this process, and the
+      session on the project's thread takes the answer instead of looking itself. Note in the
       journal the session's initialize request and initialized notification, whether the initialize
-      was answered, the binding the client's roots give, the id of every other request in flight (an
+      was answered, the roots and the binding they give, the id of every other request in flight (an
       answer clears its id, and so does the client's own notifications/cancelled, which the protocol
       library never answers), and the practice entries of each successful sdd_use_practices answer
       (its `session` field). Only the relay knows that it has sent nothing unanswered, so only the
@@ -230,8 +235,8 @@ methods:
       - name: follow
         type: roots_follower
         description: >-
-          The rule for the client's roots (session_binding_resolver.follow), asked at each answer
-          the client gives to a roots/list request
+          The rule for the client's roots (session_binding_resolver.follow), asked when the client's
+          answer to a roots/list request names other roots than it named last
     effect: io
   - name: replay
     description: >-
@@ -428,4 +433,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-25T19:31:23.285Z'
-updatedAt: '2027-01-01T14:59:40.547Z'
+updatedAt: '2027-01-01T15:12:48.860Z'

@@ -16,10 +16,11 @@ description: >-
   (planned change) builds four entries where there was one CLI entry: the dispatcher
   (src/cli/index.ts to dist/cli/index.js, the file package.json's bin already names), the full
   bundle (src/cli/main.ts to dist/cli/main.js) and the relay bundle (src/mcp/shared/serve-stdio.ts
-  to dist/cli/relay.js, planned: the relay orchestrator and the node-built-in mechanics of the
-  shared server, io and build adapters, and nothing of the session supervision, the MCP server or
-  the core, statically or dynamically, since tsup's cjs output with splitting off inlines a dynamic
-  import), and the entry of a project's thread (src/mcp/shared/project-thread-entry.ts to
+  to dist/cli/relay.js, planned: the relay orchestrator, the session binding resolver with the
+  binding rule and the YAML reader it needs, and the node-built-in mechanics of the shared server,
+  io and build adapters, and nothing of the session supervision, the MCP server or the core,
+  statically or dynamically, since tsup's cjs output with splitting off inlines a dynamic import),
+  and the entry of a project's thread (src/mcp/shared/project-thread-entry.ts to
   dist/cli/project-thread.js), which holds nothing but a run-time require of the full bundle and the
   call of its serveProjectThread trampoline. The dispatcher first runs cleanStaleBinary
   (src/commands/update.ts), as today's index.ts does, before either path, importing nothing else of
@@ -284,4 +285,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T14:59:59.063Z'
+updatedAt: '2027-01-01T15:13:09.807Z'

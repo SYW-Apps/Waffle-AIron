@@ -124,8 +124,8 @@ methods:
       - name: journal
         type: relay_journal
         description: >-
-          The journal the relay answered: empty, or holding a lost session's initialization and
-          practice entries
+          The journal the relay answered: where the session works and its id, and, for a session
+          that was lost mid-way, its initialization and practice entries
       - name: buildStamp
         type: build_stamp?
         description: The build stamp the relay took at its own start
@@ -156,4 +156,4 @@ methods:
         require of a path the bundler leaves unresolved, not a modelled call
 status: complete
 createdAt: '2026-08-12T18:42:15.287Z'
-updatedAt: '2027-01-01T14:26:48.075Z'
+updatedAt: '2027-01-01T15:12:57.239Z'

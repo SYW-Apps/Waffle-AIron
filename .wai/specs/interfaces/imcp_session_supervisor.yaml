@@ -59,7 +59,7 @@ methods:
     params:
       - name: hello
         type: shared_session_hello
-        description: The session's hello, carrying the journal's practice entries
+        description: The session's hello, carrying the journal's binding and practice entries
       - name: journal
         type: relay_journal
         description: The session's journal, holding its initialization
@@ -117,4 +117,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2027-01-01T15:01:00.012Z'
+updatedAt: '2027-01-01T15:12:59.152Z'

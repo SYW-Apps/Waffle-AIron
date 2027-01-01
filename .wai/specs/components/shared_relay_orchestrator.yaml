@@ -15,11 +15,13 @@ description: >-
   workspace roots itself: a session that turns out to work in another project is opened again on
   that project's thread. Shared mode is one setting, read here and nowhere else: on only when
   WAIRON_MCP_SHARED=1 in this phase. The relay runs from a small bundle of its own
-  (dist/cli/relay.js: this orchestrator, the shared server adapter and the node-built-in mechanics
-  of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp serve`; it
-  never builds or serves a session, so it holds nothing of the MCP server, the session supervision
-  or the core. Target: a relay's resident memory under 60 MB, and with shared mode off a session
-  served exactly as today.
+  (dist/cli/relay.js: this orchestrator, the shared server adapter, the session binding resolver
+  with the binding rule of src/utils/fs.ts and the YAML reader it needs, and the node-built-in
+  mechanics of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp
+  serve`; it never builds or serves a session, so it holds nothing of the MCP server, the session
+  supervision or the core. Target: a relay takes at most 15 MB more memory than a Node process that
+  does nothing (itself 58 to 60 MB resident on Windows, little of it its own), and with shared mode
+  off a session served exactly as today.
 subsystem: sdd_mcp
 componentType: Orchestrator
 owns: []
@@ -67,4 +69,4 @@ settings:
       a short one
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2027-01-01T15:01:05.161Z'
+updatedAt: '2027-01-01T15:13:05.752Z'

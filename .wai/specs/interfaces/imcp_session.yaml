@@ -42,9 +42,10 @@ methods:
       (session_binding_resolver.follow: the first root that holds a spec tree, else the project the
       session has; the first root naming a folder as the session folder), logging the choice on
       stderr; a client without the roots capability keeps the binding it has. Run on open and
-      whenever the client reports its roots changed. In the shared wairon its relay sees the same
-      answer, makes the same of it, and when the session binds another project now, opens it again
-      on the thread of that project as soon as no request is in flight.
+      whenever the client reports its roots changed. In the shared wairon the session's relay has
+      read the roots already, and the answer the session gets carries the binding they give; when
+      that is another project, the relay opens the session again on its thread as soon as no request
+      is in flight.
     signature: 'rescope(): async void'
     returns: async void
     params: []
@@ -73,4 +74,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T15:01:24.752Z'
+updatedAt: '2027-01-01T15:13:04.146Z'

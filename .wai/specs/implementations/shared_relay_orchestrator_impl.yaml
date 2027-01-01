@@ -2,14 +2,16 @@ id: shared_relay_orchestrator_impl
 name: Shared Relay Orchestrator Implementation
 description: >-
   The relay's workflow; the one place WAIRON_MCP_SHARED is read. src/mcp/shared/relay.ts and the
-  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/types.ts and the
-  node-built-in mechanics of the io and build adapters), with src/mcp/shared/serve-stdio.ts as their
-  entry, are the relay's own bundle (dist/cli/relay.js): they import nothing of the MCP server, the
-  session supervision, the core or the validator, statically or dynamically (with tsup's cjs output
-  and splitting off, a dynamic import is inlined into the bundle). The relay never builds or serves
-  a session: it answers serve_here with the journal, and its caller serves the session here through
-  the full bundle. A test measures a relay's resident memory and holds it under 60 MB. The journal
-  lives in this one call, handed to each pump and answered back by it.
+  modules it imports (src/mcp/shared/server-adapter.ts, src/mcp/shared/session-binding.ts with
+  src/utils/fs.ts and the YAML reader, src/mcp/shared/types.ts and the node-built-in mechanics of
+  the io and build adapters), with src/mcp/shared/serve-stdio.ts as their entry, are the relay's own
+  bundle (dist/cli/relay.js): they import nothing of the MCP server, the session supervision, the
+  core or the validator, statically or dynamically (with tsup's cjs output and splitting off, a
+  dynamic import is inlined into the bundle). The relay never builds or serves a session: it answers
+  serve_here with the journal, and its caller serves the session here through the full bundle. A
+  test measures a relay's resident memory beside that of an idle Node process and holds the
+  difference under 15 MB. The journal lives in this one call, handed to each pump and answered back
+  by it.
 contract: ishared_relay_orchestrator
 sourcePath: src/mcp/shared/relay.ts
 settingBindings:
@@ -273,10 +275,10 @@ methods:
       - stepNumber: 25
         label: fresh
         description: >-
-          Shared mode is off: hand the session back at once with an empty journal and the relay's
-          build stamp, so the caller serves it exactly as today
+          Shared mode is off: hand the session back at once with a journal holding nothing but its
+          binding and id, and the relay's build stamp, so the caller serves it exactly as today
         type: return
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2027-01-01T14:59:51.468Z'
+updatedAt: '2027-01-01T15:13:05.901Z'
