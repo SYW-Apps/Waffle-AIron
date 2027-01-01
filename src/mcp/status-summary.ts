@@ -7,7 +7,7 @@
  */
 
 /** How much of the status report an MCP caller asks for (type status_detail). */
-export type StatusDetail = 'summary' | 'full';
+export type StatusDetail = 'summary' | 'review' | 'full';
 
 /** The pieces the getStatus handler composes, each already rendered as text. */
 export interface StatusPieces {
@@ -27,7 +27,7 @@ export interface StatusPieces {
   catalogue?: string;
   /** The Practices in force section: slot texts an agent must follow that its skill text does not carry (empty when none). */
   practices?: string;
-  /** The Review section: project id, identity under review, settings, changed specs, agent review, what the lock needs (empty when unreadable). */
+  /** The Review section, in short or whole as the detail asks: project id, identity under review, settings, changed specs, agent review, what the lock needs (empty when unreadable). */
   review?: string;
   /** The Network line (empty when nothing to say). */
   network: string;
@@ -144,7 +144,7 @@ export function summarizeStatus(p: StatusPieces): string {
   return `${p.banner}${p.family}${out.join('\n')}\n${body.join('\n')}\n\nwairon ${p.version}\n`;
 }
 
-/** The answer for the detail asked for. */
+/** The answer for the detail asked for; `review` is the summary, its Review section composed whole by the caller. */
 export function statusAnswer(detail: StatusDetail, p: StatusPieces): string {
   return detail === 'full' ? fullStatus(p) : summarizeStatus(p);
 }

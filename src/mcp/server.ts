@@ -80,6 +80,7 @@ import {
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
+  findingBlocks,
   loadRegistry,
   resolveDomains,
   loadProjectVariants,
@@ -122,7 +123,7 @@ import type { CheckpointAction } from '../models/history.js';
 import { releaseKeyId } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
-import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
+import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads, withoutRepeats } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import { useLiveThreads } from '../utils/lock-holder.js';
@@ -133,7 +134,7 @@ import { ProjectThreadPortal } from './shared/thread-portal.js';
 import { handleConnection } from './shared/listener.js';
 import type { McpServerFactory, ProjectThreadData, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
-import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
+import type { FindingSeverity, MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
 import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
 import type { ExportUse } from '../models/exports.js';
@@ -1488,10 +1489,17 @@ const reviewReportSchema = z.object({
   codeNotExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids the change touches whose code you did not read'),
 });
 
-function reportLines(report: ReviewReport | undefined): string[] {
+/** The latest agent review's report: whole, or, in the summary, each finding that blocks and how much else it holds. */
+function reportLines(report: ReviewReport | undefined, whole: boolean, gate: FindingSeverity): string[] {
   if (!report) return [];
   const lines: string[] = [];
   const indent = '  ';
+  if (!whole) {
+    const blocking = report.findings.map((f, i) => ({ f, i })).filter(({ f }) => findingBlocks(f, gate));
+    if (blocking.length > 0) lines.push(`${indent}Blocking (${blocking.length}):`, ...blocking.map(({ f, i }) => `${indent}- ${findingLine(f, i)}`));
+    lines.push(`${indent}Its report holds ${report.findings.length - blocking.length}${blocking.length > 0 ? ' more' : ''} finding(s) that do not block, ${report.checked.length} claim(s) checked and ${report.unchecked.length} unchecked: sdd_get_status with \`detail: review\` lists them.`);
+    return lines;
+  }
   lines.push(`${indent}Findings (${report.findings.length}; a finding repeated unchanged keeps the human's ruling, and a reviewer never sends one):`);
   report.findings.forEach((f, i) => lines.push(`${indent}- ${findingLine(f, i)}`));
   lines.push(`${indent}Checked (${report.checked.length}):`);
@@ -1507,7 +1515,7 @@ function reportLines(report: ReviewReport | undefined): string[] {
  * getStatus step 11: the review series with agent review on: the round owed and what it reads, the specs
  * changed since the latest round, its rounds against the cap, why it stopped, and its ledger by id.
  */
-function seriesLines(series: SeriesState | undefined): string[] {
+function seriesLines(series: SeriesState | undefined, whole: boolean): string[] {
   if (!series) return [];
   const lines = [`- Review series (since the last lock): ${series.rounds} of ${series.cap} round(s)`];
   if (series.stopped !== undefined) {
@@ -1516,14 +1524,20 @@ function seriesLines(series: SeriesState | undefined): string[] {
     lines.push(`  Round owed: ${roundReads(series.next)}.`);
   }
   if (series.changedSinceRound.length > 0) lines.push(`  Changed since the latest round: ${series.changedSinceRound.join(', ')}`);
-  if (series.ledger.length > 0) {
+  const open = series.ledger.filter((entry) => entry.status === 'open');
+  if (!whole && series.ledger.length > 0) {
+    lines.push(`  Ledger: ${open.length} open of ${series.ledger.length} (\`detail: review\` lists every one)${open.length > 0 ? ':' : ''}`, ...open.map((entry) => `  ${ledgerLine(entry)}`));
+  } else if (series.ledger.length > 0) {
     lines.push(`  Ledger (${series.ledger.length}; continue an open finding by its id, send a claim found false again with the id it had as a recurrence, never report a settled one anew):`);
     for (const entry of series.ledger) lines.push(`  ${ledgerLine(entry)}`);
   }
   return lines;
 }
 
-export function reviewSection(withFields = true): string {
+/** The Review section of the status: `summary` in short, `review` with the report and the ledger whole, `full` with each changed spec's fields too. */
+export function reviewSection(detail: StatusDetail = 'full'): string {
+  const withFields = detail === 'full';
+  const whole = detail !== 'summary';
   try {
     const config = loadProjectConfig();
     const id = config ? effectiveProjectId(config) : null;
@@ -1563,11 +1577,11 @@ export function reviewSection(withFields = true): string {
       const moved = readiness.agentReview ? '' : ` (of an earlier design: the design moved after it, at ${review.at})`;
       const round = review.round !== undefined ? `, round ${review.round}${review.kind ? ` (${review.kind})` : ''}` : '';
       lines.push(`- Agent review: ${review.verdict} (derived against the review gate ${s.reviewGate}) by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${round}${moved}`);
-      lines.push(...reportLines(review.report));
+      lines.push(...reportLines(review.report, whole, s.reviewGate));
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
     }
-    lines.push(...seriesLines(readiness.series));
+    lines.push(...seriesLines(readiness.series, whole));
     if (readiness.locked) {
       lines.push(`- Locked: this design is locked, ${readiness.locked}; no review or approval is owed for it.`);
     } else {
@@ -1775,7 +1789,7 @@ const findReferencesOutput = {
 
 const getStatusOutput = {
   validatorVersion: z.string().describe('The wairon release of the running server process (StatusReport.validatorVersion), so a reading can be dated and a stale server told from a current one.'),
-  detail: z.enum(['summary', 'full']).optional().describe('Which cut this answer is: summary (the default) or full'),
+  detail: z.enum(['summary', 'review', 'full']).optional().describe('Which cut this answer is: summary (the default), review or full'),
   report: z.string().describe('The status answer of the detail asked for, exactly the text block: for full the tree with its completeness, the approval verdict, any banner and the Externals section; for summary the verdict, the counts and any finding the report itself carries (status does not validate: sdd_validate_tree lists the findings). A client that reads only the structured content would otherwise see nothing but the release.'),
   olderServer: olderServerOutput,
   ...staleServerOutput,
@@ -4433,16 +4447,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ subsystem?: string; recursive?: boolean; detail?: StatusDetail }>(server,
     'sdd_get_status',
     {
-      description: 'Get the status of the SDD spec tree. Answers a SUMMARY by default: the approval verdict, the counts per subsystem (members as projects), any Externals section and the Network line. Status does not validate: sdd_validate_tree lists the findings. Pass detail: full for the whole per-spec tree with its completeness, and sdd_search_specs to look one spec up. Supports scoping and recursion controls. The structured content carries the answer (the text block, as `report`), the `detail` it is, and validatorVersion, the wairon release of the running server; the text ends with `wairon <version>`.',
+      description: 'Get the status of the SDD spec tree. Answers a SUMMARY by default: the approval verdict, the counts per subsystem (members as projects), any Externals section and the Network line. Status does not validate: sdd_validate_tree lists the findings. Pass detail: review as a reviewer, for the last agent review\'s whole report and the ledger, detail: full for the whole per-spec tree with its completeness, and sdd_search_specs to look one spec up. Supports scoping and recursion controls. The structured content carries the answer (the text block, as `report`), the `detail` it is, and validatorVersion, the wairon release of the running server; the text ends with `wairon <version>`.',
       inputSchema: {
         subsystem: z.string().optional().describe('Only show status for the specified subsystem'),
         recursive: z.boolean().optional().describe('Whether to descend into the members this project declares (default: true)'),
-        detail: z.enum(['summary', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, what to read next (sdd_validate_tree for the findings). full: the whole report, as `wairon status` prints it'),
+        detail: z.enum(['summary', 'review', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, what blocks the lock, what to read next (sdd_validate_tree for the findings). review: the summary with the last agent review\'s whole report and ledger, which a reviewer reads first. full: the whole report, as `wairon status` prints it'),
       },
       outputSchema: getStatusOutput,
     },
     ({ subsystem, recursive, detail }) => {
-      const asked: StatusDetail = detail === 'full' ? 'full' : 'summary';
+      const asked: StatusDetail = detail ?? 'summary';
       // The tool's flag at the edge: recursive false is a member depth of 0, the default every level.
       const memberDepth = recursive === false ? 0 : undefined;
       // Step 1: the pending-transaction banner, led in the answer so an agent
@@ -4495,7 +4509,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
+        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked), version: report.validatorVersion, failed: report.failed === true });
         // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
         const text = options.hostedTools && !options.localDev ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
@@ -5040,7 +5054,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ agentId }) => {
       try {
         // The brief carries the practices this session picked.
-        return json(composeAgentBrief(agentId, sessionPractices.entries()));
+        return json(withoutRepeats(composeAgentBrief(agentId, sessionPractices.entries())));
       } catch (e) {
         return errText(String(e));
       }

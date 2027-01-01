@@ -486,7 +486,9 @@ export function codeReadingOf(codeModel: CodeModel, unrouted: readonly UnroutedP
   const by = compiler ? ` with TypeScript ${compiler.version} (${compiler.source === 'project' ? 'the project\'s own' : 'wairon\'s own copy'})` : '';
   const head = grade === 'exact'
     ? `Code read at grade exact${by}`
-    : `Code read at grade ${grade} (the weakest file's${weakestFilesNote(analyzed, grade)})${exact ? `; its exact-grade files${by}` : ''}`;
+    : exact
+      ? `Code read at grade exact${by}, but for ${analyzed.filter((f) => f.analysisGrade !== 'exact').length} of ${analyzed.length} file(s), the weakest at grade ${grade}${weakestFilesNote(analyzed, grade)}`
+      : `Code read at grade ${grade} (the weakest file's${weakestFilesNote(analyzed, grade)})`;
   const byLanguage = new Map<string, SourceFileFacts[]>();
   for (const f of analyzed) {
     const language = f.language ?? 'unknown';

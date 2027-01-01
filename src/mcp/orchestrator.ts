@@ -372,6 +372,16 @@ function listAgentBriefResources(): { uri: string; name: string; description: st
   }
 }
 
+/** mcp_orchestrator.getAgentBrief step 2: the brief without the variant guidance and the type mapping its instructions carry already. */
+export function withoutRepeats(brief: AgentBrief): AgentBrief {
+  const { variantGuidance, typeMapping, ...rest } = brief;
+  return {
+    ...rest,
+    ...(variantGuidance && !brief.instructions.includes(variantGuidance.trim()) ? { variantGuidance } : {}),
+    ...(typeMapping && !typeMapping.every((line) => brief.instructions.includes(line)) ? { typeMapping } : {}),
+  };
+}
+
 /** Render an AgentBrief as the wairon-agent:// resource's markdown content. */
 function renderAgentBriefMarkdown(brief: AgentBrief): string {
   const lines = [

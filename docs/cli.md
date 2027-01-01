@@ -120,8 +120,9 @@ warnings as errors (notices are printed and counted, never fatal).
   more not shown") and a per-code total follows. `--all` prints every finding.
 - `--subsystem <id>` validates one subsystem.
 - It ends with one **code-reading line**, the same sentence `sdd_validate_tree`
-  carries in its hint: the analysis grade the code was read at (the weakest any
-  file got — see `wairon lock` for the grades) and, at `exact`, the TypeScript
+  carries in its hint: the analysis grade the code was read at (`exact` when
+  any file was read so, naming the files read weaker; else the weakest any file got —
+  see `wairon lock` for the grades) and, at `exact`, the TypeScript
   compiler that read it — `Code read at grade exact with TypeScript 5.9.3
   (wairon's own copy)` on a project with TypeScript 7 or none, `(the project's
   own)` on TypeScript 5 or 6 — or `Code: none read yet` before any file the design
