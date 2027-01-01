@@ -226,7 +226,7 @@ From `wairon upgrade` until a lock records a new approval, status calls no chang
   - **Portal reads:** a Portal reading a Repository or an Index directly is `PORTAL_READ_SHORTCUT`, a warning that a reasoned `lint.allow` accepts. The recommended shape is a read Orchestrator between the Portal and the data. Such an Orchestrator is never reported as a `REMOVABLE_FORWARDER`, since the Portal could not make the call itself without the shortcut.
 
 - **Authoring tools report what a write brings.**
-  - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. Every write result says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices.
+  - A dry run rehearses the whole design validate on a copy and lists the findings the write would bring. The result of an add, an update or a deletion says whether its findings were checked (`findingsChecked`), and lists warnings apart from notices. A rename is not rehearsed: its dry run names what it would move, rewrite and break, so validate after it.
   - The copy holds every project the real check reads: members, siblings, a parent and a shared catalogue folder, on another drive too. It is judged with your project's own rules, project type and packs, so a dry run names what `wairon validate` will name. Nothing in it is linked, so a dry run never writes to a real file.
   - Moving a component, a type or a method is refused when it could not be rehearsed. Every other write goes on and says that its findings were not checked, a deletion included.
   - A write that changes a method's parameters or returns lists the calling specs and code sites to review.
