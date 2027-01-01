@@ -188,9 +188,9 @@ export class ScopedTransport implements Transport {
   close(): Promise<void> { return this.inner.close(); }
   setProtocolVersion(version: string): void { this.inner.setProtocolVersion?.(version); }
 
-  /** Whether a message is the client's answer to one of the roots/list requests, which is then no longer waited for. */
+  /** Whether a message is the client's answer to one of the roots/list requests, which is then no longer waited for. A line can hold any JSON value, `null` too. */
   private answersRoots(message: JSONRPCMessage): boolean {
-    const m = message as { id?: unknown; method?: unknown };
+    const m = (message ?? {}) as { id?: unknown; method?: unknown };
     return m.method === undefined && m.id !== undefined && this.rootsAsked.delete(JSON.stringify(m.id));
   }
 }

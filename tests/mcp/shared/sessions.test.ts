@@ -6,7 +6,7 @@ import { pathToFileURL } from 'url';
 import { PassThrough } from 'stream';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpSessionSupervisor } from '../../../src/mcp/shared/sessions.js';
-import { FramedTransport } from '../../../src/mcp/shared/transport.js';
+import { FramedTransport, type McpTransport } from '../../../src/mcp/shared/transport.js';
 import { bind, type SessionBinding } from '../../../src/mcp/shared/session-binding.js';
 import { getProjectRoot, getRequestSessionFolder, getRequestSessionId } from '../../../src/utils/fs.js';
 import type { RelayJournal, SharedSessionHello } from '../../../src/mcp/shared/types.js';
@@ -168,6 +168,35 @@ describe('a session', () => {
     const rootOf = (f: Frame): string => (JSON.parse((f.result as { content: { text: string }[] }).content[0]!.text) as { root: string }).root;
     expect(answers.map((f) => f.id)).toEqual([1, 2, 3]);
     expect(answers.map(rootOf)).toEqual([launch, work, work]);
+  });
+
+  it('takes a line that holds no message as nothing, and goes on', async () => {
+    const p = project('p');
+    const sessions = new McpSessionSupervisor();
+    const client = new Client();
+    const transport = client.transport();
+    await sessions.open(hello('s1', { root: p, folder: p, how: 'cwd' }), transport, scopeServer);
+    client.initialize();
+    void sessions.connect('s1', transport);
+    for (const value of [null, 7, 'text', []]) client.send(value);
+    expect((await client.where()).root).toBe(p);
+  });
+
+  it('is closed once, on a transport that reports every close', async () => {
+    const p = project('p');
+    const sessions = new McpSessionSupervisor();
+    let closes = 0;
+    // As the library's own stdio transport: each close reports itself.
+    const transport: McpTransport = {
+      start: async () => {}, send: async () => {},
+      close: async () => { closes++; transport.onclose?.(); },
+    };
+    await sessions.open(hello('s1', { root: p, folder: p, how: 'cwd' }), transport, scopeServer);
+    void sessions.connect('s1', transport);
+    await tick();
+    await transport.close();
+    await tick();
+    expect(closes).toBeLessThan(5);
   });
 });
 

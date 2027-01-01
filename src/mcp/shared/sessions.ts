@@ -54,10 +54,10 @@ export class McpSessionSupervisor {
     // Steps 1, 5: only the connection the session holds now; an older one, which a reconnect took over, is ignored.
     const held = this.live.get(sessionId);
     if (!held || held.transport !== transport) return;
-    // Steps 2-3: its Actor closed, and no longer counted from this moment on.
-    const closed = held.actor.close();
+    // Step 2: no longer counted from here on: closing the Actor closes its transport, which reports it here once more.
     this.live.delete(sessionId);
-    await closed;
+    // Step 3.
+    await held.actor.close();
     // Step 4.
   }
 
