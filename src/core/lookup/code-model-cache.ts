@@ -10,8 +10,8 @@ import type { RootRelease } from '../../utils/root-release.js';
  */
 const held = new Map<string, CachedCodeModel>();
 
-/** How many roots are held at most: a large family fits, and the roots of rehearsals, thrown away after one run, do not pile up. */
-export const HELD_ROOTS = 32;
+/** How many roots are held at most: a large family fits, a heap of such models does not overflow, and the roots of rehearsals, thrown away after one run, do not pile up. */
+export const HELD_ROOTS = 16;
 
 /** The entry held under the root, made the one read last, or null when nothing is held for it. */
 export function get(root: string): CachedCodeModel | null {
