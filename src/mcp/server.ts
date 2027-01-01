@@ -493,6 +493,9 @@ function jsonStructured(value: object): CallToolResult {
   return structured(JSON.stringify(value, null, 2), value);
 }
 
+/** What the answer's text tells the agent to know or do next and no other field carries, for a client that shows its agent the structured answer only. */
+const messageOutput = { message: z.string().optional().describe('What to know or do next, where no other field says it.') };
+
 /**
  * The stale-build warning as a FIELD, so the guard survives an agent moving to
  * structured reading. The banner below is appended to the text block; a reader
@@ -733,6 +736,7 @@ const flowExplanationOutput = {
 const networkDeclarationOutput = {
   written: z.boolean().describe('Whether .wai/project.yaml changed: false when it already read that way.'),
   declared: z.boolean().describe('Whether the project now declares a network.'),
+  ...messageOutput,
   ...staleServerOutput,
 };
 
@@ -816,6 +820,9 @@ function renderChangeReport(report: SpecChangeReport, searched?: boolean): strin
   return lines.join('\n');
 }
 
+/** What an answer about consumers says when it looked in the family alone. */
+const CONSUMERS_UNSEARCHED = 'No consumer in this family uses it; consumers outside it were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.';
+
 /**
  * The public names a removal takes something away from, and the consumers it
  * breaks there — the block a rename's dry run has always carried, for a delete
@@ -831,7 +838,7 @@ function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray
   if (breaks.length === 0) {
     // Said once: an unsearched answer is about the family alone, and says how to look further.
     lines.push(searched === false
-      ? 'No consumer in this family uses it; consumers outside it were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.'
+      ? CONSUMERS_UNSEARCHED
       : 'No consumer in reach uses it (the family, and the searched folders when `search` names any).');
     return lines;
   }
@@ -1067,17 +1074,22 @@ const findingsCheckedOutput = z.boolean().optional().describe(
   'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this write brings were not checked (a real write rehearses only when it touches an abstraction, or the rehearsal failed): run sdd_validate_tree.',
 );
 
-/** What an unchecked write says beside `findingsChecked: false`, for a client that shows its agent the structured answer only. */
-const findingsNoteOutput = z.string().optional().describe('Present when findingsChecked is false: that this is normal for a real write, and what to run.');
-
 /** What a write whose findings were not checked says of them, in the text and in the structured answer alike. */
 function findingsNote(dryRun: boolean): string {
   return `the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`;
 }
 
-/** A write's report as its structured answer: with the note when its findings were not checked. */
-function withFindingsNote<T extends { findingsChecked?: boolean; dryRun?: boolean }>(report: T): T & { findingsNote?: string } {
-  return report.findingsChecked === false ? { ...report, findingsNote: `Not an error: ${findingsNote(report.dryRun === true)}` } : report;
+/** What a deletion whose rehearsal failed says of its findings. */
+const DELETION_UNCHECKED = 'The findings this deletion leaves in the tree were not checked (it could not be rehearsed); run sdd_validate_tree to see them.';
+
+/** What a write's answer says beside its data: that its findings were not checked, and that consumers of what it removed were looked for in this family alone. */
+function writeMessage(report: { findingsChecked?: boolean; dryRun?: boolean; published?: ReadonlyArray<ExportUse>; breaks?: ReadonlyArray<ExternalConsumer> }, searched?: boolean, more: string[] = []): string | undefined {
+  const said = [
+    ...(report.findingsChecked === false ? [`Not an error: ${findingsNote(report.dryRun === true)}`] : []),
+    ...((report.published ?? []).length > 0 && (report.breaks ?? []).length === 0 && searched === false ? [CONSUMERS_UNSEARCHED] : []),
+    ...more,
+  ];
+  return said.length > 0 ? said.join(' ') : undefined;
 }
 
 /** The findings a write touching an abstraction brings: information, never a refusal. */
@@ -1146,9 +1158,9 @@ const specWriteReceiptOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
-  findingsNote: findingsNoteOutput,
+  ...messageOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecWriteReceipt | 'findingsNote' | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecWriteReceipt | 'message' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * A create's answer: the sentence it has always given, with the NOTICE block
@@ -1162,7 +1174,7 @@ function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResu
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, withFindingsNote(receipt));
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt, writeMessage(receipt));
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1192,6 +1204,7 @@ const specDeletionOutput = {
   released: z.array(z.object({ kind: z.string(), id: z.string(), position: z.string(), target: z.object({ kind: z.string(), id: z.string() }) })).optional().describe(
     'Each `owns` entry naming a removed spec that the deletion dropped from its owner (would drop, on a dry run): never dangling, never a refusal.',
   ),
+  ...messageOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecDeletion | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -1301,9 +1314,9 @@ const specChangeReportOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
-  findingsNote: findingsNoteOutput,
+  ...messageOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecChangeReport | 'findingsNote' | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecChangeReport | 'message' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * sdd_get_status' Network line (mcp_orchestrator getStatus step 4): whether
@@ -1617,6 +1630,7 @@ const memberCreationOutput = {
   as: z.string().describe('part | project: what was created (a part by default).'),
   storage: z.string().describe('contained | path | git: where its files live.'),
   commit: z.string().optional().describe('git: the commit the member was pinned at.'),
+  ...messageOutput,
   ...staleServerOutput,
 };
 
@@ -2870,6 +2884,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         return structured(
           `${dryRun === true ? 'DRY RUN — nothing was written. Would update' : 'Updated'} public interfaces for subsystem "${subsystem}" (${publicInterfaces.length} ${publicInterfaces.length === 1 ? 'entry' : 'entries'}).\n${renderChangeReport(report)}${unpublishedBlock}${danglingBlock}`,
           report,
+          writeMessage(report, undefined, [`${unpublishedBlock}${danglingBlock}`.trim()].filter((said) => said !== '')),
         );
       } catch (e) {
         return errMessage(e);
@@ -2914,7 +2929,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             : ` It is set up for its own sessions (${files.join(', ')}): a session opened in that folder designs it.`;
         // Step 4: a folder created beside the project is said first, never left to be found.
         const created = createdOutside ? `Created a new folder OUTSIDE this project, at ${dir} (beside ${root}). ` : '';
-        return structured(`${created}Added the ${creation.as} "${alias}" at ${source}${creation.commit ? ` (pinned at ${creation.commit})` : ''}, declared in project.yaml \`members\`.${next}${sessions}`, creation);
+        return structured(`${created}Added the ${creation.as} "${alias}" at ${source}${creation.commit ? ` (pinned at ${creation.commit})` : ''}, declared in project.yaml \`members\`.${next}${sessions}`, creation, `${created}${next.trim()}${sessions}`);
       } catch (e) {
         return errText(String(e));
       }
@@ -3751,7 +3766,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // Step 7: the change report.
         return structured(
           `${dryRun ? 'Would bind' : 'Bound'} ${bound.length} endpoint(s) on "${interfaceId}": ${bound.join(', ')}.\n${renderChangeReport(report)}`,
-          withFindingsNote(report),
+          report,
+          writeMessage(report),
         );
       } catch (e) {
         return errMessage(e);
@@ -4342,7 +4358,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const breaks = consumers.map((c) => narrowedToUses(c, deletion.published)).filter((c): c is ExternalConsumer => c !== null);
         const answer = breaks.length > 0 ? { ...deletion, breaks } : deletion;
         // Step 4.
-        return structured(renderDeletion(answer, (search ?? []).length > 0), answer);
+        return structured(renderDeletion(answer, (search ?? []).length > 0), answer, writeMessage({ ...answer, findingsChecked: undefined }, (search ?? []).length > 0,
+          answer.findingsChecked === false ? [DELETION_UNCHECKED] : []));
       } catch (e) {
         return errText(String(e));
       }
@@ -4406,7 +4423,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         if (implementedNames.size > 0 && !searched && !(report.published ?? []).length) {
           report.notices.push(`Consumers implementing ${[...implementedNames].join(', ')} outside this family were not searched: pass search (a folder holding sibling checkouts) to name them.`);
         }
-        return structured(renderChangeReport(report, removes ? searched : undefined), withFindingsNote(report));
+        return structured(renderChangeReport(report, removes ? searched : undefined), report, writeMessage(report, removes ? searched : undefined));
       } catch (e) {
         return errText(String(e));
       }
@@ -4803,7 +4820,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const text = declared
           ? (written ? `Declared this project's network${description ? ` ("${description}")` : ''}. Run sdd_validate_tree: the network rules now judge the design. The human re-locks once it validates.` : 'This project already declares that network: nothing was written.')
           : (written ? 'Removed this project\'s network declaration. Run sdd_validate_tree; the human re-locks.' : 'This project declares no network: nothing was removed.');
-        return structured(text, { written, declared });
+        return structured(text, { written, declared }, text);
       } catch (e) {
         return errMessage(e);
       }
@@ -4826,6 +4843,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, ...change }) => {
       try {
         const revision = reviseProjectRules(change, dryRun ?? false);
+        const next = revision.wrote ? 'The rules are part of the approval: the human re-locks. Run sdd_validate_tree.' : undefined;
         const lowered = revision.lowered.map((l) => `${l.code}: ${l.from} -> ${l.to} (${l.why ?? 'no reason'})`);
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The rules already read that way: nothing was written.')
@@ -4833,10 +4851,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const text = [
           head,
           lowered.length > 0 ? `Lowered below their default (every run reports each as RULE_LOWERED with its reason): ${lowered.join('; ')}.` : 'No rule was newly lowered.',
-          revision.wrote ? 'The rules are part of the approval: the human re-locks. Run sdd_validate_tree.' : '',
+          next ?? '',
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].filter((line) => line !== '').join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4865,16 +4883,17 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, ...change }) => {
       try {
         const revision = reviseProjectDebt(change, dryRun ?? false);
+        const next = 'Run sdd_validate_tree: it names a unit a carried finding reports that its entry does not list, and an entry that stopped applying.';
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The register already reads that way: nothing was written.')
           : 'Wrote the debt register to .wai/project.yaml.';
         const text = [
           head,
           `The register held ${revision.before.length} reason group${revision.before.length === 1 ? '' : 's'} and now holds ${revision.after.length}.`,
-          'Run sdd_validate_tree: it names a unit a carried finding reports that its entry does not list, and an entry that stopped applying.',
+          next,
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4905,19 +4924,20 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, search, ...change }) => {
       try {
         const revision = reviseProjectSettings(change, dryRun ?? false, search);
+        const next = revision.approvalMoves.length > 0
+          ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
+          : 'The change moves nothing the lock approves.';
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The configuration already reads that way: nothing was written.')
           : 'Wrote the project settings to .wai/project.yaml.';
         const text = [
           head,
-          revision.approvalMoves.length > 0
-            ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
-            : 'The change moves nothing the lock approves.',
+          next,
           ...(revision.stageNotes ?? []),
           ...(revision.strandedConsumers?.length ? [`Stranded consumers (${revision.strandedConsumers.length}): ${revision.strandedConsumers.map((c) => `${c.project} (${c.alias}, stage ${c.stage}) at ${c.directory}`).join('; ')}.`] : []),
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4937,15 +4957,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ alias, description, dryRun }) => {
       try {
         const change = reviseMember(alias, description, dryRun ?? false);
+        const next = 'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.';
         const head = !change.written
           ? (dryRun ? 'Dry run: nothing was written.' : 'The description already reads that way: nothing was written.')
           : `Wrote the description of "${alias}" to .wai/project.yaml.`;
         const text = [
           head,
-          'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.',
+          next,
           JSON.stringify({ before: change.before ?? null, after: change.after ?? null }, null, 2),
         ].join('\n');
-        return structured(text, { ...change, approvalMoves: [] });
+        return structured(text, { ...change, approvalMoves: [] }, next);
       } catch (e) {
         return errMessage(e);
       }

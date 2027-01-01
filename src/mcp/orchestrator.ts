@@ -144,31 +144,33 @@ export async function awaitReview(
     // Step 8: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
     const ignored = ignoredLines(readiness);
     if (readiness.ready) {
-      return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readinessAnswer(readiness));
+      const next = 'The design as it stands is approved: call sdd_lock now.';
+      return structured([next, ...ignored].join('\n'), readinessAnswer(readiness), next);
     }
     if (seriesStoppedOnChanges(readiness)) {
       // The stop sentence leads the readiness: why it stopped, and that the agent brings the ledger instead of starting another reviewer.
       const ledger = readiness.series?.ledger ?? [];
+      const next = 'The review series stopped converging, so the wait answers at once: only the human can say how to go on.';
       return structured([
-        'The review series stopped converging, so the wait answers at once: only the human can say how to go on.',
+        next,
         ...readiness.missing.map((m) => `- ${m}`),
         ...ignored,
         ...(ledger.length > 0 ? [`The ledger to bring to the human (${ledger.length} finding(s)):`, ...ledger.map(ledgerLine)] : []),
-      ].join('\n'), readinessAnswer(readiness));
+      ].join('\n'), readinessAnswer(readiness), `${next} Bring them the ledger, and start no other reviewer.`);
     }
     if (timeoutSeconds <= 0) {
       return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readinessAnswer(readiness));
     }
     // A timed-out wait is a normal outcome: the session hands the next step to the human and ends its turn.
     const capped = asked > AWAIT_REVIEW_MAX_SECONDS ? ` (${asked} were asked; one call waits at most ${AWAIT_REVIEW_MAX_SECONDS})` : '';
+    const next = `end your turn. When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`;
     const lines = [
       `Not approved yet: the design is not ready to lock (waited ${timeoutSeconds} seconds${capped}). A wait that ends unapproved is a normal outcome; it is bounded so this session is never stuck. Still missing:`,
       ...readiness.missing.map((m) => `- ${m}`),
       ...ignored,
-      'Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then end your turn. '
-        + `When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`,
+      `Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then ${next}`,
     ];
-    return structured(lines.join('\n'), readinessAnswer(readiness));
+    return structured(lines.join('\n'), readinessAnswer(readiness), `Not approved yet, which is a normal outcome. Make sure the human has your summary and how to approve it (missing), then ${next}`);
   } catch (e) {
     return errMessage(e);
   }
@@ -316,7 +318,7 @@ export async function lockDesign(client: string, session: string, run?: LockRunn
                 : answer.routed
                 ? 'Not locked: the hosted instance this checkout is attached to refused the lock; its answer follows. Nothing was recorded here.'
                 : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
-    return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+    return structured(answer.output ? `${head}\n${answer.output}` : head, answer, head);
   } catch (e) {
     return errMessage(e);
   }

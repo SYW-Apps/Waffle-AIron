@@ -145,7 +145,7 @@ describe('the tools answer with data, and still with the same sentence', () => {
       // A real write touching no abstraction is not rehearsed: its findings were not checked.
       findingsChecked: false,
       // Said in the data too: some clients show their agent nothing else.
-      findingsNote: expect.stringMatching(/^Not an error: .*run sdd_validate_tree/),
+      message: expect.stringMatching(/^Not an error: .*run sdd_validate_tree/),
     });
   }, 60_000);
 
