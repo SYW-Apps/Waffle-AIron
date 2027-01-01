@@ -39,8 +39,9 @@ function runStatus(cwd: string): Promise<CliResult> {
         timeout: 120_000,
         maxBuffer: 16 * 1024 * 1024,
         // The FORCE_COLOR=1 case, decided at import time in a real terminal:
-        // the colours are part of what must not have changed.
-        env: { ...process.env, FORCE_COLOR: '1' },
+        // the colours are part of what must not have changed. A NO_COLOR of the
+        // shell running the tests would make Node warn on stderr about the pair.
+        env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
       },
       (error, stdout, stderr) => {
         const code = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
