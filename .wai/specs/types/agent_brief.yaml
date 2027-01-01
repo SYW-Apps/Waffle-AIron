@@ -53,7 +53,8 @@ fields:
     type: string
     description: >-
       The rendered variant-implementation guidance for the agent's variant-tagged components, also
-      folded into instructions; carried structurally for programmatic consumers.
+      folded into instructions; carried structurally for programmatic consumers, and left out of the
+      sdd_get_agent_brief answer when the instructions carry it.
     optional: true
   - name: root
     type: string
@@ -80,8 +81,9 @@ fields:
       wire spellings that those contracts reach, transitively through their types' fields: the type,
       what it holds and its wire form (as, grammar, regex, time zone, bool spellings, an open
       value's format, example; for an enum each value with its wire spelling), so every language's
-      code writes the same wire. Also folded into instructions. Absent when the agent implements
-      nothing, or when no dialect is shipped for that language and no wire rule is reached.
+      code writes the same wire. Also folded into instructions, and left out of the
+      sdd_get_agent_brief answer when they carry it. Absent when the agent implements nothing, or
+      when no dialect is shipped for that language and no wire rule is reached.
     optional: true
   - name: codeFence
     type: list<string>
@@ -121,4 +123,4 @@ fields:
 methods: []
 sourcePath: src/models/agent.ts
 createdAt: '2026-08-08T11:11:36.097Z'
-updatedAt: '2026-12-31T16:27:34.465Z'
+updatedAt: '2027-01-01T23:44:36.171Z'
