@@ -7,12 +7,13 @@ description: >-
   each other's. Known limit: a session's tools run on the JS thread the session is served on — its
   own process, or its project's thread in the shared wairon — and a spec read, a dry run and a write
   that waits for a tree lock another process holds (at most about 60 s, src/core/spec-files.ts) run
-  there synchronously (a validation, a family's too, runs on the validation thread, but two parts of
-  one do not: what the family root says about a member validated on its own, which sdd_validate_tree
-  adds as advisory findings, and the two gates sdd_pack_impact compares), so the other sessions of
-  the same project wait meanwhile. In a process of its own a session holds no other but at the tree
-  lock: that is the price of reading a project once for all its sessions. No other project waits,
-  and the shared wairon's main thread, which answers the relays, never does.
+  there synchronously (a validation, a family's too, runs on the validation thread, but what
+  sdd_validate_tree adds beside the gate does not: the advisory comparison of the externals with
+  their live producers, and what the family root says about a member validated on its own; nor do
+  the two gates sdd_pack_impact compares), so the other sessions of the same project wait meanwhile.
+  In a process of its own a session holds no other but at the tree lock: that is the price of
+  reading a project once for all its sessions. No other project waits, and the shared wairon's main
+  thread, which answers the relays, never does.
 component: mcp_session
 methods:
   - name: open
@@ -77,4 +78,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T16:38:45.632Z'
+updatedAt: '2027-01-01T16:57:01.540Z'

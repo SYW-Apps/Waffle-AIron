@@ -31,14 +31,14 @@ methods:
   - name: follow
     narrative:
       - stepNumber: 1
-        description: Read each root as the folder its file:// URI names on this machine
+        description: Turn each root's file:// URI into a path of this machine; the folder need not exist
         type: local
       - stepNumber: 2
-        description: Did the client name folders, and nothing else?
+        description: Did the client name roots that are all paths here?
         type: branch
         condition: >-
-          there is at least one root, every root starts with file://, and each names a folder this
-          machine can read
+          there is at least one root, every root starts with file://, and each URI can be turned
+          into a path on this machine
         onFalseStep: 8
       - stepNumber: 3
         description: Look for the first that holds a tree
@@ -72,9 +72,10 @@ methods:
       - stepNumber: 8
         description: >-
           Answer the binding as it is: no roots, a root that does not start with file:// (the
-          protocol library refuses such an answer whole), or one that names no folder here
+          protocol library refuses such an answer whole), or a URI that is no path here (one of
+          another platform)
         type: return
         outcome: unchanged
 status: complete
 createdAt: '2027-01-01T13:46:32.362Z'
-updatedAt: '2027-01-01T16:37:52.448Z'
+updatedAt: '2027-01-01T16:56:50.118Z'

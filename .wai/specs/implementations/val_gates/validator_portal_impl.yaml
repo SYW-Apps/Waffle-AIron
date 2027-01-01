@@ -212,7 +212,10 @@ methods:
         targetMethod: run
         detach: true
       - stepNumber: 2
-        description: Start the owner's gate after it without waiting, ignoring a failure
+        description: >-
+          Once that one answered, start the owner's gate, again without waiting and ignoring a
+          failure: not before, so a page that asks for the as-complete gate meanwhile waits for the
+          one run only. After a failure, a stop of the thread included, nothing more is started
         type: call
         targetComponent: validation_runner
         targetMethod: run
@@ -306,4 +309,4 @@ methods:
         outcome: whether it waited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T16:37:34.487Z'
+updatedAt: '2027-01-01T16:56:52.152Z'

@@ -221,8 +221,9 @@ methods:
       loads the relay for every `wairon mcp serve`, whatever shared mode is, built or run from
       source, so this module and the CLI program are not loaded for it; this method is the modelled
       route of that command, whose links only forward. The process runs until stdin ends and then
-      ends: for a session served here, the requests in flight are not answered once stdin ends, and
-      the process exits with code 0 after its CLI child runs and validations settled.
+      ends: for a session served here, once stdin ends, the process exits with code 0 after its CLI
+      child runs and the validations its calls wait for settled; a request in flight that waits for
+      neither is not answered.
     calls:
       - mcp_hosting_portal.serveStdio
     symbol: runMcpServe
@@ -288,4 +289,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2027-01-01T16:38:29.565Z'
+updatedAt: '2027-01-01T16:57:25.651Z'

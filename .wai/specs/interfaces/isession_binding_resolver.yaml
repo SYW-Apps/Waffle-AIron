@@ -29,10 +29,10 @@ methods:
       project it is bound to. The session folder becomes the first root, whether or not it holds a
       tree. Every root has to start with file://, as the protocol library asks: roots of which any
       does not leave the binding as it is, as that library refuses such an answer whole. So do no
-      roots at all, and a root that names no folder this machine can read (a file:// URI of another
-      platform).
+      roots at all, and a root whose URI cannot be turned into a path on this machine (one of
+      another platform). A folder need not exist to be taken as the session folder.
     signatureFrom: roots_follower
     effect: io
 status: complete
 createdAt: '2027-01-01T13:46:31.606Z'
-updatedAt: '2027-01-01T16:08:52.905Z'
+updatedAt: '2027-01-01T16:56:59.340Z'

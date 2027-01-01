@@ -101,10 +101,10 @@ methods:
       EPIPE guard on stdout and stderr is serveHere's, installed before anything opens. It closes no
       session and drains nothing: the transport and the protocol library's state go with the
       process. Why that is safe: every spec write runs synchronously under the tree lock
-      (underTreeLock refuses a handler that answers a promise, src/mcp/server.ts:2202-2220), and the
-      stdin event fires on the one JS thread, so no synchronous handler is mid-run when it fires;
-      the only work that can be cut is an async CLI child run through runAsync (sdd_lock's `wairon
-      lock`, promote, checkpoint and reset) and a call that writes after its validation has answered
+      (underTreeLock in src/mcp/server.ts refuses a handler that answers a promise), and the stdin
+      event fires on the one JS thread, so no synchronous handler is mid-run when it fires; the only
+      work that can be cut is an async CLI child run through runAsync (sdd_lock's `wairon lock`,
+      promote, checkpoint and reset) and a call that writes after its validation has answered
       (sdd_review records its review), which is what both waits cover. Any other async handler in
       flight, such as sdd_await_review, is a read-only wait that is abandoned safely: it is not
       waited for, and its request is not answered. Known limit: a signal during the wait ends a
@@ -116,8 +116,10 @@ methods:
     params:
       - name: bound
         type: duration
-        description: 'The longest wait for the child runs: a run''s own timeout (10 minutes)'
+        description: >-
+          The longest wait for the child runs and the validations together: a child run's own
+          timeout (10 minutes)
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:40.294Z'
-updatedAt: '2027-01-01T16:38:46.369Z'
+updatedAt: '2027-01-01T16:57:09.092Z'
