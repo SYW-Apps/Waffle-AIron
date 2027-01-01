@@ -1067,11 +1067,22 @@ const findingsCheckedOutput = z.boolean().optional().describe(
   'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this write brings were not checked (a real write rehearses only when it touches an abstraction, or the rehearsal failed): run sdd_validate_tree.',
 );
 
+/** What an unchecked write says beside `findingsChecked: false`, for a client that shows its agent the structured answer only. */
+const findingsNoteOutput = z.string().optional().describe('Present when findingsChecked is false: that this is normal for a real write, and what to run.');
+
+/** What a write whose findings were not checked says of them, in the text and in the structured answer alike. */
+function findingsNote(dryRun: boolean): string {
+  return `the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`;
+}
+
+/** A write's report as its structured answer: with the note when its findings were not checked. */
+function withFindingsNote<T extends { findingsChecked?: boolean; dryRun?: boolean }>(report: T): T & { findingsNote?: string } {
+  return report.findingsChecked === false ? { ...report, findingsNote: `Not an error: ${findingsNote(report.dryRun === true)}` } : report;
+}
+
 /** The findings a write touching an abstraction brings: information, never a refusal. */
 function renderAbstractionFindings(findings: string[] | undefined, dryRun: boolean, checked?: boolean): string[] {
-  if (checked === false) {
-    return ['', `FINDINGS not checked: the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`];
-  }
+  if (checked === false) return ['', `FINDINGS not checked: ${findingsNote(dryRun)}`];
   if (!findings?.length) return [];
   return ['', `FINDINGS this write ${dryRun ? 'would bring' : 'brought'} in the tree (information, not a refusal: an abstraction and its implementers mismatch until each is restated, and validate reports them until then):`, ...findings.map((f) => `- ${f}`)];
 }
@@ -1135,8 +1146,9 @@ const specWriteReceiptOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
+  findingsNote: findingsNoteOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecWriteReceipt | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecWriteReceipt | 'findingsNote' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * A create's answer: the sentence it has always given, with the NOTICE block
@@ -1150,7 +1162,7 @@ function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResu
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, withFindingsNote(receipt));
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1289,8 +1301,9 @@ const specChangeReportOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
+  findingsNote: findingsNoteOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecChangeReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecChangeReport | 'findingsNote' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * sdd_get_status' Network line (mcp_orchestrator getStatus step 4): whether
@@ -3738,7 +3751,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // Step 7: the change report.
         return structured(
           `${dryRun ? 'Would bind' : 'Bound'} ${bound.length} endpoint(s) on "${interfaceId}": ${bound.join(', ')}.\n${renderChangeReport(report)}`,
-          report,
+          withFindingsNote(report),
         );
       } catch (e) {
         return errMessage(e);
@@ -4393,7 +4406,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         if (implementedNames.size > 0 && !searched && !(report.published ?? []).length) {
           report.notices.push(`Consumers implementing ${[...implementedNames].join(', ')} outside this family were not searched: pass search (a folder holding sibling checkouts) to name them.`);
         }
-        return structured(renderChangeReport(report, removes ? searched : undefined), report);
+        return structured(renderChangeReport(report, removes ? searched : undefined), withFindingsNote(report));
       } catch (e) {
         return errText(String(e));
       }

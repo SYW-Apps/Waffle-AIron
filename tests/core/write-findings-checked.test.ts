@@ -80,6 +80,10 @@ describe('findingsChecked', () => {
     expect(text).toContain('not checked');
     expect(text).toContain('sdd_validate_tree');
     expect(r.structuredContent?.findingsChecked).toBe(false);
+    expect(r.structuredContent?.findingsNote).toMatch(/Not an error.*sdd_validate_tree/);
+    const dry = await client.callTool({ name: 'sdd_update_spec', arguments: { kind: 'component', id: 'habit_flow', delta: { description: 'another one' }, dryRun: true } }) as { structuredContent?: Record<string, unknown> };
+    expect(dry.structuredContent?.findingsChecked).toBe(true);
+    expect(dry.structuredContent?.findingsNote).toBeUndefined();
   });
 });
 

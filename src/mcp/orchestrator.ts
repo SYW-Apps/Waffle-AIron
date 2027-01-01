@@ -77,6 +77,17 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
   };
 }
 
+/** The readiness as an agent reads it: each review as its summary, never the digest of every spec the review store keeps beside it. */
+function readinessAnswer(readiness: LockReadiness): object {
+  const { approval, agentReview, lastAgentReview, ...rest } = readiness;
+  return {
+    ...rest,
+    approval: approval && summarizeReview(approval),
+    agentReview: agentReview && summarizeReview(agentReview),
+    ...(lastAgentReview ? { lastAgentReview: summarizeReview(lastAgentReview) } : {}),
+  };
+}
+
 /**
  * mcp_orchestrator.awaitReview: wait until the design as it stands may be locked.
  * The identity is recomputed on every poll, so an edit made while waiting makes an
@@ -133,7 +144,7 @@ export async function awaitReview(
     // Step 8: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
     const ignored = ignoredLines(readiness);
     if (readiness.ready) {
-      return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readiness);
+      return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readinessAnswer(readiness));
     }
     if (seriesStoppedOnChanges(readiness)) {
       // The stop sentence leads the readiness: why it stopped, and that the agent brings the ledger instead of starting another reviewer.
@@ -143,10 +154,10 @@ export async function awaitReview(
         ...readiness.missing.map((m) => `- ${m}`),
         ...ignored,
         ...(ledger.length > 0 ? [`The ledger to bring to the human (${ledger.length} finding(s)):`, ...ledger.map(ledgerLine)] : []),
-      ].join('\n'), readiness);
+      ].join('\n'), readinessAnswer(readiness));
     }
     if (timeoutSeconds <= 0) {
-      return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readiness);
+      return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readinessAnswer(readiness));
     }
     // A timed-out wait is a normal outcome: the session hands the next step to the human and ends its turn.
     const capped = asked > AWAIT_REVIEW_MAX_SECONDS ? ` (${asked} were asked; one call waits at most ${AWAIT_REVIEW_MAX_SECONDS})` : '';
@@ -157,7 +168,7 @@ export async function awaitReview(
       'Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then end your turn. '
         + `When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`,
     ];
-    return structured(lines.join('\n'), readiness);
+    return structured(lines.join('\n'), readinessAnswer(readiness));
   } catch (e) {
     return errMessage(e);
   }

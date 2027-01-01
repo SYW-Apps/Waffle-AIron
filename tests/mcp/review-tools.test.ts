@@ -652,6 +652,12 @@ describe('approval tools', () => {
       expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
       expect(text).toContain('Finding 1 [R1.1] (critical) dom/worker: the worker loses writes');
       expect(text).toContain('the human ignored');
+      // Each review as its summary: the digest of every spec stays in the store.
+      const data = dataOf<Record<'approval' | 'agentReview' | 'lastAgentReview', Record<string, unknown>>>(answer);
+      for (const held of [data.approval, data.agentReview, data.lastAgentReview]) {
+        expect(held.stateId).toBe(identity());
+        expect(held).not.toHaveProperty('specs');
+      }
       expect(text).toMatch(/2\. \[R1\.2\] \(error\) \[new\] dom\/worker \(spec worker\): worker is too wide — ignored by .+: width is fine here/);
       let ran = false;
       const locked = await lockDesign('review-test', 'sess', () => { ran = true; return ''; });
