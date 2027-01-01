@@ -267,6 +267,32 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: promote
+  - name: validateFamilyAsync
+    narrative:
+      - stepNumber: 1
+        description: Can the run leave this thread?
+        type: branch
+        condition: the request carries no reach of its own (a hosted credential's record lookup)
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Run the family gate on the validation thread
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+      - stepNumber: 3
+        description: Answer its result
+        type: return
+        outcome: the family verdict
+      - stepNumber: 4
+        label: here
+        description: Run it here, within the request's reach
+        type: call
+        targetComponent: family_validator
+        targetMethod: run
+      - stepNumber: 5
+        description: Answer its result
+        type: return
+        outcome: the family verdict
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T13:49:27.112Z'
+updatedAt: '2027-01-01T16:07:44.452Z'

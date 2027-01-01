@@ -423,18 +423,18 @@ methods:
           Carry whole frames only, each frame from stdin to the connection and each frame from the
           connection to stdout, noting in the journal the initialize request and the initialized
           notification, the initialize's answer, every other request id in flight until its answer
-          or the client's notifications/cancelled for it, and the `session` entries of each
-          successful sdd_use_practices answer, until stdin closes, the connection drops or the relay
-          lets go. The client's answer to a roots/list request is read here: when it names other
-          roots than the journal holds, the given rule makes the session's binding of them, and the
-          journal keeps both; the server gets an answer without roots that carries the binding
-          (`_meta["wairon/binding"]`). The relay lets go only while no request is in flight, the
-          initialize was answered and no client frame is half read: when the park time ran out (a
-          timer each frame starts over), or at the first such moment after the client's roots bound
-          the session to another project root than it had when the pump began, compared as the
-          platform's file system compares folders. The bytes of a client frame not yet complete when
-          the connection drops go in the journal's pending client bytes, and a server frame not
-          complete is discarded
+          or the client's notifications/cancelled for it, and the `session` entries in the JSON text
+          of each successful sdd_use_practices answer, until stdin closes, the connection drops or
+          the relay lets go. The client's answer to a roots/list request is read here: when it names
+          other roots than the journal holds, the given rule makes the session's binding of them,
+          and the journal keeps both; the server gets an answer with an empty list of roots that
+          carries the binding (`_meta["wairon/binding"]`). The relay lets go only while no request
+          is in flight, the initialize was answered and no client frame is half read: when the park
+          time ran out (a timer each frame starts over), or at the first such moment after the
+          client's roots bound the session to another project root than it had when the pump began,
+          compared as the platform's file system compares folders. The bytes of a client frame not
+          yet complete when the connection drops go in the journal's pending client bytes, and a
+          server frame not complete is discarded
         type: local
       - stepNumber: 2
         description: Did the session end?
@@ -736,4 +736,4 @@ methods:
       bytes and false for an end, at once when stdin already ended.
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2027-01-01T15:12:50.184Z'
+updatedAt: '2027-01-01T16:08:50.841Z'

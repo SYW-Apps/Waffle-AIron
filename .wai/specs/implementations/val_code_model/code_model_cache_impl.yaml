@@ -16,8 +16,8 @@ methods:
     narrative: []
     intent: >-
       Hold the entry under the root as the one read last, replacing any earlier entry whole, and
-      forget the one read longest ago while more than 32 roots are held. Holding the same entry
+      forget the one read longest ago while more than 16 roots are held. Holding the same entry
       twice leaves one. Never fails; nothing is written to disk.
 status: complete
 createdAt: '2026-10-25T19:15:58.630Z'
-updatedAt: '2027-01-01T14:26:43.492Z'
+updatedAt: '2027-01-01T16:09:04.797Z'

@@ -56,14 +56,14 @@ methods:
       stamped module itself. Run node on it in a synchronous child process (carrying this process's
       loader flags only for a TypeScript module, src/mcp/build.ts:88-92), read the fingerprint its
       schemaFingerprint export prints, cache it under the key and answer it. Run from source the
-      child loads the tree under tsx, and while it runs a shared process run from source stalls
-      every session: an accepted cost of source runs only. A child that fails, times out or prints
-      nothing throws, naming the module and the cause; the failure is cached under its key for 2 s,
-      the same bound as the source walk, so a half-done build or edit does not rerun the child on
-      every guarded call, and the first call after that tries again. A stamped packaged executable
-      cannot be asked at all (it runs wairon, not node): that throws at once, saying so, so a
-      swapped executable is judged unreadable and its writes refused until the server is
-      reconnected.
+      child loads the tree under tsx, and while it runs the project's thread of a shared wairon run
+      from source stalls its sessions: an accepted cost of source runs only. A child that fails,
+      times out or prints nothing throws, naming the module and the cause; the failure is cached
+      under its key for 2 s, the same bound as the source walk, so a half-done build or edit does
+      not rerun the child on every guarded call, and the first call after that tries again. A
+      stamped packaged executable cannot be asked at all (it runs wairon, not node): that throws at
+      once, saying so, so a swapped executable is judged unreadable and its writes refused until the
+      server is reconnected.
     calls:
       - files_adapter.stat
       - process_adapter.run
@@ -79,4 +79,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-12-25T23:56:55.398Z'
+updatedAt: '2027-01-01T16:09:00.792Z'

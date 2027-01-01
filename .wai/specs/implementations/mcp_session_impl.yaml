@@ -61,9 +61,11 @@ methods:
           capability, or whose answer the protocol library refuses, leaves the binding as it is
         type: local
       - stepNumber: 2
-        description: Did the session's relay settle the binding already?
+        description: >-
+          Is the binding settled already: by the session's relay, or because the client named the
+          same roots it named before the session was handed back here?
         type: branch
-        condition: the answer carries a binding
+        condition: the answer carries a binding, or names the roots the hello carries
         onTrueStep: 4
         onFalseStep: 3
       - stepNumber: 3
@@ -75,8 +77,9 @@ methods:
         targetMethod: follow
       - stepNumber: 4
         description: >-
-          Bind the session's scope to it, and log on stderr the choice, or that none of the client's
-          roots holds a .wai and the project is kept
+          Bind the session's scope to the binding settled, unchanged for roots named again, and log
+          on stderr the choice, or that none of the client's roots holds a .wai and the project is
+          kept
         type: local
       - stepNumber: 5
         description: The binding stands for every message from now on
@@ -119,4 +122,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T15:13:07.795Z'
+updatedAt: '2027-01-01T16:08:45.154Z'

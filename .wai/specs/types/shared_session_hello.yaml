@@ -31,8 +31,16 @@ fields:
       whenever the client named its roots, so it is bound right from its first message on every
       connection
     optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The client's workspace roots as it named them last, set only for a session handed back to its
+      own process after being relayed (from the relay's journal): named the same again they are not
+      looked at again, so the session keeps its project over the change as it does over a
+      reconnection
+    optional: true
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedSessionHello
 createdAt: '2026-12-25T19:30:15.538Z'
-updatedAt: '2027-01-01T14:59:38.619Z'
+updatedAt: '2027-01-01T16:08:43.575Z'

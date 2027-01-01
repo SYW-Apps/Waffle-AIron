@@ -5,11 +5,12 @@ description: >-
   roots, close it. The session's scope carries its bound root, its session folder and its session
   id; every reader of one of them reads the scope first, so sessions sharing a process never see
   each other's. Known limit: a session's tools run on the JS thread the session is served on — its
-  own process, or its project's thread in the shared wairon — and a spec read, a family validation
-  and a write that waits for a tree lock another process holds (at most about 60 s,
-  src/core/spec-files.ts) run there synchronously, so the other sessions of the same project wait
-  meanwhile, as they do in a process of their own. No other project waits, and the shared wairon's
-  main thread, which answers the relays, never does.
+  own process, or its project's thread in the shared wairon — and a spec read, a dry run and a write
+  that waits for a tree lock another process holds (at most about 60 s, src/core/spec-files.ts) run
+  there synchronously (a validation, a family's too, runs on the validation thread), so the other
+  sessions of the same project wait meanwhile. In a process of its own a session holds no other but
+  at the tree lock: that is the price of reading a project once for all its sessions. No other
+  project waits, and the shared wairon's main thread, which answers the relays, never does.
 component: mcp_session
 methods:
   - name: open
@@ -74,4 +75,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T15:13:04.146Z'
+updatedAt: '2027-01-01T16:09:16.426Z'
