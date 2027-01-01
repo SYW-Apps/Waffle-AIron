@@ -19,15 +19,17 @@ const CHILD_RUNS_BOUND_MS = 10 * 60_000;
 /** One session of this thread: the bytes of its connection as they arrive, and the transport made of them. */
 interface ThreadSession { sessionId: string; bytes: Duplex; transport: FramedTransport }
 
-/** project_thread_portal — one per project thread. */
-class ProjectThreadPortal {
+/** project_thread_portal — one per project thread, the router of its port: constructed, it answers everything the main thread says over it. */
+export class ProjectThreadPortal {
   private readonly held = new Map<number, ThreadSession>();
 
   constructor(
     private readonly port: MessagePort,
     private readonly sessions: McpSessionSupervisor,
     private readonly buildServer: McpServerFactory,
-  ) {}
+  ) {
+    port.on('message', (message: ToProjectThread) => this.route(message));
+  }
 
   /** project_thread_portal.openSession — open a session on this thread, its server not connected; answers its binding announcement. */
   async openSession(session: number, hello: SharedSessionHello): Promise<string> {
@@ -65,7 +67,7 @@ class ProjectThreadPortal {
   }
 
   /** Take one message of the main thread to its verb, and post the answer back. */
-  take(message: ToProjectThread): void {
+  private route(message: ToProjectThread): void {
     switch (message.kind) {
       case 'open': {
         const { session } = message;
@@ -96,13 +98,4 @@ class ProjectThreadPortal {
   private post(message: FromProjectThread): void {
     this.port.postMessage(message, message.kind === 'bytes' ? [message.chunk.buffer] : []);
   }
-}
-
-/**
- * The Portal's router: answer everything the shared wairon's main thread says over this thread's
- * port, each session opened through the supervision given and served by a server built as given.
- */
-export function answerMainThread(port: MessagePort, sessions: McpSessionSupervisor, buildServer: McpServerFactory): void {
-  const portal = new ProjectThreadPortal(port, sessions, buildServer);
-  port.on('message', (message: ToProjectThread) => portal.take(message));
 }

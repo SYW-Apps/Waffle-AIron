@@ -128,7 +128,7 @@ import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage,
 import { useLiveThreads } from '../utils/lock-holder.js';
 import { McpSessionSupervisor } from './shared/sessions.js';
 import { SharedWaironSupervisor } from './shared/supervisor.js';
-import { answerMainThread } from './shared/thread-portal.js';
+import { ProjectThreadPortal } from './shared/thread-portal.js';
 import { handleConnection } from './shared/listener.js';
 import type { McpServerFactory, ProjectThreadData, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
@@ -5256,6 +5256,6 @@ export async function serveProjectThread(): Promise<void> {
   useLiveThreads(liveThreads);
   // Step 2: the thread's session supervision, and the router on its port, each session's server standing for the
   // shared wairon's build.
-  answerMainThread(parentPort as MessagePort, new McpSessionSupervisor(), (options) => createMcpServer({ ...options, buildStamp }));
+  new ProjectThreadPortal(parentPort as MessagePort, new McpSessionSupervisor(), (options) => createMcpServer({ ...options, buildStamp }));
   // Step 3: the port keeps the thread running until the main thread ends it.
 }
