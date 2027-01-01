@@ -62,6 +62,7 @@ import {
   foreignSpecRefusal,
   missingSpecSentence,
   listProjectRoots,
+  forgetFolder,
 } from './specs.js';
 import { extensionPointMethods } from './reference-reader.js';
 import { aiPathsAt } from '../config/paths.js';
@@ -4254,12 +4255,21 @@ export function rehearsalCopy(): string {
 
 /**
  * core_orchestrator.discardRehearsal — remove a copy rehearsalCopy made: the
- * folder directly in the system's temporary folder that the root lies in.
+ * folder directly in the system's temporary folder that the root lies in, with
+ * the specs this process read from it, so a process that rehearses many writes
+ * does not grow with each.
  */
 export function discardRehearsal(directory: string): void {
-  // Step 1.
   const holder = path.relative(os.tmpdir(), path.resolve(directory)).split(path.sep)[0];
-  if (holder.startsWith('wairon-rehearsal-')) ioFiles.remove(path.join(os.tmpdir(), holder));
+  if (!holder.startsWith('wairon-rehearsal-')) return;
+  const folder = path.join(os.tmpdir(), holder);
+  try {
+    // Step 1.
+    ioFiles.remove(folder);
+  } finally {
+    // Step 2: also when removing it failed, since no later read has a root in it.
+    forgetFolder(folder);
+  }
 }
 
 /** Steps 14-24 of moveSpec: a type, its export entries and every reference qualified by its subsystem. */

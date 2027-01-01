@@ -21,13 +21,109 @@ export type DirEntry = fs.Dirent;
 /** What a path is: file/directory/link, its size, change time and mode. */
 export type FileStat = fs.Stats;
 
+// -- Read windows -----------------------------------------------------------
+//
+// A gate asks the same questions about the same files again and again: each
+// project of a family is bound in turn, and each binding compares its tree with
+// the disk anew. While a window is open, a question about a path (is it there,
+// what is it, what does it hold, how is it spelled) looks at the disk once and
+// is answered from that look after. A file's content is always read. Every
+// write made here forgets all looks.
+
+/** windowed_work — work done inside a read window: one synchronous computation, never a promise. It hands its answer to its caller itself. */
+export type WindowedWork = () => void;
+
+/** What the open window looked at, by the path as written: an answer, or the error the look threw. */
+const looks = {
+  stats: new Map<string, fs.Stats | undefined | Error>(),
+  lstats: new Map<string, fs.Stats | Error>(),
+  entries: new Map<string, fs.Dirent[] | Error>(),
+  reals: new Map<string, string | Error>(),
+  nativeReals: new Map<string, string | Error>(),
+};
+let openWindows = 0;
+/** Stands for the looks as they are kept now: another number after every forgetting. */
+let windowMark = 0;
+
+function forgetLooks(): void {
+  for (const kept of Object.values(looks)) kept.clear();
+  windowMark++;
+}
+
+/** Answer a look kept under this path, or make it and keep what came of it. Outside a window it is the plain call. */
+function looked<T>(kept: Map<string, T | Error>, path: string, look: () => T): T {
+  if (openWindows === 0) return look();
+  if (kept.has(path)) {
+    const held = kept.get(path) as T | Error;
+    if (held instanceof Error) throw held;
+    return held;
+  }
+  try {
+    const answer = look();
+    kept.set(path, answer);
+    return answer;
+  } catch (e) {
+    if (e instanceof Error) kept.set(path, e);
+    throw e;
+  }
+}
+
+/** Make a change to the disk, and forget what an open window looked at, also when the change failed half way. */
+function changing<T>(change: () => T): T {
+  try {
+    return change();
+  } finally {
+    refreshReadWindow();
+  }
+}
+
+/** What a path is, following links, or undefined when it is absent: the one look exists, stat and statOrNull share. */
+function statLook(path: string): fs.Stats | undefined {
+  return looked(looks.stats, path, () => fs.statSync(path, { throwIfNoEntry: false }));
+}
+
+/** A folder's entries; a caller may sort or change the list it gets. */
+function entriesLook(dir: string): fs.Dirent[] {
+  const entries = looked(looks.entries, dir, () => fs.readdirSync(dir, { withFileTypes: true }));
+  return openWindows === 0 ? entries : [...entries];
+}
+
+/**
+ * files_adapter.withReadWindow — do a synchronous piece of work inside a read window. Windows nest:
+ * an inner one shares the outer one's looks, and they are forgotten when the outermost ends, however
+ * it ends. A promise the work answers is refused: the window would end before the work does.
+ */
+export function withReadWindow(work: WindowedWork): void {
+  if (openWindows === 0) forgetLooks();
+  openWindows++;
+  try {
+    const answer = work() as unknown;
+    if (answer !== null && typeof answer === 'object' && typeof (answer as { then?: unknown }).then === 'function') {
+      throw new Error('the work of a read window answered a promise: a window holds one synchronous computation');
+    }
+  } finally {
+    openWindows--;
+    if (openWindows === 0) forgetLooks();
+  }
+}
+
+/** files_adapter.refreshReadWindow — forget what the open window looked at so far; outside a window nothing happens. */
+export function refreshReadWindow(): void {
+  if (openWindows > 0) forgetLooks();
+}
+
+/** files_adapter.readWindowMark — the number that stands for the looks the open window keeps now, or null outside one. */
+export function readWindowMark(): number | null {
+  return openWindows > 0 ? windowMark : null;
+}
+
 // -- Read traces ------------------------------------------------------------
 //
 // A caller that remembers a result computed from files (the validation memo)
 // must know every path the computation looked at: each file it read or asked
 // about, each folder it listed, and each path it found absent — and what each
-// was when it was looked at, so a write landing while the computation runs is
-// seen. While a trace is open, the reading calls below note their path in it
+// was when it was looked at (inside a read window: when the window looked), so a
+// write landing while the computation runs is seen. While a trace is open, the reading calls below note their path in it
 // with its identity taken just before they act (a folder listed, with its
 // entries). A program run while one is open (io/process) marks it
 // untraceable: what that program read is not known here.
@@ -49,10 +145,10 @@ const openTraces: ReadTrace[] = [];
  * times as one string — the form the spec store signs a document by. Moves
  * whenever its content is written; never throws.
  */
-function identityOf(path: string): string {
+function identityOf(path: string, look: (path: string) => fs.Stats | undefined = (p) => fs.statSync(p, { throwIfNoEntry: false })): string {
   let st: fs.Stats | undefined;
   try {
-    st = fs.statSync(path, { throwIfNoEntry: false });
+    st = look(path);
   } catch {
     return 'unreadable';
   }
@@ -61,9 +157,9 @@ function identityOf(path: string): string {
 }
 
 /** A folder's entries as one string: each name sorted, a folder's marked with a trailing slash; absent when it cannot be listed. Never throws. */
-function listingOf(dir: string): string {
+function listingOf(dir: string, look: (dir: string) => fs.Dirent[] = (d) => fs.readdirSync(d, { withFileTypes: true })): string {
   try {
-    return fs.readdirSync(dir, { withFileTypes: true }).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().join('|');
+    return look(dir).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().join('|');
   } catch {
     return '(absent)';
   }
@@ -75,7 +171,7 @@ function noteRead(path: string): void {
   let identity: string | undefined;
   for (const trace of openTraces) {
     if (trace.paths.has(key)) continue;
-    identity ??= identityOf(key);
+    identity ??= identityOf(key, statLook);
     trace.paths.set(key, identity);
   }
 }
@@ -86,7 +182,7 @@ function noteListed(dir: string): void {
   let listing: string | undefined;
   for (const trace of openTraces) {
     if (trace.listed.has(key)) continue;
-    listing ??= listingOf(key);
+    listing ??= listingOf(key, entriesLook);
     trace.listed.set(key, listing);
   }
 }
@@ -95,7 +191,8 @@ function noteListed(dir: string): void {
  * The first path of a trace that is no longer what it was when the traced
  * computation first looked at it — a file written or removed, a folder that
  * gained or lost an entry — or none when everything stands. What tells a
- * result computed from inputs that moved while it ran.
+ * result computed from inputs that moved while it ran: it always asks the
+ * disk, never an open read window.
  */
 export function movedSince(trace: ReadTrace): string | undefined {
   for (const [path, identity] of trace.paths) if (identityOf(path) !== identity) return path;
@@ -126,7 +223,12 @@ export function markUntraceable(reason: string): void {
 /** Whether a path exists (a file, a folder, or anything else). */
 export function exists(path: string): boolean {
   noteRead(path);
-  return fs.existsSync(path);
+  if (openWindows === 0) return fs.existsSync(path);
+  try {
+    return statLook(path) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** A file's content as UTF-8 text. Throws as readFileSync does. */
@@ -144,43 +246,44 @@ export function readBytes(path: string): Buffer {
 /** The names in a folder (not recursive), in the order the filesystem gives them. */
 export function list(dir: string): string[] {
   noteListed(dir);
-  return fs.readdirSync(dir);
+  return openWindows === 0 ? fs.readdirSync(dir) : entriesLook(dir).map((e) => e.name);
 }
 
 /** The entries in a folder with their kinds (isFile, isDirectory, isSymbolicLink). */
 export function listEntries(dir: string): DirEntry[] {
   noteListed(dir);
-  return fs.readdirSync(dir, { withFileTypes: true });
+  return entriesLook(dir);
 }
 
 /** What a path is, following links. Throws when it is absent. */
 export function stat(path: string): FileStat {
   noteRead(path);
-  return fs.statSync(path);
+  // An absent path throws as statSync words it.
+  return statLook(path) ?? fs.statSync(path);
 }
 
 /** What a path is, following links; undefined when it is absent (other errors throw). */
 export function statOrNull(path: string): FileStat | undefined {
   noteRead(path);
-  return fs.statSync(path, { throwIfNoEntry: false });
+  return statLook(path);
 }
 
 /** What a path is without following a link. Throws when it is absent. */
 export function lstat(path: string): FileStat {
   noteRead(path);
-  return fs.lstatSync(path);
+  return looked(looks.lstats, path, () => fs.lstatSync(path));
 }
 
 /** The path with every link resolved. Throws when it is absent. */
 export function realPath(path: string): string {
   noteRead(path);
-  return fs.realpathSync(path);
+  return looked(looks.reals, path, () => fs.realpathSync(path));
 }
 
 /** The path with every link resolved, by the operating system's own resolver (the spelling of the real case on Windows). */
 export function realPathNative(path: string): string {
   noteRead(path);
-  return fs.realpathSync.native(path);
+  return looked(looks.nativeReals, path, () => fs.realpathSync.native(path));
 }
 
 /** Where a symbolic link points. Throws when the path is not a link. */
@@ -203,37 +306,37 @@ export interface WriteOptions {
 
 /** Write text (UTF-8) to a file, replacing it; `mode` sets the permission bits of a file this creates. */
 export function writeText(path: string, text: string, options?: WriteOptions): void {
-  fs.writeFileSync(path, text, options);
+  changing(() => fs.writeFileSync(path, text, options));
 }
 
 /** Write bytes to a file, replacing it; `mode` sets the permission bits of a file this creates. */
 export function writeBytes(path: string, bytes: Uint8Array, options?: WriteOptions): void {
-  fs.writeFileSync(path, bytes, options);
+  changing(() => fs.writeFileSync(path, bytes, options));
 }
 
 /** Make a folder and every missing folder above it; an existing folder is no error. */
 export function ensureDir(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true });
+  changing(() => fs.mkdirSync(dir, { recursive: true }));
 }
 
 /** Make one folder whose parent exists. Throws when it exists or the parent is missing. */
 export function makeDir(dir: string): void {
-  fs.mkdirSync(dir);
+  changing(() => fs.mkdirSync(dir));
 }
 
 /** Make a folder with a unique name from a prefix (the prefix's folder must exist) and answer its path. */
 export function makeTempDir(prefix: string): string {
-  return fs.mkdtempSync(prefix);
+  return changing(() => fs.mkdtempSync(prefix));
 }
 
 /** Move or rename a file or folder. Throws as renameSync does. */
 export function rename(from: string, to: string): void {
-  fs.renameSync(from, to);
+  changing(() => fs.renameSync(from, to));
 }
 
 /** Copy one file, replacing the destination when it exists. Throws as copyFileSync does. */
 export function copyFile(from: string, to: string): void {
-  fs.copyFileSync(from, to);
+  changing(() => fs.copyFileSync(from, to));
 }
 
 /** Whether a copy takes one source path to its destination. */
@@ -255,8 +358,10 @@ export interface CopyOptions {
  * of the Node releases wairon supports.
  */
 export function copy(from: string, to: string, options?: CopyOptions): void {
-  if (options?.dereference) copyFollowing(from, to, options, new Set());
-  else fs.cpSync(from, to, options);
+  changing(() => {
+    if (options?.dereference) copyFollowing(from, to, options, new Set());
+    else fs.cpSync(from, to, options);
+  });
 }
 
 /** One path of a link-following copy; `above` holds the real folders being copied on the way to it. */
@@ -282,24 +387,24 @@ function copyFollowing(from: string, to: string, options: CopyOptions, above: Se
 
 /** Set a file's permission bits (mode). Throws as chmodSync does, an absent file among it. */
 export function chmod(path: string, mode: number): void {
-  fs.chmodSync(path, mode);
+  changing(() => fs.chmodSync(path, mode));
 }
 
 /** Make a symbolic link at `path` pointing at `target`. */
 export function symlink(target: string, path: string): void {
-  fs.symlinkSync(target, path);
+  changing(() => fs.symlinkSync(target, path));
 }
 
 // -- Removing ---------------------------------------------------------------
 
 /** Remove a file or a whole folder tree; an absent path is no error. */
 export function remove(path: string): void {
-  fs.rmSync(path, { recursive: true, force: true });
+  changing(() => fs.rmSync(path, { recursive: true, force: true }));
 }
 
 /** Remove a file; an absent path is no error (a folder throws). */
 export function removeFileIfPresent(path: string): void {
-  fs.rmSync(path, { force: true });
+  changing(() => fs.rmSync(path, { force: true }));
 }
 
 /** What removing an existing path takes: `recursive` removes a folder tree. */
@@ -309,23 +414,22 @@ export interface RemoveOptions {
 
 /** Remove a path that must exist: a file, or with `recursive` a folder tree. Throws when it is absent. */
 export function removeExisting(path: string, options?: RemoveOptions): void {
-  if (options?.recursive) fs.rmSync(path, { recursive: true });
-  else fs.rmSync(path);
+  changing(() => (options?.recursive ? fs.rmSync(path, { recursive: true }) : fs.rmSync(path)));
 }
 
 /** Remove a file with unlink. Throws when it is absent. */
 export function removeFile(path: string): void {
-  fs.unlinkSync(path);
+  changing(() => fs.unlinkSync(path));
 }
 
 /** Remove a file in the background; whether it worked is not waited for or reported. */
 export function removeFileLater(path: string): void {
-  fs.unlink(path, () => {});
+  fs.unlink(path, () => refreshReadWindow());
 }
 
 /** Remove an empty folder. Throws when it is absent or holds anything. */
 export function removeEmptyDir(dir: string): void {
-  fs.rmdirSync(dir);
+  changing(() => fs.rmdirSync(dir));
 }
 
 // -- Descriptors and streams (the lock and durable-write code) ---------------
@@ -341,18 +445,17 @@ export function openForRead(path: string): Descriptor {
 
 /** Open a file for writing, emptying it or creating it. */
 export function openForWrite(path: string): Descriptor {
-  return fs.openSync(path, 'w');
+  return changing(() => fs.openSync(path, 'w'));
 }
 
 /** Create a file and open it for writing; throws EEXIST when the name is taken. */
 export function openNew(path: string): Descriptor {
-  return fs.openSync(path, 'wx');
+  return changing(() => fs.openSync(path, 'wx'));
 }
 
 /** Write text or bytes at the descriptor's position. */
 export function writeDescriptor(fd: Descriptor, data: string | Uint8Array): void {
-  if (typeof data === 'string') fs.writeSync(fd, data);
-  else fs.writeSync(fd, data);
+  changing(() => (typeof data === 'string' ? fs.writeSync(fd, data) : fs.writeSync(fd, data)));
 }
 
 /** Read up to `length` bytes from the start of an open file into `buffer`; answers how many were read. */
@@ -375,7 +478,7 @@ export type WriteStream = fs.WriteStream;
 
 /** A stream that writes a file, creating or emptying it. */
 export function openWriteStream(path: string): WriteStream {
-  return fs.createWriteStream(path);
+  return changing(() => fs.createWriteStream(path));
 }
 
 // -- Watching -----------------------------------------------------------------

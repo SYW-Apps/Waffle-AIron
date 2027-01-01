@@ -229,9 +229,21 @@ export function validateAsComplete(options?: ValidationOptions): ValidationResul
   return remembered('as-complete', { ...(options ?? {}) }, () => validateAsCompleteFresh(options));
 }
 
-/** Either gate: fingerprint what it reads, answer the remembered run (memory, then disk) or run it. */
+/** Either gate, inside one read window: a rehearsal run at once, any other looked up first. */
 function remembered(gate: string, normalized: ValidationOptions, run: () => ValidationResult): ValidationResult {
-  // Steps 1-12, under one read trace: scan the specs, so the loader issues are this tree issues
+  let result!: ValidationResult;
+  // Step 1: the gate, its fingerprints and its look-ups ask the disk about a file or a folder once.
+  files.withReadWindow(() => {
+    // Steps 2-4: a rehearsal's root is a private copy thrown away after the run, so nothing is
+    // fingerprinted, looked up or remembered for it.
+    result = normalized.rehearsal ? run() : lookedUpOrRun(gate, normalized, run);
+  });
+  return result;
+}
+
+/** Fingerprint what the gate reads, answer the remembered run (memory, then disk) or run it. */
+function lookedUpOrRun(gate: string, normalized: ValidationOptions, run: () => ValidationResult): ValidationResult {
+  // Steps 5-16, under one read trace: scan the specs, so the loader issues are this tree issues
   // whether or not the gate runs; read the project configuration for its source roots and
   // exclusions (a configuration the loader refuses leaves them unset: the gate reports it, the memo
   // never fails where the gate would not); and take the tree and code fingerprints. The trace notes
@@ -250,28 +262,28 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
     } catch {
       config = null;
     }
-    // Steps 4-5: every file under .wai/ (local state left out) and each declared member, by content.
+    // Steps 8-9: every file under .wai/ (local state left out) and each declared member, by content.
     ({ fingerprint: treeFingerprint, covered } = fingerprintTree(root));
-    // Steps 6-11: the code fingerprint.
+    // Steps 10-15: the code fingerprint.
     codeFingerprint = codeFingerprintOf(root, normalized, config);
   } finally {
     files.closeReadTrace(headTrace);
   }
-  // Step 13: results still in use do not count as old.
+  // Step 17: results still in use do not count as old.
   renew(root);
-  // Step 14: the options as a stable key, marked with the gate it answers.
+  // The options as a stable key, marked with the gate it answers.
   const optionsKey = `${gate}:${keyOf(normalized)}`;
-  // Steps 14-17: this process memory.
+  // Steps 18-21: this process memory.
   // An entry stands only while everything else its run looked at is as it was read.
   const inMemory = get(root, optionsKey, treeFingerprint, codeFingerprint);
   if (inMemory && inputsStand(inMemory)) return structuredClone(inMemory.result);
-  // Steps 18-22: the result file a process before this one left.
+  // Steps 22-26: the result file a process before this one left.
   const onDisk = fileGet(root, optionsKey, treeFingerprint, codeFingerprint);
   if (onDisk && inputsStand(onDisk)) {
     put(root, onDisk);
     return structuredClone(onDisk.result);
   }
-  // Steps 23-25: run the gate with its reads traced.
+  // Steps 27-29: run the gate with its reads traced.
   const runTrace = files.openReadTrace();
   let result: ValidationResult;
   try {
@@ -279,19 +291,20 @@ function remembered(gate: string, normalized: ValidationOptions, run: () => Vali
   } finally {
     files.closeReadTrace(runTrace);
   }
-  // Steps 26-29: what the run looked at beyond the two fingerprints, digested
+  // Steps 30-33: what the run looked at beyond the two fingerprints, digested
   // FIRST. The proof below runs after the digest, so a write landing before the
   // digest is seen by it, and one landing after it leaves the digest naming the
   // content the run read: the next run's inputs then differ, and it runs again.
   const inputs = inputsOf([headTrace, runTrace], covered);
   const inputsFingerprint = contentFingerprint.digestReads(inputs);
-  // Steps 30-32 (36): a run that started a program cannot be traced, and one any
+  // Step 34: the proofs that follow see the disk as it stands now, not as the window looked at it.
+  files.refreshReadWindow();
+  // Steps 35-37 (41): a run that started a program cannot be traced, and one any
   // of whose inputs — the fingerprints' reads included — moved since it was first
   // looked at answers for content no fingerprint names: either is answered, never
   // remembered. The identity proof comes last, after every digest.
-  // A rehearsal's root is a private copy discarded after the run: never remembered.
-  if (normalized.rehearsal || !rememberable([headTrace, runTrace])) return result;
-  // Steps 33-35: remember it in memory and on disk.
+  if (!rememberable([headTrace, runTrace])) return result;
+  // Steps 38-40: remember it in memory and on disk.
   const fresh: ValidationMemoEntry = {
     optionsKey, treeFingerprint, codeFingerprint, inputs, inputsFingerprint, result: structuredClone(result),
   };
@@ -366,7 +379,7 @@ function inside(p: string, dir: string): boolean {
 }
 
 /**
- * Steps 6-11: the source files the gate's code model reads, with the
+ * Steps 10-15: the source files the gate's code model reads, with the
  * implementation claims, and what the gate reads outside the tree and the code
  * model — the binding modules and the loaded packs — folded into one digest.
  */
@@ -387,7 +400,7 @@ function codeFingerprintOf(root: string, normalized: ValidationOptions, config: 
 }
 
 /**
- * Steps 9-11: the binding modules the implementations name and each loaded
+ * Steps 13-15: the binding modules the implementations name and each loaded
  * pack's files inside the project root, by content; a pack outside the root
  * (a global or installed pack) by its name, version and location.
  */
