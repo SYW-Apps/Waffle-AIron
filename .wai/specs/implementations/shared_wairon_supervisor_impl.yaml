@@ -9,8 +9,8 @@ description: >-
   The listener is Node's net server on the endpoint's address; each connection it accepts goes to
   that router, which parses its newline-delimited frames: the first as
   shared_endpoint_portal.challenge, the second as shared_endpoint_portal.openSession, the connection
-  keeping both nonces in between. This thread runs no tool and reads no spec but what the binding
-  rule looks at.
+  keeping both nonces in between. This thread runs no tool, reads no spec and looks at no session's
+  folder.
 contract: ishared_wairon_supervisor
 sourcePath: src/mcp/shared/supervisor.ts
 settingBindings:
@@ -190,37 +190,25 @@ methods:
         description: Admit it?
         type: branch
         condition: the proof is right
-        onFalseStep: 16
+        onFalseStep: 14
       - stepNumber: 3
-        title: Never wait for a folder on the main thread
         description: >-
-          Do the folders the hello names (the client's roots, the pinned and the launch folder)
-          answer within 2 seconds? A folder on a share that is gone would hold this thread, and with
-          it every project's bytes, for as long as the system waits for it
-        type: call
-        targetComponent: files_adapter
-        targetMethod: answersWithin
+          Number the connection and hear of when it closes, under the project folder the hello says
+          the session binds, before anything is waited for: a relay that leaves at any moment from
+          here on is never missed, and one that left before its session was counted changes nothing
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: sessionClosed
       - stepNumber: 4
-        description: May the binding rule look at them here?
-        type: branch
-        condition: every folder answered
-        onTrueStep: 5
-        onFalseStep: 17
-      - stepNumber: 5
-        description: Which project folder does this session bind?
-        type: call
-        targetComponent: session_binding_resolver
-        targetMethod: bind
-      - stepNumber: 6
         description: Does the project's thread run, one that is not ending?
         type: branch
         condition: a thread is held for the root
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 6
+      - stepNumber: 5
         description: Use it
         type: jump
-        toStep: 11
-      - stepNumber: 8
+        toStep: 9
+      - stepNumber: 6
         label: fresh
         title: Never start a thread from another build
         description: >-
@@ -229,71 +217,60 @@ methods:
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 9
+      - stepNumber: 7
         description: Is the build on disk still this process's own?
         type: branch
         condition: the build is not stale
-        onFalseStep: 18
-      - stepNumber: 10
+        onFalseStep: 15
+      - stepNumber: 8
         description: Hold a new project thread for the root, to hear of when its worker ends
         type: register
         targetComponent: shared_wairon_supervisor
         targetMethod: threadEnded
-      - stepNumber: 11
+      - stepNumber: 9
         label: open
-        description: >-
-          Number the connection, count its session under the root at once (which stops the thread's
-          linger and the idle countdown), and hear of when the connection closes
-        type: register
-        targetComponent: shared_wairon_supervisor
-        targetMethod: sessionClosed
-      - stepNumber: 12
+        description: Count the session under its root, which stops the thread's linger and the idle countdown
+        type: local
+      - stepNumber: 10
         description: Open the session on the project's thread, its server not connected
         type: call
         targetComponent: project_thread
         targetMethod: openSession
         catches:
           - error: the session could not be opened on the project's thread
-            step: 19
-      - stepNumber: 13
+            step: 16
+      - stepNumber: 11
         title: The admission is the first frame
         description: >-
           Write the accepted admission on the connection (the session's binding announcement, this
           process's id and the log file of its start), before any frame of the session's server
         type: local
-      - stepNumber: 14
+      - stepNumber: 12
         description: >-
           Only now connect the session and carry its bytes; its rescope runs once the relay forwards
           frames
         type: call
         targetComponent: project_thread
         targetMethod: connectSession
-      - stepNumber: 15
+      - stepNumber: 13
         description: 'Answer accepted: the admission already written'
         type: return
         outcome: admitted
-      - stepNumber: 16
+      - stepNumber: 14
         label: refuse
         description: >-
           Log the refusal (never the token) and answer refused, the reason being that the proof
           failed; the connection is closed after the answer
         type: return
         outcome: refused
-      - stepNumber: 17
-        label: unanswered
-        description: >-
-          Answer refused, the reason being that the session's folder does not answer, so the relay
-          serves the session itself and only that session waits for it
-        type: return
-        outcome: refused
-      - stepNumber: 18
+      - stepNumber: 15
         label: stale
         description: >-
           Answer refused, the reason being that the build on disk changed since this shared wairon
           started, so the relay serves the session itself
         type: return
         outcome: refused
-      - stepNumber: 19
+      - stepNumber: 16
         label: unopened
         description: Answer refused with the thread's reason; the closing connection uncounts the session
         type: return
@@ -302,8 +279,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Stop counting the session under its root; a root no thread is held for any more changes
-          nothing
+          Stop counting the session under its root; one not counted yet, or a root no thread is held
+          for any more, changes nothing
         type: local
       - stepNumber: 2
         description: Was it the thread's last session?
@@ -427,4 +404,4 @@ methods:
         outcome: kept
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T14:40:59.692Z'
+updatedAt: '2027-01-01T15:02:20.886Z'

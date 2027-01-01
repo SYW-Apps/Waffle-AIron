@@ -2,26 +2,15 @@ kind: value-object
 id: shared_session_hello
 name: SharedSessionHello
 description: >-
-  What a session tells the wairon that serves it before its first MCP message: the folder its AI
-  tool launched `wairon mcp serve` in and the pinned project folder, from which the session's root
-  and session folder are resolved; its session id; and the practice entries it picked so far, which
-  a server taking the session over after a restart starts from. The relay sends it, once the
-  endpoint and the relay have proven to each other that they know the connection token, and again on
-  every reconnection; a session served in its own process builds the same value. It never carries
+  What a session tells the wairon that serves it before its first MCP message: where it works, its
+  session id, and the practice entries it picked so far, which a server taking the session over
+  after a restart starts from. The relay sends it, once the endpoint and the relay have proven to
+  each other that they know the connection token, and again on every reconnection, each time as the
+  session stands then; a session served in its own process builds the same value. It never carries
   the token.
 status: complete
 subsystem: sdd_mcp
 fields:
-  - name: launchFolder
-    type: string
-    description: The working folder the session's `wairon mcp serve` was started in (its cwd), absolute
-    optional: false
-  - name: projectDir
-    type: string
-    description: >-
-      WAIRON_PROJECT_DIR as the session's process saw it, when set: the project folder an install
-      pinned
-    optional: true
   - name: sessionId
     type: string
     description: >-
@@ -35,15 +24,15 @@ fields:
       The practice entries the session picked through sdd_use_practices, as its last successful
       answer gave them; empty for a new session
     optional: false
-  - name: roots
-    type: list<string>
+  - name: binding
+    type: session_binding
     description: >-
-      The client's workspace roots (their URIs, in its order) as its last answer to a roots/list
-      request gave them; empty until it answered one. With them a session is bound where its client
-      works from its first message on, and lands on that project's thread
+      Where the session works now: resolved when its `wairon mcp serve` started and followed since
+      whenever the client named its roots, so it is bound right from its first message on every
+      connection
     optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: SharedSessionHello
 createdAt: '2026-12-25T19:30:15.538Z'
-updatedAt: '2027-01-01T14:25:40.266Z'
+updatedAt: '2027-01-01T14:59:38.619Z'

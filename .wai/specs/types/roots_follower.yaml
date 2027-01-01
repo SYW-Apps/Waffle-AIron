@@ -1,0 +1,23 @@
+kind: signature
+id: roots_follower
+name: RootsFollower
+description: >-
+  What the client's workspace roots make of a session's binding: session_binding_resolver.follow,
+  handed to the relay's pump as the rule it asks when the client names its roots, so the pump itself
+  decides nothing.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RootsFollower
+params:
+  - name: binding
+    type: session_binding
+    description: The binding the session has
+  - name: roots
+    type: list<string>
+    description: The client's roots as it named them, in its order
+returns: session_binding
+createdAt: '2027-01-01T14:59:04.443Z'
+updatedAt: '2027-01-01T14:59:04.875Z'

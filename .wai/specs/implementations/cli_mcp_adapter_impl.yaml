@@ -208,7 +208,8 @@ methods:
     intent: >-
       Hand this process's stdio session to the hosting portal's serveStdio, which relays it to the
       shared wairon when shared mode is on and otherwise serves it here. Resolving the project root
-      moved into the session (mcp_session.open applies the rule this method applied: a pinned
+      moved to the start of the session (mcp_hosting_portal.serveStdio asks
+      session_binding_resolver.bind, which applies the rule this method applied: a pinned
       WAIRON_PROJECT_DIR that holds a .wai, else the project the binding rule binds from the launch
       folder — the nearest folder with an L0, never past the repository root unless an ancestor
       declares the crossing as a member — else a launch folder that holds a .wai of its own, else
@@ -287,4 +288,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2027-01-01T14:26:48.913Z'
+updatedAt: '2027-01-01T15:01:21.690Z'

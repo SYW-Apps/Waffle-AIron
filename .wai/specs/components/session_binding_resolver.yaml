@@ -1,14 +1,18 @@
 id: session_binding_resolver
 name: Session Binding Resolver
 description: >-
-  Resolves which project folder a session binds from its hello, by the one binding rule: the session
-  itself opens with the answer, and the shared wairon picks the project's thread by it, so a session
-  always lands on the thread of the folder it binds. Reads folders only; holds nothing.
+  Resolves which project folder a session binds: first from the folders its process was started
+  with, then from the client's workspace roots whenever it names them. `wairon mcp serve` asks it
+  for its own session, in shared mode too, so a folder on a share that is gone holds that session's
+  own small process and no one else's, and the shared wairon picks the project's thread by the
+  answer without looking at any folder. Part of the relay's small bundle: it uses the binding rule
+  of src/utils/fs.ts and nothing of the MCP server or the core. Reads folders only; holds nothing.
 subsystem: sdd_mcp
 componentType: Orchestrator
 owns: []
 dependsOn:
-  - mcp_server
+  - files_adapter
+dependencyClass: read
 status: complete
 createdAt: '2027-01-01T13:46:31.080Z'
-updatedAt: '2027-01-01T13:46:31.279Z'
+updatedAt: '2027-01-01T14:59:05.744Z'

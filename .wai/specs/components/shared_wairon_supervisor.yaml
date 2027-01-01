@@ -7,10 +7,10 @@ description: >-
   run folder its working folder, sends stderr to the log of this start, listens, and then writes the
   connection token. It proves itself to each relay and admits only relays that prove they know the
   token. It supervises one project_thread per project folder in use: a session goes to the thread of
-  the folder it binds, started when none runs; a thread with no session for the linger is ended; one
-  that ended unasked is forgotten, and the next session of that project gets a fresh one. Once a
-  thread is gone it gives the thread's memory back to the system. With no thread left for the idle
-  period it ends the process. Owns the live threads, how many sessions each holds, the token it
+  the folder its hello names, started when none runs; a thread with no session for the linger is
+  ended; one that ended unasked is forgotten, and the next session of that project gets a fresh one.
+  Once a thread is gone it gives the thread's memory back to the system. With no thread left for the
+  idle period it ends the process. Owns the live threads, how many sessions each holds, the token it
   issued, the log file of its start and its timers (live handles, no domain state); holds no
   persistence.
 subsystem: sdd_mcp
@@ -19,9 +19,7 @@ owns: []
 dependsOn:
   - project_thread
   - shared_server_adapter
-  - session_binding_resolver
   - mcp_build_adapter
-  - files_adapter
 settings:
   - name: idlePeriod
     type: duration
@@ -39,4 +37,4 @@ settings:
       reconnects or reopens soon finds the project's specs still read; tests set a short one
 status: complete
 createdAt: '2027-01-01T13:47:03.782Z'
-updatedAt: '2027-01-01T14:40:59.532Z'
+updatedAt: '2027-01-01T15:00:59.198Z'

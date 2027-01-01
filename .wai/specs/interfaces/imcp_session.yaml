@@ -14,14 +14,13 @@ component: mcp_session
 methods:
   - name: open
     description: >-
-      Open the session: resolve the root it binds and its session folder from its hello
-      (session_binding_resolver.bind: the client's workspace roots when the hello carries them, else
-      the pinned and the launch folder), so a session opened again after its connection ended is
-      bound where its client works before any request of the client's reaches it; take its session
-      id from the hello; and build its server, its session practice store starting from the hello's
-      practice entries. Answers the session's binding announcement (`project <id> at <root>`, how it
-      resolved and whether a .wai was found). Nothing is connected yet: no frame of the server's
-      reaches the transport before connect, so the shared wairon writes the admission first.
+      Open the session: bind it to the root and session folder its hello names, so a session opened
+      again after its connection ended is bound where its client works before any request of the
+      client's reaches it; take its session id from the hello; and build its server, its session
+      practice store starting from the hello's practice entries. Answers the session's binding
+      announcement (`project <id> at <root>`, how it resolved and whether a .wai was found). Nothing
+      is connected yet: no frame of the server's reaches the transport before connect, so the shared
+      wairon writes the admission first.
     signature: >-
       open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
       async string
@@ -29,7 +28,7 @@ methods:
     params:
       - name: hello
         type: shared_session_hello
-        description: The session's launch folder, pinned project folder, session id and practice entries
+        description: Where the session works, its session id and its practice entries
       - name: transport
         type: mcp_transport
         description: The channel the session's messages travel on
@@ -39,13 +38,13 @@ methods:
     effect: lifecycle
   - name: rescope
     description: >-
-      Follow the client's workspace: ask the client for its roots, take the first one naming a
-      folder as the session folder, and bind the session to the first root that holds a spec tree,
-      logging the choice on stderr; a client without the roots capability, or with no root holding a
-      tree, keeps the binding it has. Run on open and whenever the client reports its roots changed.
-      In the shared wairon its relay sees the same answer and, when it names another folder than the
-      session was opened for, opens the session again on the thread of that project as soon as no
-      request is in flight.
+      Follow the client's workspace: ask the client for its roots and take the binding they give
+      (session_binding_resolver.follow: the first root that holds a spec tree, else the project the
+      session has; the first root naming a folder as the session folder), logging the choice on
+      stderr; a client without the roots capability keeps the binding it has. Run on open and
+      whenever the client reports its roots changed. In the shared wairon its relay sees the same
+      answer, makes the same of it, and when the session binds another project now, opens it again
+      on the thread of that project as soon as no request is in flight.
     signature: 'rescope(): async void'
     returns: async void
     params: []
@@ -74,4 +73,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2027-01-01T14:27:54.895Z'
+updatedAt: '2027-01-01T15:01:24.752Z'

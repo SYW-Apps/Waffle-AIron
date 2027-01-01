@@ -10,20 +10,23 @@ description: >-
   it cannot be started or reached within the bound, saying which once on stderr. A session lost
   mid-way that cannot be relayed again is handed back with its journal, so the caller serves the
   rest here, initialized as the client believes it is and seeded with the session's practice
-  entries. The relay keeps the session's journal (its session id, practice entries, initialization
-  and requests in flight) across connections. Shared mode is one setting, read here and nowhere
-  else: on only when WAIRON_MCP_SHARED=1 in this phase. The relay runs from a small bundle of its
-  own (dist/cli/relay.js: this orchestrator, the shared server adapter and the node-built-in
-  mechanics of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp
-  serve`; it never builds or serves a session, so it holds nothing of the MCP server, the session
-  supervision or the core. Target: a relay's resident memory under 60 MB, and with shared mode off a
-  session served exactly as today.
+  entries. The relay keeps the session's journal (its session id, where it works, its practice
+  entries, initialization and requests in flight) across connections, and follows the client's
+  workspace roots itself: a session that turns out to work in another project is opened again on
+  that project's thread. Shared mode is one setting, read here and nowhere else: on only when
+  WAIRON_MCP_SHARED=1 in this phase. The relay runs from a small bundle of its own
+  (dist/cli/relay.js: this orchestrator, the shared server adapter and the node-built-in mechanics
+  of the adapters they use), which the CLI's thin dispatcher loads for every `wairon mcp serve`; it
+  never builds or serves a session, so it holds nothing of the MCP server, the session supervision
+  or the core. Target: a relay's resident memory under 60 MB, and with shared mode off a session
+  served exactly as today.
 subsystem: sdd_mcp
 componentType: Orchestrator
 owns: []
 dependsOn:
   - shared_server_adapter
   - mcp_build_adapter
+  - session_binding_resolver
 settings:
   - name: sharedMode
     type: bool
@@ -64,4 +67,4 @@ settings:
       a short one
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2027-01-01T13:48:32.095Z'
+updatedAt: '2027-01-01T15:01:05.161Z'

@@ -105,11 +105,17 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Make the session's hello: the folder this process was launched in, WAIRON_PROJECT_DIR when
-          set, and a session id minted now (a random UUID), the session's for the life of this
-          process whoever serves it; no practice entries yet
-        type: local
+          Resolve where this session works, from the folder this process was launched in and
+          WAIRON_PROJECT_DIR when set
+        type: call
+        targetComponent: session_binding_resolver
+        targetMethod: bind
       - stepNumber: 2
+        description: >-
+          Make the session's hello: that binding, and a session id minted now (a random UUID), the
+          session's for the life of this process whoever serves it; no practice entries yet
+        type: local
+      - stepNumber: 3
         title: The relay decides first
         description: >-
           Hand the session to the relay, which relays it to the shared wairon when shared mode is on
@@ -117,28 +123,28 @@ methods:
         type: call
         targetComponent: shared_relay_orchestrator
         targetMethod: serve
-      - stepNumber: 3
+      - stepNumber: 4
         description: Is the session served already?
         type: branch
         condition: the relay answered relayed
-        onFalseStep: 5
-      - stepNumber: 4
+        onFalseStep: 6
+      - stepNumber: 5
         description: 'Nothing more to do here: the AI tool ended the relayed session'
         type: return
         outcome: relayed
-      - stepNumber: 5
+      - stepNumber: 6
         label: here
         title: The full bundle, loaded only now
         description: >-
           Load the full bundle at run time (a require of main resolved in the dispatcher's folder,
           with the extension the dispatcher was loaded with) and serve the session here through its
           serveHere trampoline (cli_mcp_adapter.serveMcpHere, which loads the MCP server module only
-          then and hands the session to serveHere), with the hello carrying the journal's practice
-          entries and the client's roots, the journal and the build stamp the relay answered
+          then and hands the session to serveHere), with the hello carrying the journal's binding
+          and practice entries, the journal and the build stamp the relay answered
         type: call
         targetComponent: mcp_hosting_portal
         targetMethod: serveHere
-      - stepNumber: 6
+      - stepNumber: 7
         description: The session runs until stdin ends
         type: return
         outcome: serving
@@ -196,9 +202,9 @@ methods:
       - stepNumber: 4
         description: >-
           Resume the rest of the session on the supervision built in step 1, on the primed stdio
-          transport, seeded with the journal's practice entries and bound by the client's roots the
-          journal holds, its server built by createMcpServer with the relay's build stamp as the
-          options' buildStamp; resume connects it after opening it
+          transport, bound where the journal says and seeded with its practice entries, its server
+          built by createMcpServer with the relay's build stamp as the options' buildStamp; resume
+          connects it after opening it
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: resume
@@ -278,4 +284,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T14:41:19.916Z'
+updatedAt: '2027-01-01T14:59:59.063Z'

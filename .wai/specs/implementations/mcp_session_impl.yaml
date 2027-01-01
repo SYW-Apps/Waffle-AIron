@@ -29,11 +29,9 @@ methods:
       - stepNumber: 1
         title: The session folder follows a pinned folder holding .wai or .wairon
         description: >-
-          Resolve the root the session binds, its session folder and how the root was found, from
-          its hello
-        type: call
-        targetComponent: session_binding_resolver
-        targetMethod: bind
+          Take the root the session binds, its session folder and how the root was found from its
+          hello
+        type: local
       - stepNumber: 2
         description: >-
           Compose the binding announcement, `project <id> at <root>`, how it resolved and whether a
@@ -63,51 +61,21 @@ methods:
           capability keeps the binding the session has
         type: local
       - stepNumber: 2
-        description: Did the client name any root?
-        type: branch
-        condition: the client named at least one root
-        onFalseStep: 11
+        description: >-
+          Take the binding the roots give: the first that holds a tree, else the project the session
+          has, and the first folder as the session folder
+        type: call
+        targetComponent: session_binding_resolver
+        targetMethod: follow
       - stepNumber: 3
         description: >-
-          Take the first root that names a folder as the session folder, whether or not it holds a
-          tree: a session opened in a subfolder stays one
+          Bind the session's scope to it, and log on stderr the choice, or that none of the client's
+          roots holds a .wai and the project is kept
         type: local
       - stepNumber: 4
-        label: each
-        description: Look at each root in the client's order
-        type: loop
-        loopKind: forEach
-        over: the client's roots
-        endStep: 9
-      - stepNumber: 5
-        description: Does this root hold a spec tree?
-        type: call
-        targetComponent: mcp_server
-        targetMethod: holdsTree
-      - stepNumber: 6
-        description: Bind to it?
-        type: branch
-        condition: the root holds a tree
-        onFalseStep: 9
-      - stepNumber: 7
-        description: Bind the session's scope to that root and log the choice on stderr
-        type: local
-      - stepNumber: 8
-        description: Done
+        description: The binding stands for every message from now on
         type: return
         outcome: rescoped
-      - stepNumber: 9
-        label: next
-        description: Go on to the next root
-        type: local
-      - stepNumber: 10
-        description: Log on stderr that none of the client's roots holds a .wai, keeping the current root
-        type: local
-      - stepNumber: 11
-        label: keep
-        description: The binding stands
-        type: return
-        outcome: unchanged
   - name: close
     narrative:
       - stepNumber: 1
@@ -145,4 +113,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T13:47:44.849Z'
+updatedAt: '2027-01-01T14:59:55.923Z'

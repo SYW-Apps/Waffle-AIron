@@ -35,7 +35,7 @@ methods:
       - stepNumber: 3
         description: Is there something to reach for at once?
         type: branch
-        condition: the client waits for the answer to its initialize, or named another workspace
+        condition: the client waits for the answer to its initialize, or works in another project now
         onFalseStep: 5
       - stepNumber: 4
         description: Is an opening that failed this often worth another try?
@@ -85,7 +85,7 @@ methods:
         description: Is shared mode on?
         type: branch
         condition: shared mode is on
-        onFalseStep: 24
+        onFalseStep: 25
         settings:
           - sharedMode
       - stepNumber: 3
@@ -95,8 +95,8 @@ methods:
         targetMethod: endpoint
       - stepNumber: 4
         description: >-
-          Start the session's journal from the hello: its session id, no practice entries, nothing
-          in flight; no start tried yet, and no proof failed yet
+          Start the session's journal from the hello: its session id and binding, no practice
+          entries, nothing in flight; no start tried yet, and no proof failed yet
         type: local
       - stepNumber: 5
         label: reach
@@ -107,17 +107,17 @@ methods:
         type: loop
         condition: the session is being relayed
         loopKind: while
-        endStep: 21
+        endStep: 22
         settings:
           - admissionBudget
       - stepNumber: 6
         title: Mutual proof first, then the hello
         description: >-
-          Reach the endpoint and have the session admitted, the hello carrying the journal's
-          practice entries and the client's roots, telling it whether an earlier connect answered
-          unproven, and passing one deadline for the whole connect: the earliest of now plus the 5 s
-          handshake bound, the end of retryBound since the last start or the first unproven answer,
-          and (before the first admission) the end of the admission budget
+          Reach the endpoint and have the session admitted, the hello carrying the journal's binding
+          and practice entries, telling it whether an earlier connect answered unproven, and passing
+          one deadline for the whole connect: the earliest of now plus the 5 s handshake bound, the
+          end of retryBound since the last start or the first unproven answer, and (before the first
+          admission) the end of the admission budget
         type: call
         targetComponent: shared_server_adapter
         targetMethod: connect
@@ -132,13 +132,13 @@ methods:
           - value: admitted
             step: 8
           - value: unreachable
-            step: 15
+            step: 16
           - value: unproven
-            step: 20
+            step: 21
           - value: impostor
-            step: 22
+            step: 23
           - value: refused
-            step: 22
+            step: 23
       - stepNumber: 8
         label: relay
         description: >-
@@ -154,15 +154,18 @@ methods:
         targetComponent: shared_server_adapter
         targetMethod: replay
       - stepNumber: 10
-        description: >-
-          Carry the session's frames, keeping the journal and knowing which folder this connection
-          was opened for
+        description: Hand the pump the rule it asks when the client names its workspace roots
+        type: register
+        targetComponent: session_binding_resolver
+        targetMethod: follow
+      - stepNumber: 11
+        description: Carry the session's frames, keeping the journal
         type: call
         targetComponent: shared_server_adapter
         targetMethod: pump
         settings:
           - parkAfter
-      - stepNumber: 11
+      - stepNumber: 12
         title: An idle session holds no connection
         description: >-
           The connection stopped: settle what it left and learn how the session goes on, waiting
@@ -170,24 +173,24 @@ methods:
         type: call
         targetComponent: shared_relay_orchestrator
         targetMethod: goOn
-      - stepNumber: 12
+      - stepNumber: 13
         description: Is the session over?
         type: branch
         condition: the session is over
-        onTrueStep: 13
-        onFalseStep: 14
-      - stepNumber: 13
+        onTrueStep: 14
+        onFalseStep: 15
+      - stepNumber: 14
         label: ended
         description: The AI tool ended the session
         type: return
         outcome: relayed
-      - stepNumber: 14
+      - stepNumber: 15
         description: Reach the shared wairon again, or serve the session here?
         type: branch
         condition: the shared wairon is to be reached again
         onTrueStep: 5
-        onFalseStep: 22
-      - stepNumber: 15
+        onFalseStep: 23
+      - stepNumber: 16
         label: start
         title: Never start a build that is not this relay's own
         description: >-
@@ -198,17 +201,17 @@ methods:
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 16
+      - stepNumber: 17
         description: Is the build on disk still this relay's own?
         type: branch
         condition: the build is not stale
-        onFalseStep: 22
-      - stepNumber: 17
+        onFalseStep: 23
+      - stepNumber: 18
         description: Has no start been tried since the last admission?
         type: branch
         condition: no start was tried since the last admission
-        onFalseStep: 20
-      - stepNumber: 18
+        onFalseStep: 21
+      - stepNumber: 19
         description: >-
           Bring up a shared wairon and wait for it, noting that a start was tried; start is passed
           the 5 s handshake bound, which bounds each of its tries of the endpoint, and before the
@@ -219,13 +222,13 @@ methods:
         targetMethod: start
         settings:
           - admissionBudget
-      - stepNumber: 19
+      - stepNumber: 20
         description: Did it come up?
         type: branch
         condition: start answered none
-        onTrueStep: 21
-        onFalseStep: 22
-      - stepNumber: 20
+        onTrueStep: 22
+        onFalseStep: 23
+      - stepNumber: 21
         label: retry
         description: >-
           Retry within the bound: a start was tried and came up yet the endpoint is unreachable (a
@@ -237,16 +240,16 @@ methods:
         condition: >-
           the last start came up, or the first unproven answer came, less than retryBound ago, and
           (before the first admission) the admission budget is not spent
-        onTrueStep: 21
-        onFalseStep: 22
+        onTrueStep: 22
+        onFalseStep: 23
         settings:
           - retryBound
           - admissionBudget
-      - stepNumber: 21
+      - stepNumber: 22
         label: again
         description: Reach it again, after a short pause
         type: local
-      - stepNumber: 22
+      - stepNumber: 23
         label: fallback
         description: >-
           Say once on stderr why the session is served here: the shared wairon could not be started
@@ -258,16 +261,16 @@ methods:
           itself: the server's instructions depend on the project the session binds, so only the
           server built here answers it, after a load of 0.5–4 s
         type: local
-      - stepNumber: 23
+      - stepNumber: 24
         description: >-
-          Hand the session back with its journal and the relay's build stamp: the journal empty when
-          nothing was relayed yet, holding the session's initialization, practice entries, the
-          client's roots and pending client bytes when it was lost mid-way. After a rebuild the
-          caller loads the new build, which serves the session: the guard allows writes and warns
-          that the build changed, and the client keeps its tool list until it reconnects
+          Hand the session back with its journal and the relay's build stamp: nothing but its
+          binding and id in the journal when nothing was relayed yet, its initialization, practice
+          entries and pending client bytes too when it was lost mid-way. After a rebuild the caller
+          loads the new build, which serves the session: the guard allows writes and warns that the
+          build changed, and the client keeps its tool list until it reconnects
         type: return
         outcome: serve_here
-      - stepNumber: 24
+      - stepNumber: 25
         label: fresh
         description: >-
           Shared mode is off: hand the session back at once with an empty journal and the relay's
@@ -276,4 +279,4 @@ methods:
         outcome: serve_here
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2027-01-01T14:40:20.537Z'
+updatedAt: '2027-01-01T14:59:51.468Z'

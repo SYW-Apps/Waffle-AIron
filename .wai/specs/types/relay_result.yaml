@@ -3,9 +3,9 @@ id: relay_result
 name: RelayResult
 description: >-
   What the relay answers its caller: what it did with the session, and the session's journal, which
-  the caller hands to the full bundle's serveHere when the session is to be served here (empty when
-  nothing was relayed; holding the initialization, the practice entries and the client's roots of a
-  session lost mid-way).
+  the caller hands to the full bundle's serveHere when the session is to be served here (nothing but
+  its binding and id when nothing was relayed; holding the initialization and the practice entries
+  of a session lost mid-way too).
 status: complete
 subsystem: sdd_mcp
 fields:
@@ -31,4 +31,4 @@ methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayResult
 createdAt: '2026-12-25T21:20:33.512Z'
-updatedAt: '2027-01-01T14:40:22.153Z'
+updatedAt: '2027-01-01T14:59:39.877Z'

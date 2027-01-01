@@ -422,15 +422,16 @@ methods:
         description: >-
           Carry whole frames only, each frame from stdin to the connection and each frame from the
           connection to stdout, noting in the journal the initialize request and the initialized
-          notification, the initialize's answer, the client's roots from its answer to a roots/list
-          request, every other request id in flight until its answer or the client's
-          notifications/cancelled for it, and the `session` entries of each successful
+          notification, the initialize's answer, the binding the given rule makes of the client's
+          answer to a roots/list request, every other request id in flight until its answer or the
+          client's notifications/cancelled for it, and the `session` entries of each successful
           sdd_use_practices answer, until stdin closes, the connection drops or the relay lets go.
           It lets go only while no request is in flight, the initialize was answered and no client
           frame is half read: when the park time ran out (a timer each frame starts over), or at the
-          first such moment after the client's roots named other folders than the connection was
-          opened for. The bytes of a client frame not yet complete when the connection drops go in
-          the journal's pending client bytes, and a server frame not complete is discarded
+          first such moment after the client's roots bound the session to another project root than
+          it had when the pump began. The bytes of a client frame not yet complete when the
+          connection drops go in the journal's pending client bytes, and a server frame not complete
+          is discarded
         type: local
       - stepNumber: 2
         description: Did the session end?
@@ -447,13 +448,13 @@ methods:
       - stepNumber: 5
         description: Did the relay let go?
         type: branch
-        condition: the park time ran out, or the client named another workspace, with no request in flight
+        condition: the park time ran out, or the session now binds another project, with no request in flight
         onFalseStep: 8
       - stepNumber: 6
         description: Close the connection
         type: local
       - stepNumber: 7
-        description: Answer parked, or moved when the client named another workspace, with the journal
+        description: Answer parked, or moved when the session now binds another project, with the journal
         type: return
         outcome: parked or moved
       - stepNumber: 8
@@ -732,4 +733,4 @@ methods:
       bytes and false for an end, at once when stdin already ended.
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2027-01-01T14:40:53.240Z'
+updatedAt: '2027-01-01T14:59:48.288Z'

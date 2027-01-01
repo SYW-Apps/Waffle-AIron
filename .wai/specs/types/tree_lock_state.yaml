@@ -22,9 +22,9 @@ fields:
     type: string
     description: >-
       live — a running process holds it, or another thread of this one; gone — its holder process
-      has ended; unreadable — no holder can be read from it (a foreign or truncated file); remote —
-      its holder is on another host or in another PID namespace, so its liveness cannot be seen and
-      it holds until the lock is older than any write
+      has ended, or the thread of this process that held it; unreadable — no holder can be read from
+      it (a foreign or truncated file); remote — its holder is on another host or in another PID
+      namespace, so its liveness cannot be seen and it holds until the lock is older than any write
     optional: false
   - name: breaks
     type: bool
@@ -43,4 +43,4 @@ fields:
 methods: []
 sourcePath: src/core/spec-files.ts
 createdAt: '2026-10-09T16:55:35.119Z'
-updatedAt: '2027-01-01T14:27:45.095Z'
+updatedAt: '2027-01-01T15:01:06.883Z'

@@ -6,14 +6,14 @@ description: >-
   to run time, as the relay does, and call the serveProjectThread trampoline it exports;
   src/mcp/shared/project-thread-entry.ts with the tsx loader when run from source), so no second
   copy of the MCP server is built; package.json's pkg configuration lists it beside the validation
-  runner. The worker data carry the dispatcher's path, this process's build stamp, and the table of
-  this process's live project threads: one shared block of memory the main thread enters each
-  worker's thread id in when it starts and clears it from when it ended, so any thread can see at
-  once, without asking, whether the thread a spec tree's lock names still lives. Main thread and
-  worker speak over the worker's message port in plain messages: open, opened or failed, connect,
-  bytes (a chunk as read, its session's number beside it), closed and end. No resourceLimits are
-  set, and the shared wairon is started without --max-old-space-size, which would override them. The
-  worker's stderr reaches the main thread's, and so the log of this start.
+  runner. This file also holds the table of the process's live project threads: one block of shared
+  memory with 1,024 places for a thread id, made once on the main thread, written by this Actor only
+  and handed to every worker, so any thread sees at once, without asking, whether the thread a spec
+  tree's lock names still lives (live handles, like the workers themselves). Main thread and worker
+  speak over the worker's message port in plain messages: open, opened or failed, connect, bytes (a
+  chunk as read, its session's number beside it), closed and end. No resourceLimits are set, and the
+  shared wairon is started without --max-old-space-size, which would override them. The worker's
+  stderr reaches the main thread's, and so the log of this start.
 contract: iproject_thread
 sourcePath: src/mcp/shared/project-thread.ts
 methods:
@@ -26,8 +26,10 @@ methods:
         onFalseStep: 4
       - stepNumber: 2
         description: >-
-          Start the worker for this project, with the dispatcher's path and the build stamp as its
-          data
+          Start the worker for this project, with the dispatcher's path, the build stamp and the
+          table of live threads as its data, and enter its thread id in a free place of the table at
+          once, before anything is posted to it, so a lock it takes is never mistaken for one left
+          behind. With no free place no worker is started, and the open fails
         type: local
       - stepNumber: 3
         description: >-
@@ -80,7 +82,8 @@ methods:
       - stepNumber: 1
         description: >-
           Mark the end as asked, post it to the thread and wait for the worker's exit, at most 11
-          minutes; a worker still running then is terminated
+          minutes; a worker still running then is terminated. Once it is gone, clear its id from the
+          table of live threads
         type: local
       - stepNumber: 2
         description: The worker is gone
@@ -90,8 +93,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Write the reason and the project's folder to the log, and destroy every connection this
-          thread carried; an open still waiting for its answer fails
+          Clear the thread's id from the table of live threads, write the reason and the project's
+          folder to the log, and destroy every connection this thread carried; an open still waiting
+          for its answer fails
         type: local
       - stepNumber: 2
         description: Done
@@ -99,4 +103,4 @@ methods:
         outcome: lost
 status: complete
 createdAt: '2027-01-01T13:46:34.105Z'
-updatedAt: '2027-01-01T14:41:03.036Z'
+updatedAt: '2027-01-01T15:00:49.018Z'

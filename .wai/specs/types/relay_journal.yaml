@@ -47,14 +47,12 @@ fields:
     type: int
     description: How many connections dropped while the session's initialize was unanswered
     optional: false
-  - name: roots
-    type: list<string>
-    description: >-
-      The client's workspace roots, from its last answer to a roots/list request of the server's;
-      empty until it answered one
+  - name: binding
+    type: session_binding
+    description: Where the session works, as the client's last answer to a roots/list request left it
     optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayJournal
 createdAt: '2026-12-25T20:03:11.459Z'
-updatedAt: '2027-01-01T14:25:40.666Z'
+updatedAt: '2027-01-01T14:59:39.032Z'

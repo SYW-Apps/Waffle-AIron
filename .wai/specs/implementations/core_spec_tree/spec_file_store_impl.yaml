@@ -134,10 +134,13 @@ methods:
       ESRCH), when it is older than the stale age, this very thread's own (pid and thread) with no
       hold counted, or when no holder can be read from it and it is older than the ten-second grace.
       A REMOTE holder - another host, another PID namespace on a shared volume, or, on a platform
-      with namespaces, a record naming none - is judged by age alone, A holder in another thread of
+      with namespaces, a record naming none - is judged by age alone. A holder in another thread of
       this process is gone when the table of live project threads (the shared memory
       mcp_hosting_portal.serveProjectThread took over from the main thread) no longer lists it, and
       is reclaimed as a gone process is; where no such table is at hand, it is judged by age alone.
+      Known limit: another process sees only that the shared wairon's process lives, so a lock left
+      by one of its threads that died while writing holds a CLI command, or a session served in its
+      own process, until it is a minute old; a write in the shared wairon itself ends it at once.
       After the bounded wait it throws, naming the holder's pid (and, when remote, its host and
       namespace) and pointing at `wairon doctor`, exactly as before. A root holding no .wai folder
       has no tree to guard: nothing is created.
@@ -781,4 +784,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2027-01-01T14:41:21.354Z'
+updatedAt: '2027-01-01T15:01:20.320Z'

@@ -41,7 +41,7 @@ methods:
           nonce, hex
       - name: hello
         type: shared_session_hello
-        description: The session's launch folder, pinned project folder, session id and practice entries
+        description: Where the session works, its session id and its practice entries
     endpoint:
       transport: NamedPipe
       pipe: >-
@@ -50,4 +50,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:46.334Z'
-updatedAt: '2026-12-25T21:35:06.023Z'
+updatedAt: '2027-01-01T15:01:26.714Z'

@@ -457,21 +457,6 @@ methods:
     returns: int?
     params: []
     effect: read
-  - name: answersWithin
-    description: >-
-      Whether the file system answers for every one of these paths within the bound, whatever the
-      answer is (there, absent, refused), without ever holding the calling thread: an unreachable
-      network share can take tens of seconds to say so, and then the answer is false.
-    signature: 'answersWithin(paths: list<string>, bound: duration): async bool'
-    returns: async bool
-    params:
-      - name: paths
-        type: list<string>
-        description: The paths to ask for
-      - name: bound
-        type: duration
-        description: How long to wait for all of them together
-    effect: io
 status: draft
 createdAt: '2026-10-31T23:15:13.122Z'
-updatedAt: '2027-01-01T14:40:57.099Z'
+updatedAt: '2027-01-01T15:00:44.841Z'

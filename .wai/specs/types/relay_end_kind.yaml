@@ -22,8 +22,8 @@ values:
       client's next bytes
   - name: moved
     description: >-
-      The relay closed the connection itself, with no request in flight, because the client named
-      another workspace than the connection was opened for: the session is opened again at once,
-      with the client's roots, on the thread of the project they bind
+      The relay closed the connection itself, with no request in flight, because the client's roots
+      bind another project than the connection was opened for: the session is opened again at once,
+      on that project's thread
 createdAt: '2026-12-25T19:30:26.609Z'
-updatedAt: '2027-01-01T14:25:41.058Z'
+updatedAt: '2027-01-01T14:59:39.443Z'

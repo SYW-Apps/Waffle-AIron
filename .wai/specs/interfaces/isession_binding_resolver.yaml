@@ -1,29 +1,37 @@
 id: isession_binding_resolver
 name: Session Binding Resolver Interface
-description: The binding rule of an MCP session.
+description: The binding rule of an MCP session. Both methods look at folders synchronously.
 component: session_binding_resolver
 methods:
   - name: bind
     description: >-
-      The root a session binds. When the hello carries the client's workspace roots, the first of
-      them that names a folder holding a spec tree, as mcp_session.rescope binds it. Else, or when
-      none of them does: a pinned project folder that holds a .wai, else the binding rule from the
-      launch folder (the nearest folder with an L0, never past the repository root unless an
-      ancestor declares the crossing as a member), else a launch folder with a .wai of its own, else
-      the launch folder. And its session folder: the first root that names a folder, when the hello
-      carries any; else the pinned folder when it holds a .wai or a .wairon, else the launch folder.
-      A root that names no folder (another kind of URI) is passed over. A folder that holds no
-      project is an answer like any other. Looks at folders synchronously: a caller that must not
-      wait asks first whether they answer (files_adapter.answersWithin).
-    signature: 'bind(hello: shared_session_hello): session_binding'
+      The binding a session starts with. The root: a pinned project folder that holds a .wai, else
+      the binding rule from the launch folder (the nearest folder with an L0, never past the
+      repository root unless an ancestor declares the crossing as a member), else a launch folder
+      with a .wai of its own, else the launch folder. The session folder: the pinned folder when it
+      holds a .wai or a .wairon, else the launch folder. A folder that holds no project is an answer
+      like any other.
+    signature: 'bind(launchFolder: string, projectDir?: string): session_binding'
     returns: session_binding
     params:
-      - name: hello
-        type: shared_session_hello
-        description: >-
-          The session's launch folder, pinned project folder and the client's roots as far as they
-          are known
+      - name: launchFolder
+        type: string
+        description: The working folder the session's `wairon mcp serve` was started in, absolute
+      - name: projectDir
+        type: string
+        description: 'WAIRON_PROJECT_DIR as that process saw it, when set: the project folder an install pinned'
+        optional: true
+    effect: io
+  - name: follow
+    description: >-
+      The binding after the client named its workspace roots. The root becomes the first of them
+      that holds a spec tree (a .wai or a .wairon); with none that does, the session keeps the
+      project it is bound to. The session folder becomes the first root that names a folder, whether
+      or not it holds a tree. A root is a file: URI, or a plain path as some clients send it; one
+      that is neither names no folder and is passed over, and roots that name none leave the binding
+      as it is.
+    signatureFrom: roots_follower
     effect: io
 status: complete
 createdAt: '2027-01-01T13:46:31.606Z'
-updatedAt: '2027-01-01T14:40:55.194Z'
+updatedAt: '2027-01-01T14:59:36.781Z'

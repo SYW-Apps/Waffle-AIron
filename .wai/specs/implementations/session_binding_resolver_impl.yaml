@@ -1,52 +1,78 @@
 id: session_binding_resolver_impl
 name: Session Binding Resolver Implementation
 description: >-
-  One function over the request-scope helpers of src/utils/fs.ts (resolveProjectBinding); the rule
-  is the one `wairon mcp serve` always used, moved out of the session so that the shared wairon's
-  main thread can ask it too.
+  Two functions over resolveProjectBinding of src/utils/fs.ts, which needs nothing but the io
+  helpers and the YAML reader: about 14 KB in the relay's bundle and some 3 MB of its memory. The
+  rules are the ones `wairon mcp serve` always used (serveRoot and the session's rescope), moved
+  here unchanged so that one place decides for a session served here and for a relayed one.
 contract: isession_binding_resolver
 sourcePath: src/mcp/shared/session-binding.ts
 methods:
   - name: bind
     narrative:
       - stepNumber: 1
-        description: Look at each root the client named before; with none, go on
-        type: loop
-        loopKind: forEach
-        over: the client's roots the hello carries, in its order
-        endStep: 3
-      - stepNumber: 2
-        description: Does this root hold a spec tree?
-        type: call
-        targetComponent: mcp_server
-        targetMethod: holdsTree
-      - stepNumber: 3
-        description: Bind to it?
-        type: branch
-        condition: the root names a folder that holds a tree
-        onTrueStep: 6
-        onFalseStep: 1
-      - stepNumber: 4
         title: The session folder follows a pinned folder holding .wai or .wairon
-        description: >-
-          Does the pinned project folder from the hello, when there is one, hold a .wai or a
-          .wairon?
+        description: Does the pinned project folder, when there is one, hold a .wai, or a .wairon?
         type: call
-        targetComponent: mcp_server
-        targetMethod: holdsTree
-      - stepNumber: 5
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
         description: >-
-          Resolve the root and how, when none of the client's roots was bound: the pinned folder
-          when it holds a .wai, else the binding rule from the hello's launch folder, else a launch
-          folder with a .wai of its own, else the launch folder
+          Resolve the root and how: the pinned folder when it holds a .wai, else the binding rule
+          from the launch folder, else a launch folder with a .wai of its own, else the launch
+          folder
         type: local
-      - stepNumber: 6
+      - stepNumber: 3
         description: >-
-          Answer the root and how it was found, with the session folder: the first of the client's
-          roots that names a folder, when it named any; else the pinned folder when it holds a .wai
-          or a .wairon, else the launch folder
+          Answer the root, how it was found, and the session folder: the pinned folder when it holds
+          either marker, else the launch folder
         type: return
         outcome: the binding
+  - name: follow
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read each root as the folder it names: a file: URI as its path, a plain path as it stands,
+          anything else as none
+        type: local
+      - stepNumber: 2
+        description: Did the client name any folder?
+        type: branch
+        condition: at least one root names a folder
+        onFalseStep: 8
+      - stepNumber: 3
+        description: Look for the first that holds a tree
+        type: loop
+        loopKind: forEach
+        over: the folders, in the client's order
+        endStep: 5
+      - stepNumber: 4
+        description: Does this folder hold a .wai or a .wairon?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
+        description: Bind to it?
+        type: branch
+        condition: the folder holds a tree
+        onTrueStep: 7
+        onFalseStep: 3
+      - stepNumber: 6
+        description: >-
+          None holds a tree: answer the root the session has, with the first folder as the session
+          folder
+        type: return
+        outcome: the same project
+      - stepNumber: 7
+        description: >-
+          Answer that folder as the root, the client's workspace as how it was found, and the first
+          folder as the session folder
+        type: return
+        outcome: the project the client works in
+      - stepNumber: 8
+        description: Answer the binding as it is
+        type: return
+        outcome: unchanged
 status: complete
 createdAt: '2027-01-01T13:46:32.362Z'
-updatedAt: '2027-01-01T14:25:43.402Z'
+updatedAt: '2027-01-01T14:59:38.201Z'
