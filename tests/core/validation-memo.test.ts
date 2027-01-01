@@ -111,7 +111,7 @@ describe('validation memo: memory entries and the result file', () => {
     expect(fs.existsSync(recent) && fs.existsSync(other)).toBe(true);
 
     // A result of this root last written two days ago is written again, unchanged.
-    const own = path.join(results, fs.readdirSync(results).find((n) => !n.startsWith('a') && !n.startsWith('b') && n !== 'notes.json')!);
+    const own = path.join(results, fs.readdirSync(results).find((n) => ![recent, other].includes(path.join(results, n)))!);
     const text = fs.readFileSync(own, 'utf8');
     fs.utimesSync(own, daysAgo(2), daysAgo(2));
     memo.renew(root);
