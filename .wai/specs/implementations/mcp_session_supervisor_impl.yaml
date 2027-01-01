@@ -141,7 +141,8 @@ methods:
         description: >-
           Wait one setImmediate tick: a call delivered but not dispatched starts its run, and a call
           whose validation answered does its write (sdd_review records its review in one synchronous
-          go)
+          go). A call held behind two answers about the client's roots at once is two ticks away and
+          can be cut
         type: local
       - stepNumber: 5
         description: >-
@@ -185,4 +186,4 @@ methods:
       on with its work when its validation has answered: both happen before the tick is over.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2027-01-01T17:23:44.284Z'
+updatedAt: '2027-01-01T18:45:26.909Z'

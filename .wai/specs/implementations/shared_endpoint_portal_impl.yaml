@@ -21,7 +21,7 @@ methods:
         targetComponent: shared_wairon_supervisor
         targetMethod: prove
         catches:
-          - error: another shared wairon holds the socket path
+          - error: the socket path holds another shared wairon
             step: 4
       - stepNumber: 3
         description: Keep the relay's nonce and the endpoint's nonce on the connection and answer the challenge
@@ -33,7 +33,7 @@ methods:
           This process no longer holds its socket path: fail, on which the router closes the
           connection unanswered
         type: throw
-        error: another shared wairon holds the socket path
+        error: the socket path holds another shared wairon
   - name: openSession
     narrative:
       - stepNumber: 1
@@ -77,12 +77,12 @@ lint:
         Writing it as one would invent an HTTP shape the transport does not have.
       evidence:
         - >-
-          src/mcp/shared/listener.ts:79 keeps the connection's stage, the verb the next frame must
+          src/mcp/shared/listener.ts:80 keeps the connection's stage, the verb the next frame must
           carry
-        - src/mcp/shared/listener.ts:91 drops the connection on a frame whose verb is not the stage
+        - src/mcp/shared/listener.ts:92 drops the connection on a frame whose verb is not the stage
         - >-
-          src/mcp/shared/listener.ts:92-103 routes the stages in order: challenge, then openSession,
+          src/mcp/shared/listener.ts:93-104 routes the stages in order: challenge, then openSession,
           then admitted
 status: complete
 createdAt: '2026-12-25T19:33:04.472Z'
-updatedAt: '2027-01-01T18:24:52.367Z'
+updatedAt: '2027-01-01T18:45:29.879Z'

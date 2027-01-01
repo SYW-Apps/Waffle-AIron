@@ -103,13 +103,13 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Wrap the transport so that every message it delivers is handled inside the session's scope
-          (runWithProjectRoot with the bound root, the session folder and the session id), one after
-          another as the client sent them, and connect the server to it. What follows the client's
-          answer to a roots/list request is held until rescope has taken that answer (the next turn
-          of the event loop): the transport hands over all the messages of one chunk at once, and
-          rescope goes on only after them, so a call sent right after the answer would else run in
-          the project the session is leaving
+          Wrap the transport so that every message it delivers is handed to the server inside the
+          session's scope (runWithProjectRoot with the bound root, the session folder and the
+          session id), in the order the client sent them and without waiting for one to finish, and
+          connect the server to it. What follows the client's answer to a roots/list request is held
+          until rescope has taken that answer (the next turn of the event loop): the transport hands
+          over all the messages of one chunk at once, and rescope goes on only after them, so a call
+          sent right after the answer would else run in the project the session is leaving
         type: local
       - stepNumber: 2
         description: Prefer the client's workspace over the launch folder
@@ -129,4 +129,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2027-01-01T18:24:50.773Z'
+updatedAt: '2027-01-01T18:45:21.601Z'

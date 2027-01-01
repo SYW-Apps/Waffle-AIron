@@ -26,7 +26,9 @@ methods:
       Answer a relay's nonce with this shared wairon's proof of the token and a nonce of its own.
       The token is written synchronously right after the bind, before any connection is served, so a
       challenge never waits for it and a relay reading the token after this answer reads this
-      process's token; a token file another start overwrote is written again first.
+      process's token; a token file another start overwrote is written again first. Fails when the
+      socket path holds another shared wairon: this process was displaced, and proves nothing any
+      more.
     signature: 'prove(nonce: string): shared_challenge'
     returns: shared_challenge
     params:
@@ -142,4 +144,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2027-01-01T13:47:04.297Z'
-updatedAt: '2027-01-01T18:24:48.034Z'
+updatedAt: '2027-01-01T18:45:24.729Z'
