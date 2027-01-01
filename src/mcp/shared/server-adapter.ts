@@ -785,7 +785,7 @@ export function answerInFlight(journal: RelayJournal): RelayJournal {
     process.stdout.write(`${JSON.stringify({
       jsonrpc: '2.0',
       id: JSON.parse(id) as unknown,
-      error: { code: -32000, message: 'The shared wairon stopped while this call ran. Call it again.' },
+      error: { code: -32000, message: 'The shared wairon stopped while this call ran. If the call changes something, look first whether that was done; then call it again.' },
     })}\n`);
   }
   // Step 2.
