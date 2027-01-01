@@ -158,6 +158,24 @@ methods:
     intent: >-
       Take each noted path's identity and each listed folder's entries again, as the reading calls
       took them, and answer the first that differs from what the trace noted.
+  - name: withReadWindow
+    narrative: []
+    intent: >-
+      Count the windows open and run the work; in a finally, count down and, at the outermost, drop
+      the looks. The looks are module-level maps by the path as written: the stat of a path (its
+      FileStat, absent, or the error statSync threw, thrown again), its lstat, its entries (answered
+      as a fresh list, since a caller may sort it) and its resolved spellings. exists answers from
+      the stat look (a path whose stat throws does not exist, as existsSync answers). Every function
+      of this file that writes, moves, removes, makes or opens for writing drops them all after its
+      fs call, also when that call threw. Outside a window every call is the plain fs call it was.
+  - name: refreshReadWindow
+    narrative: []
+    intent: Drop the looks and take the next mark, when a window is open.
+  - name: readWindowMark
+    narrative: []
+    intent: >-
+      Answer the current mark while a window is open, else none. The mark is one counter that only
+      grows: it moves when the outermost window opens or ends and each time the looks are dropped.
 status: draft
 createdAt: '2026-10-31T23:15:19.163Z'
-updatedAt: '2026-12-24T22:31:58.252Z'
+updatedAt: '2027-01-01T13:43:37.540Z'

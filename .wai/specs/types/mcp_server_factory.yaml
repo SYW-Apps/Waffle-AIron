@@ -5,8 +5,8 @@ description: >-
   How a session's server is built: a factory over the hosting portal's createMcpServer, handed to
   the session supervision so that each session gets a server with the MCP Portal's surface mounted
   without the supervision depending on a Portal. The factory closes over the build stamp it was
-  given and passes it as the options' buildStamp: in serveHere the relay's start stamp, in the
-  shared process the shared process's own stamp.
+  given and passes it as the options' buildStamp: in serveHere the relay's start stamp, in a
+  project's thread the shared process's own stamp, which the main thread handed it.
 status: complete
 subsystem: sdd_mcp
 fields: []
@@ -23,4 +23,4 @@ params:
     optional: true
 returns: mcp_server_instance
 createdAt: '2026-12-25T19:30:38.495Z'
-updatedAt: '2026-12-25T22:06:03.558Z'
+updatedAt: '2027-01-01T13:51:47.834Z'

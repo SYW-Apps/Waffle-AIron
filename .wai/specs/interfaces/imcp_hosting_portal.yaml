@@ -3,8 +3,8 @@ name: MCP Hosting Portal Interface
 description: >-
   In-process contract a hosting process calls to stand up the MCP server: the stdio command serves
   (or relays) its session, the shared wairon's command serves every relayed session of its build and
-  environment, and the hosted data plane builds a server for the bound project with the MCP Portal's
-  JSON-RPC verbs mounted on it.
+  environment, a project's thread in it serves that project's sessions, and the hosted data plane
+  builds a server for the bound project with the MCP Portal's JSON-RPC verbs mounted on it.
 component: mcp_hosting_portal
 methods:
   - name: createMcpServer
@@ -72,9 +72,9 @@ methods:
     params: []
   - name: serveShared
     description: >-
-      `wairon mcp shared`: be the shared wairon of this build and environment until it has had no
-      session for the idle period — listen on its endpoint and serve each admitted session through
-      its own server, built by createMcpServer. Started detached by a relay, never by a user.
+      `wairon mcp shared`: be the shared wairon of this build and environment until no project is in
+      use any more — listen on its endpoint and hand each admitted session to the thread of its
+      project. Started detached by a relay, never by a user.
     signature: 'serveShared(): async void'
     returns: async void
     params: []
@@ -121,6 +121,21 @@ methods:
           The build stamp the relay took at its own start: the build the server stands for
           (mcp_server_options.buildStamp)
     effect: lifecycle
+  - name: serveProjectThread
+    description: >-
+      Serve one project's sessions inside a worker thread of the shared wairon: take the
+      dispatcher's path and the build stamp the main thread handed it, and answer the main thread's
+      messages through project_thread_portal, each session served by its own server, built by
+      createMcpServer standing for the shared process's build. Runs until the main thread ends it.
+    signature: 'serveProjectThread(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+    invokedBy:
+      kind: runtime
+      caller: >-
+        The worker thread project_thread starts for a project in the shared wairon: its entry file
+        requires the full bundle and calls this
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-26T02:14:51.218Z'
+updatedAt: '2027-01-01T13:47:37.425Z'

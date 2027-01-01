@@ -553,21 +553,6 @@ methods:
       data plane.
     signatureFrom: approval_portal.hostedRoutes
     effect: none
-  - name: releaseSession
-    description: >-
-      Forward to spec_tree_portal.releaseSession: give back the spec tree's memory that only the
-      closed session's scope opened, and answer the roots released and the roots still held
-    signature: 'releaseSession(session: string): root_release'
-    returns: root_release
-    params:
-      - name: session
-        type: string
-        description: The closed session's id
-    guarantees:
-      - idempotent
-    effect: lifecycle
-    previousNames:
-      - imcp_core_adapter.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T19:52:28.272Z'
+updatedAt: '2027-01-01T13:49:26.280Z'

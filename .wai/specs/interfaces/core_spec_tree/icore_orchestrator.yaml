@@ -850,13 +850,6 @@ methods:
     signature: 'getLoaderIssues(): list<ValidationIssue>'
     returns: list<ValidationIssue>
     params: []
-  - name: clearLoaderIssues
-    description: >-
-      Forget the loader's recorded issues and drop the cached index, so the next read starts from
-      disk and records afresh.
-    signature: 'clearLoaderIssues(): void'
-    returns: void
-    params: []
   - name: findLegacySpecFiles
     description: >-
       The bound tree's spec files stored under a legacy (undotted) name, each with the name the
@@ -1621,7 +1614,8 @@ methods:
     description: >-
       Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the folder directly in the
       system's temporary folder that holds it, the other projects' copies included, however deep the
-      bound project's root lies in it. Nothing else is touched.
+      bound project's root lies in it, and everything this process holds of the trees in it, so a
+      process that rehearses many writes does not grow with each. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
@@ -2172,22 +2166,6 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
-  - name: releaseSession
-    description: >-
-      Give back the memory the spec repository holds only for a closed session (the workspaces and
-      kept document parses looked up in its scope and in no other session's); nothing on disk
-      changes. Answers the roots released and the roots still held.
-    signature: 'releaseSession(session: string): root_release'
-    returns: root_release
-    params:
-      - name: session
-        type: string
-        description: The closed session's id
-    guarantees:
-      - idempotent
-    effect: lifecycle
-    previousNames:
-      - icore_orchestrator.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:33:29.952Z'
+updatedAt: '2027-01-01T13:49:45.087Z'

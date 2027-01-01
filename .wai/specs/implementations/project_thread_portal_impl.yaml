@@ -1,0 +1,51 @@
+id: project_thread_portal_impl
+name: Project Thread Portal Implementation
+description: >-
+  A router over the worker's parentPort, constructed by mcp_hosting_portal.serveProjectThread with
+  the thread's session supervision and the way a session's server is built. Each session's transport
+  is a FramedTransport over a stream pair fed by the bytes messages of its number; what the server
+  writes is posted back under the same number. A session the supervision closes is told to the main
+  thread.
+contract: iproject_thread_portal
+sourcePath: src/mcp/shared/thread-portal.ts
+methods:
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Open the session on a transport over its number's bytes, with the server factory this
+          router was given
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 2
+        description: Answer the announcement
+        type: return
+        outcome: open
+  - name: connectSession
+    narrative:
+      - stepNumber: 1
+        description: Connect the session of this number
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: connected
+  - name: endThread
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Exit once the CLI child runs settled; inside a worker thread that ends the thread, its
+          validation thread with it, and nothing else
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: exitWhenSettled
+      - stepNumber: 2
+        description: The thread has ended
+        type: return
+        outcome: ended
+status: complete
+createdAt: '2027-01-01T13:46:37.243Z'
+updatedAt: '2027-01-01T13:46:37.399Z'

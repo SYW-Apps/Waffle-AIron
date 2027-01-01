@@ -179,13 +179,6 @@ methods:
     signature: 'getLoaderIssues(): list<ValidationIssue>'
     returns: list<ValidationIssue>
     params: []
-  - name: clearLoaderIssues
-    description: >-
-      Forget the loader's diagnostics and drop the cached index, so the next read of the tree starts
-      from disk and records its diagnostics afresh. Writes no spec.
-    signature: 'clearLoaderIssues(): void'
-    returns: void
-    params: []
   - name: assertContainedProjectPath
     description: >-
       Published read: a subsystem's projectPath resolved within a project root, refusing a path that
@@ -626,23 +619,6 @@ methods:
     returns: scan_inputs
     params: []
     effect: read
-  - name: releaseSession
-    description: >-
-      Give back the memory the spec tree holds only for a closed session (the workspaces and kept
-      document parses looked up in its scope and in no other session's), in a long-lived process
-      that serves many sessions; the next read under such a root rebuilds from disk. Answers the
-      roots released and the roots still held.
-    signature: 'releaseSession(session: string): root_release'
-    returns: root_release
-    params:
-      - name: session
-        type: string
-        description: The closed session's id
-    guarantees:
-      - idempotent
-    effect: lifecycle
-    previousNames:
-      - ispec_tree_portal.releaseRoot
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-25T21:04:15.105Z'
+updatedAt: '2027-01-01T13:49:42.118Z'

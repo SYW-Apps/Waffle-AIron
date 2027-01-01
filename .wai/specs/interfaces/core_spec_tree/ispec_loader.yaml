@@ -375,17 +375,14 @@ methods:
     returns: bool
     params: []
     effect: io
-  - name: releaseSession
+  - name: forgetFolder
     description: >-
-      Give back what the spec repository holds only for a closed session: the workspaces looked up
-      in its scope and in no other session's, and their kept document parses. Pure 1:1 forward to
-      the index read face; nothing is written to disk.
-    signatureFrom: spec_index.releaseSession
+      Forget what the spec repository holds of the trees under a folder that is gone for good: their
+      workspaces and kept document parses. Pure 1:1 forward to the index read face.
+    signatureFrom: spec_index.forgetFolder
     guarantees:
       - idempotent
     effect: lifecycle
-    previousNames:
-      - ispec_loader.releaseRoot
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T16:07:14.783Z'
+updatedAt: '2027-01-01T13:49:47.975Z'

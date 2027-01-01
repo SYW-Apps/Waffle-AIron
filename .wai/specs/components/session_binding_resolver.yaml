@@ -1,0 +1,14 @@
+id: session_binding_resolver
+name: Session Binding Resolver
+description: >-
+  Resolves which project folder a session binds from its hello, by the one binding rule: the session
+  itself opens with the answer, and the shared wairon picks the project's thread by it, so a session
+  always lands on the thread of the folder it binds. Reads folders only; holds nothing.
+subsystem: sdd_mcp
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - mcp_server
+status: complete
+createdAt: '2027-01-01T13:46:31.080Z'
+updatedAt: '2027-01-01T13:46:31.279Z'

@@ -1,0 +1,33 @@
+id: session_binding_resolver_impl
+name: Session Binding Resolver Implementation
+description: >-
+  One function over the request-scope helpers of src/utils/fs.ts (resolveProjectBinding); the rule
+  is the one `wairon mcp serve` always used, moved out of the session so that the shared wairon's
+  main thread can ask it too.
+contract: isession_binding_resolver
+sourcePath: src/mcp/shared/session-binding.ts
+methods:
+  - name: bind
+    narrative:
+      - stepNumber: 1
+        title: The session folder follows a pinned folder holding .wai or .wairon
+        description: >-
+          Does the pinned project folder from the hello, when there is one, hold a .wai or a
+          .wairon?
+        type: call
+        targetComponent: mcp_server
+        targetMethod: holdsTree
+      - stepNumber: 2
+        description: >-
+          Resolve the root and how: the pinned folder when it holds a .wai, else the binding rule
+          from the hello's launch folder, else a launch folder with a .wai of its own, else the
+          launch folder; and the session folder: the pinned folder when it holds a .wai or a
+          .wairon, else the launch folder
+        type: local
+      - stepNumber: 3
+        description: Answer the three
+        type: return
+        outcome: the binding
+status: complete
+createdAt: '2027-01-01T13:46:32.362Z'
+updatedAt: '2027-01-01T13:46:32.517Z'

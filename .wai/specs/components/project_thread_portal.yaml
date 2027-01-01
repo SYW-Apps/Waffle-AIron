@@ -1,0 +1,19 @@
+id: project_thread_portal
+name: Project Thread Portal
+description: >-
+  The inside of a project's thread: what the shared wairon's main thread asks of it over the
+  worker's message port. It opens each session through the thread's own session supervision on a
+  transport made of that session's bytes, connects it when told to, and ends the thread. The frames
+  in those bytes are the MCP Portal's JSON-RPC verbs, served by the session's own server.
+subsystem: sdd_mcp
+componentType: Portal
+owns: []
+dependsOn:
+  - mcp_session_supervisor
+transport: IPC
+invokedBy:
+  kind: entry
+  caller: project_thread, on the shared wairon's main thread, over the worker's message port
+status: complete
+createdAt: '2027-01-01T13:46:34.556Z'
+updatedAt: '2027-01-01T13:46:34.731Z'

@@ -40,6 +40,23 @@ methods:
         description: >-
           The session's launch folder, pinned project folder and session id, with no practice
           entries yet
+  - name: goOn
+    description: >-
+      What a relayed session does once the frames over one connection stopped. Ended: over. Dropped:
+      the requests left in flight are answered with an error to call again; when the client still
+      waits for its initialize the shared wairon is reached again at once, and the second time that
+      happens the session is served here, since an opening that ends its thread every time would
+      otherwise go round for ever. Dropped or parked otherwise: no connection is held until the
+      client sends more, so an idle session costs this small process and nothing else, and a shared
+      wairon that went away is started again only when it is needed; a session the AI tool ends
+      meanwhile is over.
+    signature: 'goOn(end: relay_end): async relay_rest'
+    returns: async relay_rest
+    params:
+      - name: end
+        type: relay_end
+        description: How the frames over the last connection stopped, with the journal
+    effect: io
 status: complete
 createdAt: '2026-12-25T19:31:43.862Z'
-updatedAt: '2026-12-25T23:56:44.724Z'
+updatedAt: '2027-01-01T13:54:45.030Z'

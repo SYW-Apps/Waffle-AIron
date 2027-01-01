@@ -41,8 +41,12 @@ fields:
       pump forwards whole frames only, so these are sent on the next connection after the replay and
       before any new frame; empty when none
     optional: false
+  - name: unansweredDrops
+    type: int
+    description: How many connections dropped while the session's initialize was unanswered
+    optional: false
 methods: []
 sourcePath: src/mcp/shared/types.ts
 symbol: RelayJournal
 createdAt: '2026-12-25T20:03:11.459Z'
-updatedAt: '2026-12-25T21:34:05.584Z'
+updatedAt: '2027-01-01T13:54:44.097Z'

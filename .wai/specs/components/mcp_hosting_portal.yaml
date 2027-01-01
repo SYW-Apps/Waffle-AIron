@@ -6,11 +6,12 @@ description: >-
   shared`) and the hosted data plane (one scoped server per request) all call it, and
   createMcpServer builds a server for the bound project with the MCP Portal's JSON-RPC verbs mounted
   on it. The stdio command relays its session to the one shared wairon of its build and environment
-  when shared mode is on, and otherwise serves it in its own process; either way each session is
-  opened through the session supervision, which builds the session's server with createMcpServer.
-  Split from mcp_portal because the two are entered differently: mcp_portal's verbs are reached over
-  MCP JSON-RPC by AI clients, while building and serving the server is an in-process call its hosts
-  make. Realized in src/mcp/server.ts beside the Portal it hosts.
+  when shared mode is on, where the thread of its project serves it, and otherwise serves it in its
+  own process; either way each session is opened through the session supervision, which builds the
+  session's server with createMcpServer. Split from mcp_portal because the two are entered
+  differently: mcp_portal's verbs are reached over MCP JSON-RPC by AI clients, while building and
+  serving the server is an in-process call its hosts make. Realized in src/mcp/server.ts beside the
+  Portal it hosts.
 subsystem: sdd_mcp
 componentType: Portal
 owns: []
@@ -18,7 +19,8 @@ dependsOn:
   - mcp_server
   - shared_relay_orchestrator
   - mcp_session_supervisor
+  - shared_wairon_supervisor
 transport: InProcess
 status: complete
 createdAt: '2026-10-06T19:00:56.621Z'
-updatedAt: '2026-12-25T19:33:11.130Z'
+updatedAt: '2027-01-01T13:51:42.829Z'

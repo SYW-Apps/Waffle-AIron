@@ -1,0 +1,19 @@
+kind: enum
+id: relay_next
+name: RelayNext
+description: What a relay does once the frames over one admitted connection stopped.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayNext
+values:
+  - name: over
+    description: The AI tool ended the session
+  - name: reach
+    description: 'The client waits for an answer or sent more: reach the shared wairon again'
+  - name: serve_here
+    description: 'The session''s opening failed twice over the shared wairon: serve it in this process'
+createdAt: '2027-01-01T13:54:42.283Z'
+updatedAt: '2027-01-01T13:54:42.707Z'

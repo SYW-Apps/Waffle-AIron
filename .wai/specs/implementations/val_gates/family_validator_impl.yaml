@@ -15,6 +15,15 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Run everything that follows inside one read window, every project's gate and the family
+          checks alike: each question about a file or a folder looks at the disk once, so a tree
+          read again under another binding is not looked at file by file again; the window ends when
+          this method answers or throws
+        type: call
+        targetComponent: files_adapter
+        targetMethod: withReadWindow
+      - stepNumber: 2
+        description: >-
           Read the bound root's project graph through the core adapter: the root, the project
           members it contains or holds in a `../` sibling checkout (composed live alike — round 8;
           depth-bounded by `memberDepth`), their keys and directories, the cross-project references
@@ -27,32 +36,32 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Grant reach before any further read: unless the options ask for the family explicitly,
           narrow the request's reach ceiling to the bound root, so composing an external never reads
           a producer above the family. With `family` set, keep the request's reach unchanged —
           locally the walk up is then explicit, hosted it is the credential's — and never widen it
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           For each selected project, the root first — contained project members in walk order, then
           referenced ones
         type: loop
         loopKind: forEach
         over: the selected projects of the graph, root first, then members in scan order
-        endStep: 9
-      - stepNumber: 4
+        endStep: 10
+      - stepNumber: 5
         description: Bind the project's root for the next calls, restoring the caller's binding afterwards
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Read the project's own configuration through the core adapter: its own rule severities and
           projectType judge it, never the root's
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 6
+      - stepNumber: 7
         label: own-gate
         description: >-
           Run the project's own gate with its own configuration and the run's scope, strictness and
@@ -61,24 +70,24 @@ methods:
         type: call
         targetComponent: validation_memo
         targetMethod: validateProject
-      - stepNumber: 7
+      - stepNumber: 8
         description: Compose the project's externals against their live producers in reach
         type: call
         targetComponent: family_validator
         targetMethod: compose
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Collect the project's own reach model under the same binding, for the family's reach
           checks
         type: call
         targetComponent: spec_validator
         targetMethod: reachModel
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Carry the project's own findings verbatim, each stamped with the project's key (spec ids
           shown under it), add the composition findings, and record the project's totals
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Pair topics across the family: a selected project's UNCONSUMED_TOPIC (or
           UNSOURCED_SUBSCRIPTION) on a component is dropped when every topic that component leaves
@@ -86,7 +95,7 @@ methods:
           read from the topic ends of the projects' own reach models — a topic a sibling consumes
           goes somewhere. The project's own gate, run alone, still reports it
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Run the family checks over the root's graph. A project whose own gate already reports the
           loop as PROJECT_USE_CYCLE (an error, naming each hop and the fix) is not told it again as
@@ -95,14 +104,14 @@ methods:
         type: call
         targetComponent: family_validator
         targetMethod: checkMembers
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Run the governance checks over the root's graph: each requiring project's
           composition.requirePolicies judged against the members below it
         type: call
         targetComponent: family_validator
         targetMethod: checkPolicies
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Run the reachability and network checks only the family can make: the networks around each
           member, the proof of every network-scoped entry, and every call that crosses into a
@@ -110,20 +119,20 @@ methods:
           neither the family's network nor its callers, so judging it there would call every
           network-scoped entry unproven and say no network encloses it: the checks are then the
           enclosing family's — its model composed and judged at its top root
-          (family_validator.reachModel, steps 1-4), its findings narrowed to the bound project and
-          its own members and stamped with their keys here — so the member's family run says what
-          the family run at the root says about it
+          (family_validator.reachModel, which climbs there first), its findings narrowed to the
+          bound project and its own members and stamped with their keys here — so the member's
+          family run says what the family run at the root says about it
         type: call
         targetComponent: family_validator
         targetMethod: checkReach
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           When externals were left out, ask whether a family above the bound root holds it — the
           hint's choice between widening the climb and the pin's gate
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveChainingParent
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           When externals were left out because their producers lie outside the reach, add a one-line
           hint counting them. On a plain local run at a member of a family above it, the hint names
@@ -134,7 +143,7 @@ methods:
           the hint says the producer lies outside the request's reach or cannot be read, with
           `wairon externals status` for the live comparison
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Return the family verdict: valid when no project's gate and no family finding holds an
           error, with every project's totals counted from the findings listed under it — its own
@@ -954,68 +963,77 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Run everything that follows inside one read window, every project's own model included:
+          each question about a file or a folder looks at the disk once, so a tree read again under
+          another binding is not looked at file by file again; the window ends when this method
+          answers or throws
+        type: call
+        targetComponent: files_adapter
+        targetMethod: withReadWindow
+      - stepNumber: 2
+        description: >-
           Is the bound root a member another project declares? Read its chaining parent (within the
           request's reach)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveChainingParent
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           A member's view is its enclosing family's, unless the run asked for the member alone
           (memberDepth 0)
         type: branch
         condition: a chaining parent is in reach and memberDepth is not 0
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 4
         description: >-
           Climb to the family's top root: bind each parent root in turn and read its own chaining
           parent the same way, the caller's binding restored afterwards; the member's key there is
           the node whose directory is the bound root
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Answer the top root's model, derived by this same workflow bound there, focused on the
           member's key (focus) and naming the root it was judged at (judgedAt): the enclosing
           network declaration and its proofs, so a member's view and its family's agree row for row
         type: return
         outcome: the enclosing family's reach model, focused on the member
-      - stepNumber: 5
+      - stepNumber: 6
         description: 'Read the bound root''s project graph: the selection the family run makes'
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 6
+      - stepNumber: 7
         description: For each selected project, root first
         type: loop
         loopKind: forEach
         over: the selected projects of the graph
-        endStep: 8
-      - stepNumber: 7
+        endStep: 9
+      - stepNumber: 8
         description: Bind the project's root for the next call, restoring the caller's binding afterwards
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Collect its own reach model
         type: call
         targetComponent: spec_validator
         targetMethod: reachModel
-      - stepNumber: 9
+      - stepNumber: 10
         description: Compose the family's model
         type: call
         targetComponent: reach_model_projector
         targetMethod: compose
-      - stepNumber: 10
+      - stepNumber: 11
         description: Judge the composed model, so the derived outputs never trust a design that fails the gate
         type: call
         targetComponent: network_arbiter
         targetMethod: judge
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Keep each finding as a ReachFinding on the model: tuned by the rules.sddRuleSeverity of
           the project whose spec it sits on (a code turned off there is dropped), and dropped when a
           lint.allow on that spec covers it at its site — an error is never allowed, so a refused
           flow stays refused
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Answer it, carrying the bound root's project id (rootProject), its declared externals'
           aliases, and each renamed member's former names (its previousIds, qualified like its key)
@@ -1095,49 +1113,58 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Run everything that follows inside one read window, the climb to the family root included:
+          each question about a file or a folder looks at the disk once, so a tree read again under
+          another binding is not looked at file by file again; the window ends when this method
+          answers or throws
+        type: call
+        targetComponent: files_adapter
+        targetMethod: withReadWindow
+      - stepNumber: 2
+        description: >-
           A hosted request never walks to a family root: its credential's reach is the grant, and
           this read neither widens nor adds to it
         type: branch
         condition: the request carries a hosted record lookup
-        onFalseStep: 3
-      - stepNumber: 2
+        onFalseStep: 4
+      - stepNumber: 3
         description: 'Answer no findings: the caller''s member note stands alone'
         type: return
         outcome: none
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Read the bound root's chaining parent within the request's reach: none when it is a
           top-level project or its parent is not on disk
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveChainingParent
-      - stepNumber: 4
+      - stepNumber: 5
         description: Without a parent there is no family root to hear from
         type: branch
         condition: no chaining parent is in reach
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: 'Answer no findings: the caller''s member note stands alone'
         type: return
         outcome: none
-      - stepNumber: 6
-        description: >-
-          Read the enclosing family's model as reachModel's steps 1-4 do, whatever memberDepth the
-          run took: climb to the family's top root, bind it, and derive its judged reach model
-          focused on the member's key - the root's network findings, tuned and lint.allow filtered
-          at the root
-        type: local
       - stepNumber: 7
         description: >-
-          Narrow the root's findings to the bound project and its own members, re-keyed relative to
-          the bound root, dropping any that `already` holds - the narrowing run's step 13 makes
+          Read the enclosing family's model as reachModel does, whatever memberDepth the run took:
+          climb to the family's top root, bind it, and derive its judged reach model focused on the
+          member's key - the root's network findings, tuned and lint.allow filtered at the root
         type: local
       - stepNumber: 8
+        description: >-
+          Narrow the root's findings to the bound project and its own members, re-keyed relative to
+          the bound root, dropping any that `already` holds - the narrowing run makes at a member's
+          own root
+        type: local
+      - stepNumber: 9
         description: >-
           Mark each remaining finding advisory, severity unchanged: it is a word from the family
           root, not this member's gate
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Return the advisory findings; the caller lists them apart and counts them, and neither
           `valid` nor `--ci` reads them
@@ -1200,4 +1227,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-31T18:53:14.511Z'
+updatedAt: '2027-01-01T13:52:30.291Z'

@@ -4,20 +4,12 @@ description: >-
   One MCP session's life: open it on its transport in its own scope, follow the client's workspace
   roots, close it. The session's scope carries its bound root, its session folder and its session
   id; every reader of one of them reads the scope first, so sessions sharing a process never see
-  each other's. Known limits: the spec lookups and the code model a session's tools build run
-  synchronously on the process's main thread, so while one session builds a cold code model the
-  other sessions of the shared wairon wait; sharing builds each root's model once instead of once
-  per session. The implementer measures a cold lookup on this repository; moving the build to a
-  thread is a follow-up when it passes 2 s. Likewise a write that waits for a tree lock another
-  process holds waits synchronously (Atomics.wait): the tree lock is taken at
-  src/core/spec-files.ts:613-614 with the limits of SPEC_TREE_LOCK_LIMITS (:521, waitMs 30 s), its
-  usual wait is src/utils/file-lock.ts:236-275, and claimLockFolder (src/core/spec-files.ts:627-656)
-  is the unusual case. The two waits can run one after the other, so the worst stall is about 60 s,
-  and while it lasts the whole shared process waits. A relay that reaches the shared wairon during
-  such a wait, when the wait outlasts its handshake bound and its retries, falls back to serving its
-  session in its own process for the whole life of that session. The write handlers stay synchronous
-  under the lock, as mcp_server_impl's step 7 requires; an asynchronous wait for the lock is a
-  follow-up, not part of this change.
+  each other's. Known limit: a session's tools run on the JS thread the session is served on — its
+  own process, or its project's thread in the shared wairon — and a spec read, a family validation
+  and a write that waits for a tree lock another process holds (at most about 60 s,
+  src/core/spec-files.ts) run there synchronously, so the other sessions of the same project wait
+  meanwhile, as they do in a process of their own. No other project waits, and the shared wairon's
+  main thread, which answers the relays, never does.
 component: mcp_session
 methods:
   - name: open
@@ -61,9 +53,8 @@ methods:
     description: >-
       Close the session's server and transport. Never rejects: a failure to close either is caught
       and ignored, so a caller may close a session fire-and-forget (the supervision closes an older
-      Actor holding the same session id that way). What its tools read stays in the process caches,
-      shared with every other session; the session supervision releases what this session alone
-      looked up once its grace period ran out.
+      Actor holding the same session id that way). What its tools read stays in the caches of the
+      process or the project thread it ran in.
     signature: 'close(): async void'
     returns: async void
     params: []
@@ -82,4 +73,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-25T19:31:32.127Z'
-updatedAt: '2026-12-26T01:55:32.712Z'
+updatedAt: '2027-01-01T13:52:23.582Z'

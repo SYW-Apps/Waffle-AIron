@@ -53,6 +53,15 @@ settings:
       admission or the fallback, whose load takes 0.5–4 s, so the first answer stays under about 25
       s. It bounds the first admission only; a reach after a connection dropped mid-session keeps
       the start deadline and retryBound uncut
+  - name: parkAfter
+    type: duration
+    default: 10m
+    check: at least 1s
+    description: >-
+      How long a relayed session may go without a frame either way, with no request in flight,
+      before its relay lets go of the shared wairon until the client's next bytes: what lets a
+      project's thread, and the shared wairon, end while AI sessions stand open and idle; tests set
+      a short one
 status: complete
 createdAt: '2026-12-25T19:31:02.569Z'
-updatedAt: '2026-12-25T23:56:47.911Z'
+updatedAt: '2027-01-01T13:48:32.095Z'

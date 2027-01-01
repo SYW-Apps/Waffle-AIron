@@ -1,0 +1,52 @@
+id: iproject_thread_portal
+name: Project Thread Portal Interface
+description: The verbs of a project's thread, each one message on the worker's port.
+component: project_thread_portal
+methods:
+  - name: openSession
+    description: >-
+      Open a session on this thread, its server built and not connected, and answer its binding
+      announcement; a session that cannot be opened is answered with the reason.
+    signature: 'openSession(session: int, hello: shared_session_hello): async string'
+    returns: async string
+    params:
+      - name: session
+        type: int
+        description: >-
+          The number the supervision gave this connection when it admitted it; one number is one
+          connection, so a session that reconnects comes under a new one
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+    endpoint:
+      transport: IPC
+      channel: 'the worker''s message port: open'
+    effect: lifecycle
+  - name: connectSession
+    description: 'Connect an opened session''s server to its transport: its frames flow from here on.'
+    signature: 'connectSession(session: int): async void'
+    returns: async void
+    params:
+      - name: session
+        type: int
+        description: >-
+          The number the supervision gave this connection when it admitted it; one number is one
+          connection, so a session that reconnects comes under a new one
+    endpoint:
+      transport: IPC
+      channel: 'the worker''s message port: connect'
+    effect: lifecycle
+  - name: endThread
+    description: >-
+      End this thread, and only it: wait for the CLI child runs in flight (at most the 10 minutes of
+      their own timeout), then exit.
+    signature: 'endThread(): async void'
+    returns: async void
+    params: []
+    endpoint:
+      transport: IPC
+      channel: 'the worker''s message port: end'
+    effect: lifecycle
+status: complete
+createdAt: '2027-01-01T13:46:35.054Z'
+updatedAt: '2027-01-01T13:46:36.227Z'

@@ -255,31 +255,21 @@ methods:
     guarantees:
       - idempotent
     effect: read
-  - name: releaseSession
+  - name: forgetFolder
     description: >-
-      Release what a closed session opened. Every workspace lookup made inside a session's scope
-      (workspaceFor, whatever opens it: the bound root, a member's folder, a parent root, a consumer
-      search root, a staged producer's folder) notes the scope's session id with the workspace; a
-      lookup outside any session's scope notes none, and its workspace is never released by a
-      session. Here the closed session's id is removed from every workspace, and each workspace that
-      was noted with it and is noted with no session any more is evicted, the file store forgetting
-      its kept document parses (never under a root still held); the next read under such a root
-      builds a fresh workspace from disk. A release also clears the last served binding when it is a
-      released root's, so nothing in the module keeps an evicted workspace alive; the implementer
-      confirms no other holder keeps it. Answers the release: the roots released, and the roots
-      still held. For a long-lived process serving many sessions (the shared MCP wairon), called
-      once a closed session's grace period ran out.
-    signature: 'releaseSession(session: string): root_release'
-    returns: root_release
+      Forget every workspace whose root lies under a folder, with its scan, and the kept parses of
+      the documents under it. For a folder that is gone for good (a rehearsal's copy, which holds
+      every project the scan reads), so a long-lived process does not keep each copy it ever made;
+      nothing on disk changes, and a root outside the folder keeps everything it holds.
+    signature: 'forgetFolder(directory: string): void'
+    returns: void
     params:
-      - name: session
+      - name: directory
         type: string
-        description: The closed session's id
+        description: The folder, absolute
     guarantees:
       - idempotent
     effect: lifecycle
-    previousNames:
-      - ispec_index.releaseRoot
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-26T17:25:15.692Z'
+updatedAt: '2027-01-01T13:49:50.837Z'

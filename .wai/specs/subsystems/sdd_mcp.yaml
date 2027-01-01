@@ -4,7 +4,8 @@ description: >-
   Hosts the Model Context Protocol (MCP) server, exposing the sdd_* authoring, validation, and
   status tools for AI specification manipulation: over each AI session's stdio, or, in shared mode,
   through one shared wairon per user, build and environment that every session's `wairon mcp serve`
-  relays to, each session served by its own server in its own scope.
+  relays to: one process with a thread per project in use, each session served by its own server in
+  its own scope on the thread of its project.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: >-
@@ -29,4 +30,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-25T19:40:07.267Z'
+updatedAt: '2027-01-01T13:51:48.352Z'

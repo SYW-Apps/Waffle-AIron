@@ -1,0 +1,41 @@
+id: shared_wairon_supervisor
+name: Shared Wairon Supervisor
+description: >-
+  The shared wairon's lifetime, on its main thread, which does nothing but this and carrying bytes,
+  so it answers every relay at once whatever the projects are doing. At start it takes the endpoint
+  of its build and environment, removes the deny-listed variables from its environment, makes its
+  run folder its working folder, sends stderr to the log of this start, listens, and then writes the
+  connection token. It proves itself to each relay and admits only relays that prove they know the
+  token. It supervises one project_thread per project folder in use: a session goes to the thread of
+  the folder it binds, started when none runs; a thread with no session for the linger is ended; one
+  that ended unasked is forgotten, and the next session of that project gets a fresh one. Once a
+  thread is gone it gives the thread's memory back to the system. With no thread left for the idle
+  period it ends the process. Owns the live threads, how many sessions each holds, the token it
+  issued, the log file of its start and its timers (live handles, no domain state); holds no
+  persistence.
+subsystem: sdd_mcp
+componentType: Supervisor
+owns: []
+dependsOn:
+  - project_thread
+  - shared_server_adapter
+  - session_binding_resolver
+  - mcp_build_adapter
+settings:
+  - name: idlePeriod
+    type: duration
+    default: 10m
+    check: at least 1s
+    description: >-
+      How long the shared wairon keeps running with no project thread before it ends; tests set a
+      short one
+  - name: threadLinger
+    type: duration
+    default: 2m
+    check: at least 1s
+    description: >-
+      How long a project's thread is kept after its last session closed, so a session that
+      reconnects or reopens soon finds the project's specs still read; tests set a short one
+status: complete
+createdAt: '2027-01-01T13:47:03.782Z'
+updatedAt: '2027-01-01T13:47:03.978Z'

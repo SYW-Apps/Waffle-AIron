@@ -3,7 +3,11 @@ name: Spec Index Implementation
 description: >-
   Read/lookup pipeline of the spec workspace: path resolution across flat and per-subsystem layouts,
   document reads through the file store, and level-schema parsing that collects loader issues
-  instead of throwing.
+  instead of throwing. Freshness: a scan is answered from memory while the files it read stand,
+  which is checked against the disk on the first read of each root binding and at most once per two
+  seconds otherwise; inside a read window (files_adapter.withReadWindow) a scan that was made or
+  checked once stands for as long as the window's mark does, so a gate that binds many roots in turn
+  checks each tree once. scanInputs, the proof a remembered run rests on, always compares anew.
 contract: ispec_index
 sourcePath: src/core/specs.ts
 methods:
@@ -29,6 +33,14 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Inside a read window, serve a scan that was made or compared with the disk under the
+          window's mark at once, when it was made under the reading of older configurations bound
+          now: nothing was written since (every read that the workspace scan answers does the same)
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: readWindowMark
+      - stepNumber: 2
+        description: >-
           Walk the specs tree for subsystem documents (the workspace scan is recursive across flat
           and per-subsystem layouts). A workspace keeps its scan with the reading of older
           configurations bound when it was made, or with none: under another one it always scans
@@ -41,12 +53,12 @@ methods:
         type: call
         targetComponent: spec_file_store
         targetMethod: listTree
-      - stepNumber: 2
+      - stepNumber: 3
         description: Read each listed file's document through the file store
         type: call
         targetComponent: spec_file_store
         targetMethod: read
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Parse each against SubsystemSpecSchema, keying it under its project and binding its
           references the way the scan does (listProjectRoots: local first, `alias::name` through the
@@ -827,28 +839,19 @@ methods:
         type: return
         outcome: the groups
     symbol: loadGroupSpecs
-  - name: releaseSession
+  - name: forgetFolder
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the closed session's id from each workspace in the workspace registry (the
-          workspaces map of src/core/specs.ts, where workspaceFor notes the scope's session id with
-          each workspace it answers); delete each workspace that was noted with it and is noted with
-          no session any more, and forget the last served binding when it is a released root's. A
-          workspace noted with another session, or looked up outside any session's scope, stays: its
-          root goes in the keep set
+          Delete every workspace whose root is the folder or lies under it from the workspace
+          registry (the workspaces map of src/core/specs.ts), and forget the last served binding
+          when its root is one of them
         type: local
       - stepNumber: 2
-        description: >-
-          Forget the kept parses of the documents read under the released roots, except under a kept
-          root
+        description: Forget the kept parses of the documents under the folder
         type: call
         targetComponent: spec_file_store
-        targetMethod: releaseRoot
-      - stepNumber: 3
-        description: 'Answer the release: the session, the roots released and the roots kept'
-        type: return
-        outcome: the release
+        targetMethod: forgetFolder
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-26T17:25:00.311Z'
+updatedAt: '2027-01-01T13:56:21.500Z'

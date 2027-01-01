@@ -20,22 +20,47 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Run everything that follows inside one read window, the run, its fingerprints and its
+          look-ups: each question about a file or a folder looks at the disk once, so a tree read
+          again under another binding is not looked at file by file again; the window ends when this
+          method answers or throws
+        type: call
+        targetComponent: files_adapter
+        targetMethod: withReadWindow
+      - stepNumber: 2
+        description: Is this the run of a rehearsal?
+        type: branch
+        condition: the options mark the run a rehearsal
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Run the owner's gate at once: a rehearsal's root is a private copy thrown away after the
+          run, so nothing is fingerprinted, looked up or remembered for it
+        type: call
+        targetComponent: spec_validator
+        targetMethod: validateProject
+      - stepNumber: 4
+        description: Answer its result
+        type: return
+        outcome: the rehearsal's result
+      - stepNumber: 5
+        description: >-
           Open a read trace for the scan, the configuration read and the tree and code fingerprints:
           it notes what each file and folder they read was at that moment
         type: call
         targetComponent: files_adapter
         targetMethod: openReadTrace
-      - stepNumber: 2
+      - stepNumber: 6
         description: Scan the specs, so the loader's issues are this tree's whether or not the gate runs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 3
+      - stepNumber: 7
         description: Read the project configuration for its source roots and exclusions
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 4
+      - stepNumber: 8
         description: >-
           List every file under the project's .wai/ folder and under each declared member's .wai/
           folder (the gate reads a member's export table), recursively, leaving out each local-state
@@ -43,154 +68,161 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: listEntries
-      - stepNumber: 5
+      - stepNumber: 9
         description: 'Fingerprint those files by content: the tree fingerprint'
         type: call
         targetComponent: content_fingerprint
         targetMethod: digest
-      - stepNumber: 6
+      - stepNumber: 10
         description: Read the implementation specs, whose source paths the code model reads
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 7
+      - stepNumber: 11
         description: Read the type specs, whose source paths the code model reads
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadTypeSpecs
-      - stepNumber: 8
+      - stepNumber: 12
         description: >-
           Fingerprint the source files the gate's code model reads, with the implementations'
           claims: the code fingerprint
         type: call
         targetComponent: code_model_loader
         targetMethod: fingerprint
-      - stepNumber: 9
+      - stepNumber: 13
         description: Load the extension packs the gate judges with
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 10
+      - stepNumber: 14
         description: >-
           Name what the gate reads outside the tree and the code model: the binding modules the
           implementations name, and the files of each loaded pack inside the project root (a pack
           outside it counts by its name, version and location)
         type: local
-      - stepNumber: 11
+      - stepNumber: 15
         description: >-
           Fingerprint those files by content, and fold them with the outside packs' identities into
           the code fingerprint
         type: call
         targetComponent: content_fingerprint
         targetMethod: digest
-      - stepNumber: 12
+      - stepNumber: 16
         description: Close the trace, also when a read threw
         type: call
         targetComponent: files_adapter
         targetMethod: closeReadTrace
-      - stepNumber: 13
+      - stepNumber: 17
         description: >-
           Renew the root's result file, whether this run is then answered from memory, from disk or
           fresh: the results of a project still validated never count as old
         type: call
         targetComponent: validation_result_file
         targetMethod: renew
-      - stepNumber: 14
+      - stepNumber: 18
         description: >-
           Look for a run of these options over these fingerprints in this process's memory, the
           options spelled as a stable key (rules, project type, scope, strictness, member depth)
         type: call
         targetComponent: validation_memo_cache
         targetMethod: get
-      - stepNumber: 15
+      - stepNumber: 19
         description: >-
           Fingerprint again everything else the entry's run looked at, to see whether it still has
           the content it was read with
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 16
+      - stepNumber: 20
         description: Held in memory, with its inputs unchanged?
         type: branch
         condition: an entry was found and its inputs' fingerprint equals the one it was remembered with
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 22
+      - stepNumber: 21
         description: Answer a copy of the remembered result
         type: return
         outcome: the remembered result
-      - stepNumber: 18
+      - stepNumber: 22
         description: Look for it in the result file a process before this one left
         type: call
         targetComponent: validation_result_file
         targetMethod: get
-      - stepNumber: 19
+      - stepNumber: 23
         description: Fingerprint again everything else that entry's run looked at
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 20
+      - stepNumber: 24
         description: Held on disk, with its inputs unchanged?
         type: branch
         condition: an entry was found and its inputs' fingerprint equals the one it was remembered with
-        onFalseStep: 23
-      - stepNumber: 21
+        onFalseStep: 27
+      - stepNumber: 25
         description: Hold it in memory too
         type: call
         targetComponent: validation_memo_cache
         targetMethod: put
-      - stepNumber: 22
+      - stepNumber: 26
         description: Answer a copy of its result
         type: return
         outcome: the remembered result
-      - stepNumber: 23
+      - stepNumber: 27
         label: run
         description: Open a read trace for the gate run
         type: call
         targetComponent: files_adapter
         targetMethod: openReadTrace
-      - stepNumber: 24
+      - stepNumber: 28
         description: Run the owner's gate
         type: call
         targetComponent: spec_validator
         targetMethod: validateProject
-      - stepNumber: 25
+      - stepNumber: 29
         description: Close the trace, also when the gate threw
         type: call
         targetComponent: files_adapter
         targetMethod: closeReadTrace
-      - stepNumber: 26
+      - stepNumber: 30
         description: >-
           Read what the spec scan read: an index the loader still held did no reads of its own
           inside the traces
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanInputs
-      - stepNumber: 27
+      - stepNumber: 31
         description: Walk each scanned spec folder for its files and folders
         type: call
         targetComponent: files_adapter
         targetMethod: listEntries
-      - stepNumber: 28
+      - stepNumber: 32
         description: >-
           Gather the run's inputs: every path and listed folder of both traces and the scan, leaving
           out what the tree fingerprint covers (each fingerprinted .wai/ outside .wai/.local) and
           the result files themselves
         type: local
-      - stepNumber: 29
+      - stepNumber: 33
         description: >-
           Fingerprint those inputs now, before any proof: every digest the run is to be remembered
           under is taken before the proof that follows
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 30
+      - stepNumber: 34
+        description: >-
+          Forget what the window looked at, so the two proofs that follow see the disk as it stands
+          now and not as it was looked at during the run
+        type: call
+        targetComponent: files_adapter
+        targetMethod: refreshReadWindow
+      - stepNumber: 35
         description: >-
           Ask the spec scan whether it still stands: its documents may have moved since it read
           them, under an index the loader still held
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanInputs
-      - stepNumber: 31
+      - stepNumber: 36
         description: >-
           Last, ask each trace whether any path or folder it looked at — the tree and code
           fingerprints' reads and the run's own — no longer has the identity it had when first
@@ -200,57 +232,80 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: movedSince
-      - stepNumber: 32
+      - stepNumber: 37
         description: Can the run be remembered?
         type: branch
         condition: >-
-          the options do not mark the run a rehearsal, neither trace ran a program it could not see,
-          the scan still stands, and nothing either trace looked at moved since it was first looked
-          at
-        onFalseStep: 36
-      - stepNumber: 33
+          neither trace ran a program it could not see, the scan still stands, and nothing either
+          trace looked at moved since it was first looked at
+        onFalseStep: 41
+      - stepNumber: 38
         description: >-
           Remember the result in memory with the options key, both fingerprints, the inputs and
           their fingerprint
         type: call
         targetComponent: validation_memo_cache
         targetMethod: put
-      - stepNumber: 34
+      - stepNumber: 39
         description: Remember it in the result file for the next process
         type: call
         targetComponent: validation_result_file
         targetMethod: put
-      - stepNumber: 35
+      - stepNumber: 40
         description: Answer a copy of the result
         type: return
         outcome: the fresh result
-      - stepNumber: 36
+      - stepNumber: 41
         description: >-
-          Answer the result without remembering it, in memory or on disk: no later run has a
-          rehearsal's root, and otherwise what it was computed from is not what any fingerprint
-          names (or, after a program it ran, is not known)
+          Answer the result without remembering it, in memory or on disk: what it was computed from
+          is not what any fingerprint names (or, after a program it ran, is not known)
         type: return
         outcome: the fresh result, not remembered
   - name: validateAsComplete
     narrative:
       - stepNumber: 1
         description: >-
+          Run everything that follows inside one read window, the run, its fingerprints and its
+          look-ups: each question about a file or a folder looks at the disk once, so a tree read
+          again under another binding is not looked at file by file again; the window ends when this
+          method answers or throws
+        type: call
+        targetComponent: files_adapter
+        targetMethod: withReadWindow
+      - stepNumber: 2
+        description: Is this the run of a rehearsal?
+        type: branch
+        condition: the options mark the run a rehearsal
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Run the as-complete gate at once: a rehearsal's root is a private copy thrown away after
+          the run, so nothing is fingerprinted, looked up or remembered for it
+        type: call
+        targetComponent: spec_validator
+        targetMethod: validateAsComplete
+      - stepNumber: 4
+        description: Answer its result
+        type: return
+        outcome: the rehearsal's result
+      - stepNumber: 5
+        description: >-
           Open a read trace for the scan, the configuration read and the tree and code fingerprints:
           it notes what each file and folder they read was at that moment
         type: call
         targetComponent: files_adapter
         targetMethod: openReadTrace
-      - stepNumber: 2
+      - stepNumber: 6
         description: Scan the specs, so the loader's issues are this tree's whether or not the gate runs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 3
+      - stepNumber: 7
         description: Read the project configuration for its source roots and exclusions
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 4
+      - stepNumber: 8
         description: >-
           List every file under the project's .wai/ folder and under each declared member's .wai/
           folder (the gate reads a member's export table), recursively, leaving out each local-state
@@ -258,59 +313,59 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: listEntries
-      - stepNumber: 5
+      - stepNumber: 9
         description: 'Fingerprint those files by content: the tree fingerprint'
         type: call
         targetComponent: content_fingerprint
         targetMethod: digest
-      - stepNumber: 6
+      - stepNumber: 10
         description: Read the implementation specs, whose source paths the code model reads
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 7
+      - stepNumber: 11
         description: Read the type specs, whose source paths the code model reads
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadTypeSpecs
-      - stepNumber: 8
+      - stepNumber: 12
         description: >-
           Fingerprint the source files the gate's code model reads, with the implementations'
           claims: the code fingerprint
         type: call
         targetComponent: code_model_loader
         targetMethod: fingerprint
-      - stepNumber: 9
+      - stepNumber: 13
         description: Load the extension packs the gate judges with
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 10
+      - stepNumber: 14
         description: >-
           Name what the gate reads outside the tree and the code model: the binding modules the
           implementations name, and the files of each loaded pack inside the project root (a pack
           outside it counts by its name, version and location)
         type: local
-      - stepNumber: 11
+      - stepNumber: 15
         description: >-
           Fingerprint those files by content, and fold them with the outside packs' identities into
           the code fingerprint
         type: call
         targetComponent: content_fingerprint
         targetMethod: digest
-      - stepNumber: 12
+      - stepNumber: 16
         description: Close the trace, also when a read threw
         type: call
         targetComponent: files_adapter
         targetMethod: closeReadTrace
-      - stepNumber: 13
+      - stepNumber: 17
         description: >-
           Renew the root's result file, whether this run is then answered from memory, from disk or
           fresh: the results of a project still validated never count as old
         type: call
         targetComponent: validation_result_file
         targetMethod: renew
-      - stepNumber: 14
+      - stepNumber: 18
         description: >-
           Look for a run of these options over these fingerprints in this process's memory, the
           options spelled as a stable key marked as an as-complete run, so it never matches an
@@ -318,95 +373,102 @@ methods:
         type: call
         targetComponent: validation_memo_cache
         targetMethod: get
-      - stepNumber: 15
+      - stepNumber: 19
         description: >-
           Fingerprint again everything else the entry's run looked at, to see whether it still has
           the content it was read with
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 16
+      - stepNumber: 20
         description: Held in memory, with its inputs unchanged?
         type: branch
         condition: an entry was found and its inputs' fingerprint equals the one it was remembered with
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 22
+      - stepNumber: 21
         description: Answer a copy of the remembered result
         type: return
         outcome: the remembered result
-      - stepNumber: 18
+      - stepNumber: 22
         description: Look for it in the result file a process before this one left
         type: call
         targetComponent: validation_result_file
         targetMethod: get
-      - stepNumber: 19
+      - stepNumber: 23
         description: Fingerprint again everything else that entry's run looked at
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 20
+      - stepNumber: 24
         description: Held on disk, with its inputs unchanged?
         type: branch
         condition: an entry was found and its inputs' fingerprint equals the one it was remembered with
-        onFalseStep: 23
-      - stepNumber: 21
+        onFalseStep: 27
+      - stepNumber: 25
         description: Hold it in memory too
         type: call
         targetComponent: validation_memo_cache
         targetMethod: put
-      - stepNumber: 22
+      - stepNumber: 26
         description: Answer a copy of its result
         type: return
         outcome: the remembered result
-      - stepNumber: 23
+      - stepNumber: 27
         label: run
         description: Open a read trace for the gate run
         type: call
         targetComponent: files_adapter
         targetMethod: openReadTrace
-      - stepNumber: 24
+      - stepNumber: 28
         description: Run the as-complete gate
         type: call
         targetComponent: spec_validator
         targetMethod: validateAsComplete
-      - stepNumber: 25
+      - stepNumber: 29
         description: Close the trace, also when the gate threw
         type: call
         targetComponent: files_adapter
         targetMethod: closeReadTrace
-      - stepNumber: 26
+      - stepNumber: 30
         description: >-
           Read what the spec scan read: an index the loader still held did no reads of its own
           inside the traces
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanInputs
-      - stepNumber: 27
+      - stepNumber: 31
         description: Walk each scanned spec folder for its files and folders
         type: call
         targetComponent: files_adapter
         targetMethod: listEntries
-      - stepNumber: 28
+      - stepNumber: 32
         description: >-
           Gather the run's inputs: every path and listed folder of both traces and the scan, leaving
           out what the tree fingerprint covers (each fingerprinted .wai/ outside .wai/.local) and
           the result files themselves
         type: local
-      - stepNumber: 29
+      - stepNumber: 33
         description: >-
           Fingerprint those inputs now, before any proof: every digest the run is to be remembered
           under is taken before the proof that follows
         type: call
         targetComponent: content_fingerprint
         targetMethod: digestReads
-      - stepNumber: 30
+      - stepNumber: 34
+        description: >-
+          Forget what the window looked at, so the two proofs that follow see the disk as it stands
+          now and not as it was looked at during the run
+        type: call
+        targetComponent: files_adapter
+        targetMethod: refreshReadWindow
+      - stepNumber: 35
         description: >-
           Ask the spec scan whether it still stands: its documents may have moved since it read
           them, under an index the loader still held
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanInputs
-      - stepNumber: 31
+      - stepNumber: 36
         description: >-
           Last, ask each trace whether any path or folder it looked at — the tree and code
           fingerprints' reads and the run's own — no longer has the identity it had when first
@@ -416,81 +478,71 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: movedSince
-      - stepNumber: 32
+      - stepNumber: 37
         description: Can the run be remembered?
         type: branch
         condition: >-
-          the options do not mark the run a rehearsal, neither trace ran a program it could not see,
-          the scan still stands, and nothing either trace looked at moved since it was first looked
-          at
-        onFalseStep: 36
-      - stepNumber: 33
+          neither trace ran a program it could not see, the scan still stands, and nothing either
+          trace looked at moved since it was first looked at
+        onFalseStep: 41
+      - stepNumber: 38
         description: >-
           Remember the result in memory with the options key, both fingerprints, the inputs and
           their fingerprint
         type: call
         targetComponent: validation_memo_cache
         targetMethod: put
-      - stepNumber: 34
+      - stepNumber: 39
         description: Remember it in the result file for the next process
         type: call
         targetComponent: validation_result_file
         targetMethod: put
-      - stepNumber: 35
+      - stepNumber: 40
         description: Answer a copy of the result
         type: return
         outcome: the fresh result
-      - stepNumber: 36
+      - stepNumber: 41
         description: >-
-          Answer the result without remembering it, in memory or on disk: no later run has a
-          rehearsal's root, and otherwise what it was computed from is not what any fingerprint
-          names (or, after a program it ran, is not known)
+          Answer the result without remembering it, in memory or on disk: what it was computed from
+          is not what any fingerprint names (or, after a program it ran, is not known)
         type: return
         outcome: the fresh result, not remembered
-  - name: releaseRoot
-    narrative:
-      - stepNumber: 1
-        description: Drop the root's remembered runs
-        type: call
-        targetComponent: validation_memo_cache
-        targetMethod: releaseRoot
-      - stepNumber: 2
-        description: Done
-        type: return
-        outcome: released
-    symbol: releaseRemembered
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: validateProject
       while:
-        steps: 36
+        steps: 41
       reason: >-
         Both gates run one shared lookup in code (remembered); each contract method narrates that
-        lookup's order in full, because the order is the guarantee: fingerprint the tree, the code
-        and what lies outside them under one read trace, look in memory then on disk with each
-        entry's inputs re-fingerprinted, run the gate traced, take every digest the entry is to
-        carry, and only then prove nothing either trace looked at moved. Each step is a call to a
-        different collaborator or the branch between them. A contract method of its own for the
-        shared lookup would take the gate to run as a callback, a seam no caller outside this
-        component has.
+        lookup's order in full, because the order is the guarantee: one read window around it all, a
+        rehearsal run at once, else fingerprint the tree, the code and what lies outside them under
+        one read trace, look in memory then on disk with each entry's inputs re-fingerprinted, run
+        the gate traced, take every digest the entry is to carry, let go of what the window looked
+        at, and only then prove against the disk that nothing either trace looked at moved. Each
+        step is a call to a different collaborator or the branch between them. A contract method of
+        its own for the shared lookup would take the gate to run as a callback, a seam no caller
+        outside this component has.
       evidence:
         - 'validateProject narrative: 36 steps (27 calls, 3 branches, 4 returns, 2 locals)'
+        - 'validateProject narrative: 41 steps (30 calls, 4 branches, 5 returns, 2 locals)'
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: validateAsComplete
       while:
-        steps: 36
+        steps: 41
       reason: >-
         Both gates run one shared lookup in code (remembered); each contract method narrates that
-        lookup's order in full, because the order is the guarantee: fingerprint the tree, the code
-        and what lies outside them under one read trace, look in memory then on disk with each
-        entry's inputs re-fingerprinted, run the gate traced, take every digest the entry is to
-        carry, and only then prove nothing either trace looked at moved. Each step is a call to a
-        different collaborator or the branch between them. A contract method of its own for the
-        shared lookup would take the gate to run as a callback, a seam no caller outside this
-        component has.
+        lookup's order in full, because the order is the guarantee: one read window around it all, a
+        rehearsal run at once, else fingerprint the tree, the code and what lies outside them under
+        one read trace, look in memory then on disk with each entry's inputs re-fingerprinted, run
+        the gate traced, take every digest the entry is to carry, let go of what the window looked
+        at, and only then prove against the disk that nothing either trace looked at moved. Each
+        step is a call to a different collaborator or the branch between them. A contract method of
+        its own for the shared lookup would take the gate to run as a callback, a seam no caller
+        outside this component has.
       evidence:
         - 'validateAsComplete narrative: 36 steps (27 calls, 3 branches, 4 returns, 2 locals)'
+        - 'validateAsComplete narrative: 41 steps (30 calls, 4 branches, 5 returns, 2 locals)'
 status: complete
 createdAt: '2026-11-07T15:06:46.318Z'
-updatedAt: '2026-12-26T14:08:58.208Z'
+updatedAt: '2027-01-01T13:54:41.996Z'

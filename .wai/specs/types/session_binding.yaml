@@ -1,0 +1,29 @@
+kind: value-object
+id: session_binding
+name: SessionBinding
+description: >-
+  What a session's hello resolves to before anything is opened: the project folder it binds, its
+  session folder, and how the first was found. The shared wairon picks the session's thread by the
+  root; the session opens itself with all three.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: root
+    type: string
+    description: The project folder the session binds, absolute
+    optional: false
+  - name: folder
+    type: string
+    description: >-
+      The session folder: the pinned folder when it holds a .wai or a .wairon, else the launch
+      folder, absolute
+    optional: false
+  - name: how
+    type: string
+    description: How the root was found, as the binding announcement says it
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/session-binding.ts
+symbol: SessionBinding
+createdAt: '2027-01-01T13:46:29.768Z'
+updatedAt: '2027-01-01T13:46:30.245Z'

@@ -1,0 +1,21 @@
+id: project_thread
+name: Project Thread
+description: >-
+  One project's worker thread in the shared wairon, seen from the main thread. Every session that
+  binds the project's folder is served on it, so a long run in one project never holds another
+  project's sessions, and two projects share no memory: specs, code models and remembered
+  validations are each thread's own. It starts its worker with the first session, carries each
+  session's bytes between the relay's connection and the worker without reading them, and ends the
+  worker when the supervision asks. A worker has Node's default heap limit for itself, as a process
+  of its own would. One that ends unasked (out of memory, an uncaught error) takes only its own
+  sessions along: their connections are closed, and their relays come back on the client's next
+  call, to a fresh thread. A session that later follows its client to another project's folder
+  (mcp_session.rescope) stays on the thread it was opened on. Holds the live worker and the
+  connections it carries (live handles, no domain state).
+subsystem: sdd_mcp
+componentType: Actor
+owns: []
+dependsOn: []
+status: complete
+createdAt: '2027-01-01T13:46:32.824Z'
+updatedAt: '2027-01-01T13:46:32.996Z'

@@ -37,8 +37,7 @@ methods:
           path and never from the working folder, so a session started after any edit under src/ or
           an npm install gets a new key) with every environment variable except those the contract's
           deny-list names (its one constant in this file, exact names and patterns alike), sorted by
-          name, NODE_OPTIONS taken without the --max-old-space-size flag WAIRON_SHARED_HEAP_MB names
-          when that is set. Keep the dropped names; take a short prefix of the hash as the key
+          name. Keep the dropped names; take a short prefix of the hash as the key
         type: local
       - stepNumber: 3
         description: >-
@@ -69,10 +68,7 @@ methods:
   - name: forgetSessionVariables
     narrative:
       - stepNumber: 1
-        description: >-
-          Delete each dropped name from this process's environment, and take the starter's
-          --max-old-space-size flag out of NODE_OPTIONS (deleting NODE_OPTIONS when nothing else is
-          left in it)
+        description: Delete each dropped name from this process's environment
         type: local
       - stepNumber: 2
         description: Done
@@ -228,13 +224,10 @@ methods:
           readBuildFingerprint already carries them, so shared mode run from source shares, as the
           tests require; or the packaged executable, resolved the same way) with the hidden `mcp
           shared` command and no V8 flag on its command line. Its environment is built for it alone:
-          this relay's environment plus NODE_OPTIONS extended with --max-old-space-size=<n> (a
-          quarter of the machine's memory, at least 4096 and at most 8192 MB),
-          WAIRON_SHARED_HEAP_MB=<n> and WAIRON_SHARED_ATTEMPT=<this attempt's id>; this relay's own
+          this relay's environment plus WAIRON_SHARED_ATTEMPT=<this attempt's id>; this relay's own
           process.env is never changed. Its working folder is the run folder. It outlives this relay
           (detached and unref'd) and stamps and computes the same endpoint. A refusal to start it is
-          kept as this relay's starter ending. The packaged executable ignores NODE_OPTIONS and runs
-          at V8's default heap limit (a known limit)
+          kept as this relay's starter ending.
         type: call
         targetComponent: process_adapter
         targetMethod: startDetached
@@ -430,9 +423,12 @@ methods:
           Carry whole frames only, each frame from stdin to the connection and each frame from the
           connection to stdout, noting in the journal the initialize request and the initialized
           notification, the initialize's answer, every other request id in flight until its answer,
-          and the `session` entries of each successful sdd_use_practices answer, until stdin closes
-          or the connection drops; the bytes of a client frame not yet complete when it drops go in
-          the journal's pending client bytes, and a server frame not complete is discarded
+          and the `session` entries of each successful sdd_use_practices answer, until stdin closes,
+          the connection drops or the park time runs out: a timer each frame starts over, and which,
+          when it fires, parks only while no request is in flight, the initialize was answered and
+          no client frame is half read, and else starts over. The bytes of a client frame not yet
+          complete when the connection drops go in the journal's pending client bytes, and a server
+          frame not complete is discarded
         type: local
       - stepNumber: 2
         description: Did the session end?
@@ -447,6 +443,18 @@ methods:
         type: return
         outcome: ended
       - stepNumber: 5
+        description: Did the park time run out?
+        type: branch
+        condition: nothing went either way for the park time, with no request in flight
+        onFalseStep: 8
+      - stepNumber: 6
+        description: Close the connection
+        type: local
+      - stepNumber: 7
+        description: Answer parked, with the journal
+        type: return
+        outcome: parked
+      - stepNumber: 8
         label: dropped
         description: Answer dropped, with the journal
         type: return
@@ -714,6 +722,12 @@ methods:
         description: 'Done: the path is left as it is'
         type: return
         outcome: nothing cleared
+  - name: awaitClient
+    narrative: []
+    intent: >-
+      Listen on stdin for its first readable bytes, its end or its close, whichever comes first,
+      reading nothing (the bytes stay in the stream's buffer for the next pump); answer true for
+      bytes and false for an end, at once when stdin already ended.
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2026-12-26T00:52:01.358Z'
+updatedAt: '2027-01-01T13:54:40.438Z'

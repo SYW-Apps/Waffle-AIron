@@ -1,0 +1,67 @@
+id: iproject_thread
+name: Project Thread Interface
+description: Opens, connects and carries the sessions of one project on its worker thread, and ends the thread.
+component: project_thread
+methods:
+  - name: openSession
+    description: >-
+      Open a session on the project's thread without connecting it: start the worker when none runs,
+      have it open the session (project_thread_portal.openSession) and answer the session's binding
+      announcement. Fails, saying why, when the worker could not be started, ended before it
+      answered, or could not open the session.
+    signature: >-
+      openSession(session: int, hello: shared_session_hello, connection: shared_connection): async
+      string
+    returns: async string
+    params:
+      - name: session
+        type: int
+        description: >-
+          The number the supervision gave this connection when it admitted it; one number is one
+          connection, so a session that reconnects comes under a new one
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: connection
+        type: shared_connection
+        description: The relay's connection, its proof checked; nothing of it is read before connectSession
+    effect: lifecycle
+  - name: connectSession
+    description: >-
+      Connect an opened session, called once its admission is written on the connection: from here
+      on every byte the relay sends goes to the thread in order and every byte of the session's
+      server goes to the relay, until either side closes. A connection that closes closes the
+      session on the thread; a session the thread closes (a newer connection took its session id
+      over) closes the connection.
+    signature: 'connectSession(session: int): async void'
+    returns: async void
+    params:
+      - name: session
+        type: int
+        description: >-
+          The number the supervision gave this connection when it admitted it; one number is one
+          connection, so a session that reconnects comes under a new one
+    effect: lifecycle
+  - name: end
+    description: >-
+      End the thread, called when it has no session: the worker waits for the CLI child runs it
+      started, then exits, and its memory goes with it. A worker that has not ended within 11
+      minutes (the run timeout of a child run and a minute) is terminated.
+    signature: 'end(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: lost
+    description: >-
+      The worker ended unasked: say so in the log with the project's folder, and close every
+      connection it carried, so each relay sees its session drop.
+    signature: 'lost(reason: string): void'
+    returns: void
+    params:
+      - name: reason
+        type: string
+        description: Why the worker ended, for the log
+    effect: lifecycle
+status: complete
+createdAt: '2027-01-01T13:46:33.315Z'
+updatedAt: '2027-01-01T13:46:33.766Z'

@@ -1,0 +1,99 @@
+id: project_thread_impl
+name: Project Thread Implementation
+description: >-
+  One node:worker_threads Worker per instance, its entry a file of its own beside the full bundle
+  (dist/cli/project-thread.js, a few lines that require the full bundle by a path the bundler leaves
+  to run time, as the relay does, and call mcp_hosting_portal.serveProjectThread;
+  src/mcp/shared/project-thread-entry.ts with the tsx loader when run from source), so no second
+  copy of the MCP server is built; package.json's pkg configuration lists it beside the validation
+  runner. The worker data carry the dispatcher's path and this process's build stamp. Main thread
+  and worker speak over the worker's message port in plain messages: open, opened or failed,
+  connect, bytes (a chunk as read, its session's number beside it), closed and end. No
+  resourceLimits are set, and the shared wairon is started without --max-old-space-size, which would
+  override them. The worker's stderr reaches the main thread's, and so the log of this start.
+contract: iproject_thread
+sourcePath: src/mcp/shared/project-thread.ts
+methods:
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: Does the worker run?
+        type: branch
+        condition: the worker is not running
+        onFalseStep: 4
+      - stepNumber: 2
+        description: >-
+          Start the worker for this project, with the dispatcher's path and the build stamp as its
+          data
+        type: local
+      - stepNumber: 3
+        description: >-
+          Hear of a worker that ends unasked: its error event (out of memory and an uncaught error
+          raise one) or its exit
+        type: register
+        targetComponent: project_thread
+        targetMethod: lost
+      - stepNumber: 4
+        label: running
+        description: >-
+          Keep the connection under its session number, paused, and post the session's hello to the
+          thread; wait for its answer
+        type: local
+      - stepNumber: 5
+        description: Did the thread open the session?
+        type: branch
+        condition: the thread answered with the announcement
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Answer the announcement
+        type: return
+        outcome: open
+      - stepNumber: 7
+        label: failed
+        description: >-
+          Forget the connection, and say why: the thread's own reason, or that it ended before it
+          answered
+        type: throw
+        error: the session could not be opened on the project's thread
+  - name: connectSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Tell the thread to connect the session, and from now on post each chunk of the connection
+          to it and write each chunk it posts on the connection, whole and in order; a connection
+          that cannot take more holds its bytes, never another session's
+        type: local
+      - stepNumber: 2
+        description: >-
+          Watch both ends: a connection that closes is forgotten and told to the thread; a session
+          the thread closed has its connection ended
+        type: local
+      - stepNumber: 3
+        description: The bytes flow until either side closes
+        type: return
+        outcome: connected
+  - name: end
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Mark the end as asked, post it to the thread and wait for the worker's exit, at most 11
+          minutes; a worker still running then is terminated
+        type: local
+      - stepNumber: 2
+        description: The worker is gone
+        type: return
+        outcome: ended
+  - name: lost
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Write the reason and the project's folder to the log, and destroy every connection this
+          thread carried; an open still waiting for its answer fails
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: lost
+status: complete
+createdAt: '2027-01-01T13:46:34.105Z'
+updatedAt: '2027-01-01T13:46:34.262Z'

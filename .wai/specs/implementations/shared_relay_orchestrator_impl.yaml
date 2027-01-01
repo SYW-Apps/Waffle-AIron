@@ -14,6 +14,7 @@ contract: ishared_relay_orchestrator
 sourcePath: src/mcp/shared/relay.ts
 settingBindings:
   sharedMode: WAIRON_MCP_SHARED
+  parkAfter: WAIRON_SHARED_PARK
 methods:
   - name: serve
     narrative:
@@ -30,7 +31,7 @@ methods:
         description: Is shared mode on?
         type: branch
         condition: shared mode is on
-        onFalseStep: 23
+        onFalseStep: 24
         settings:
           - sharedMode
       - stepNumber: 3
@@ -52,7 +53,7 @@ methods:
         type: loop
         condition: the session is being relayed
         loopKind: while
-        endStep: 20
+        endStep: 21
         settings:
           - admissionBudget
       - stepNumber: 6
@@ -77,13 +78,13 @@ methods:
           - value: admitted
             step: 8
           - value: unreachable
-            step: 14
+            step: 15
           - value: unproven
-            step: 19
+            step: 20
           - value: impostor
-            step: 21
+            step: 22
           - value: refused
-            step: 21
+            step: 22
       - stepNumber: 8
         label: relay
         description: >-
@@ -103,25 +104,34 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: pump
+        settings:
+          - parkAfter
       - stepNumber: 11
-        description: Did the session end?
-        type: branch
-        condition: the relay end is ended
-        onFalseStep: 13
+        title: An idle session holds no connection
+        description: >-
+          The connection stopped: settle what it left and learn how the session goes on, waiting
+          here for the client when it is idle
+        type: call
+        targetComponent: shared_relay_orchestrator
+        targetMethod: goOn
       - stepNumber: 12
+        description: Is the session over?
+        type: branch
+        condition: the session is over
+        onTrueStep: 13
+        onFalseStep: 14
+      - stepNumber: 13
+        label: dropped
         description: The AI tool ended the session
         type: return
         outcome: relayed
-      - stepNumber: 13
-        label: dropped
-        description: >-
-          The connection dropped mid-session (the shared wairon ended, crashed or ran out of
-          memory): say so on stderr, and answer the requests it left in flight with an error to call
-          again; an unanswered initialize is kept for the replay
-        type: call
-        targetComponent: shared_server_adapter
-        targetMethod: answerInFlight
       - stepNumber: 14
+        description: Reach the shared wairon again, or serve the session here?
+        type: branch
+        condition: the shared wairon is to be reached again
+        onTrueStep: 5
+        onFalseStep: 22
+      - stepNumber: 15
         label: start
         title: Never start a build that is not this relay's own
         description: >-
@@ -132,17 +142,17 @@ methods:
         type: call
         targetComponent: mcp_build_adapter
         targetMethod: isBuildStale
-      - stepNumber: 15
+      - stepNumber: 16
         description: Is the build on disk still this relay's own?
         type: branch
         condition: the build is not stale
-        onFalseStep: 21
-      - stepNumber: 16
+        onFalseStep: 22
+      - stepNumber: 17
         description: Has no start been tried since the last admission?
         type: branch
         condition: no start was tried since the last admission
-        onFalseStep: 19
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 18
         description: >-
           Bring up a shared wairon and wait for it, noting that a start was tried; start is passed
           the 5 s handshake bound, which bounds each of its tries of the endpoint, and before the
@@ -153,13 +163,13 @@ methods:
         targetMethod: start
         settings:
           - admissionBudget
-      - stepNumber: 18
+      - stepNumber: 19
         description: Did it come up?
         type: branch
         condition: start answered none
-        onTrueStep: 20
-        onFalseStep: 21
-      - stepNumber: 19
+        onTrueStep: 21
+        onFalseStep: 22
+      - stepNumber: 20
         label: retry
         description: >-
           Retry within the bound: a start was tried and came up yet the endpoint is unreachable (a
@@ -171,16 +181,16 @@ methods:
         condition: >-
           the last start came up, or the first unproven answer came, less than retryBound ago, and
           (before the first admission) the admission budget is not spent
-        onTrueStep: 20
-        onFalseStep: 21
+        onTrueStep: 21
+        onFalseStep: 22
         settings:
           - retryBound
           - admissionBudget
-      - stepNumber: 20
+      - stepNumber: 21
         label: again
         description: Reach it again, after a short pause
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         label: fallback
         description: >-
           Say once on stderr why the session is served here: the shared wairon could not be started
@@ -191,7 +201,7 @@ methods:
           relay never answers initialize itself: the server's instructions depend on the project the
           session binds, so only the server built here answers it, after a load of 0.5–4 s
         type: local
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           Hand the session back with its journal and the relay's build stamp: the journal empty when
           nothing was relayed yet, holding the session's initialization, practice entries and
@@ -200,13 +210,67 @@ methods:
           and the client keeps its tool list until it reconnects
         type: return
         outcome: serve_here
-      - stepNumber: 23
+      - stepNumber: 24
         label: fresh
         description: >-
           Shared mode is off: hand the session back at once with an empty journal and the relay's
           build stamp, so the caller serves it exactly as today
         type: return
         outcome: serve_here
+  - name: goOn
+    narrative:
+      - stepNumber: 1
+        description: Did the AI tool end the session?
+        type: branch
+        condition: the relay end is not ended
+        onFalseStep: 9
+      - stepNumber: 2
+        description: >-
+          When the connection dropped (the shared wairon or the project's thread ended, crashed or
+          ran out of memory), say so on stderr and answer the requests it left in flight with an
+          error to call again; an unanswered initialize is kept for the replay and its drop counted.
+          After a park nothing is in flight and nothing is said
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: answerInFlight
+      - stepNumber: 3
+        description: Is the client waiting for its initialize?
+        type: branch
+        condition: the journal holds an initialize request that was not answered
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Was it the first drop before that answer?
+        type: branch
+        condition: one connection dropped while the initialize was unanswered
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 5
+        label: parked
+        title: Reach again only on the client's next bytes
+        description: Hold no connection until the client has something to say
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: awaitClient
+      - stepNumber: 6
+        description: Did the client send more?
+        type: branch
+        condition: the client sent bytes
+        onFalseStep: 9
+      - stepNumber: 7
+        label: reach
+        description: Reach the shared wairon again
+        type: return
+        outcome: reach
+      - stepNumber: 8
+        label: here
+        description: Serve the session in this process
+        type: return
+        outcome: serve_here
+      - stepNumber: 9
+        label: over
+        description: The session is over
+        type: return
+        outcome: over
 status: complete
 createdAt: '2026-12-25T19:33:01.644Z'
-updatedAt: '2026-12-26T00:07:10.167Z'
+updatedAt: '2027-01-01T13:55:08.638Z'

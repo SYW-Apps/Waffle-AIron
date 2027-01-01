@@ -29,34 +29,25 @@ methods:
       - stepNumber: 1
         title: The session folder follows a pinned folder holding .wai or .wairon
         description: >-
-          Does the pinned project folder from the hello, when there is one, hold a .wai or a
-          .wairon?
+          Resolve the root the session binds, its session folder and how the root was found, from
+          its hello
         type: call
-        targetComponent: mcp_server
-        targetMethod: holdsTree
+        targetComponent: session_binding_resolver
+        targetMethod: bind
       - stepNumber: 2
-        description: >-
-          Resolve the root the session binds and how, as serveRoot does today: the pinned folder
-          when it holds a .wai, else the binding rule from the hello's launch folder (the nearest
-          folder with an L0, never past the repository root unless an ancestor declares the crossing
-          as a member), else a launch folder with a .wai of its own, else the launch folder; and the
-          session folder, as startMcpServer does today: the pinned folder when it holds a .wai or a
-          .wairon, else the launch folder
-        type: local
-      - stepNumber: 3
         description: >-
           Compose the binding announcement, `project <id> at <root>`, how it resolved and whether a
           .wai was found, and write it on stderr (the shared wairon's log, prefixed with the
           session's number), never on the JSON-RPC channel
         type: local
-      - stepNumber: 4
+      - stepNumber: 3
         description: >-
           Build the session's server with buildServer inside the session's scope (root, session
           folder and the hello's session id), passing the hello's practice entries as the options'
           practices so the session's practice store starts from them; what the server reads while it
           is built (the instructions, the chaining announcement) is this session's project
         type: local
-      - stepNumber: 5
+      - stepNumber: 4
         title: 'Ordering rule: nothing reaches the transport yet'
         description: >-
           Answer the announcement without connecting the server: its first frame (a rescope's
@@ -154,4 +145,4 @@ methods:
         outcome: connected
 status: complete
 createdAt: '2026-12-25T19:32:32.336Z'
-updatedAt: '2026-12-26T01:55:24.579Z'
+updatedAt: '2027-01-01T13:47:44.849Z'
