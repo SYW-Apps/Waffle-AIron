@@ -31,7 +31,7 @@ methods:
   - name: follow
     narrative:
       - stepNumber: 1
-        description: 'Read each root as the folder its file: URI names'
+        description: Read each root as the folder its file:// URI names here
         type: local
       - stepNumber: 2
         description: Did the client name folders, and nothing else?
@@ -73,4 +73,4 @@ methods:
         outcome: unchanged
 status: complete
 createdAt: '2027-01-01T13:46:32.362Z'
-updatedAt: '2027-01-01T15:12:46.632Z'
+updatedAt: '2027-01-01T16:08:54.333Z'

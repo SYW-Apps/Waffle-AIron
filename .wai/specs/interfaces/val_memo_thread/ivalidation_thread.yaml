@@ -5,8 +5,9 @@ component: validation_thread
 methods:
   - name: run
     description: >-
-      Run one job on the thread: bind its root, answer the gate through the validation memo, hand
-      the result back. A job that fails on the thread fails the caller with the thread's error.
+      Run one job on the thread: bind its root, answer a project's gate through the validation memo
+      or the family run through the family validator, hand the result back. A job that fails on the
+      thread fails the caller with the thread's error.
     signature: 'run(job: ValidationJob): async ValidationResult'
     returns: async ValidationResult
     params:
@@ -21,4 +22,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-11-11T23:25:47.381Z'
-updatedAt: '2027-01-01T13:50:51.661Z'
+updatedAt: '2027-01-01T16:07:41.553Z'

@@ -775,8 +775,8 @@ methods:
       gate in force: the reviewer gives none. The answer's text names the gate in force and marks
       each open finding at or above it as blocking (ReviewReport.blocking); the structured
       ReviewSummary carries the verdict, and the readiness tools carry the blocking findings.
-    signature: 'review(report: ReviewReport): ReviewSummary'
-    returns: ReviewSummary
+    signature: 'review(report: ReviewReport): async ReviewSummary'
+    returns: async ReviewSummary
     params:
       - name: report
         type: ReviewReport
@@ -926,4 +926,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-26T17:34:36.582Z'
+updatedAt: '2027-01-01T16:08:24.572Z'

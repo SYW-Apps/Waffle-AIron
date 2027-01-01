@@ -73,7 +73,7 @@ methods:
         description: Could the listener bind?
         type: branch
         condition: the listener is bound
-        onFalseStep: 13
+        onFalseStep: 14
       - stepNumber: 9
         description: >-
           Keep the identity (device and inode) of the socket this process bound, which every later
@@ -93,29 +93,34 @@ methods:
         targetComponent: shared_server_adapter
         targetMethod: writeToken
       - stepNumber: 11
+        description: End on a termination signal (SIGTERM, SIGINT, SIGHUP)
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: stop
+      - stepNumber: 12
         description: 'Start the idle countdown now: no session has arrived yet'
         type: register
         targetComponent: shared_wairon_supervisor
         targetMethod: idleExpired
         settings:
           - idlePeriod
-      - stepNumber: 12
+      - stepNumber: 13
         description: The listener keeps the process running until idleExpired ends it
         type: return
         outcome: serving
-      - stepNumber: 13
+      - stepNumber: 14
         label: unbound
         description: Was the address in use?
         type: branch
         condition: the bind failed because the address is in use
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Another shared wairon already listens on this endpoint (a start race lost): log it and end
           this process quietly, leaving that one's token file alone
         type: return
         outcome: already served
-      - stepNumber: 15
+      - stepNumber: 16
         label: failed
         description: >-
           Record the bind error under this process's start attempt for the relays waiting on it, so
@@ -123,7 +128,7 @@ methods:
         type: call
         targetComponent: shared_server_adapter
         targetMethod: recordStartFailure
-      - stepNumber: 16
+      - stepNumber: 17
         description: Log the error and end this process
         type: return
         outcome: bind failed
@@ -326,7 +331,10 @@ methods:
   - name: threadEnded
     narrative:
       - stepNumber: 1
-        description: Forget the thread when it is still the one held for its root, and stop its linger
+        description: >-
+          Forget the thread when it is still the one held for its root, and stop its linger: it is
+          when it says that it has no worker any more, since a fresh one may be held under the same
+          root already
         type: local
       - stepNumber: 2
         title: An ended thread's memory goes back to the system
@@ -402,6 +410,38 @@ methods:
         description: 'A session arrived meanwhile: keep running'
         type: return
         outcome: kept
+  - name: stop
+    narrative:
+      - stepNumber: 1
+        description: Read the identity the socket path holds now
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 2
+        description: >-
+          Stop listening, closing this process's own server only while the path still holds the
+          identity it bound, as idleExpired does; a second signal from here on ends the process at
+          once
+        type: local
+      - stepNumber: 3
+        description: Remove the token file, only while it still holds the token this process wrote
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearEndpoint
+      - stepNumber: 4
+        description: >-
+          Ask every project thread to end, all at once and waiting at most 10 seconds for them
+          together: a thread reads the request only when the call it runs is over
+        type: call
+        targetComponent: project_thread
+        targetMethod: end
+      - stepNumber: 5
+        description: Exit with code 0
+        type: local
+      - stepNumber: 6
+        description: The process has ended
+        type: return
+        outcome: ended
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T15:02:20.886Z'
+updatedAt: '2027-01-01T16:08:34.841Z'

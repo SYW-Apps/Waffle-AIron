@@ -453,11 +453,9 @@ lint:
         holds no more than that; it is loss-safe, and nothing reads it as state.
       evidence:
         - >-
-          src/core/approval.ts:138 designDigestMemo = new Map<string, string>(); :150 keyed by kind
-          and the whole content today, :151 read by key, :157 and :164 set.
-        - >-
-          src/core/approval.ts:156 and :163 bound it today by clearing past 20,000 entries; the
-          sha256 key and the 8192-entry, oldest-first bound are owed by the implementer.
+          src/core/approval.ts:144 designDigestMemo = new Map<string, string>(); :149-151 memoKey:
+          the kind and the sha256 of the content; :154-160 memoGet re-sets a hit; :163-170 memoSet
+          drops the oldest past DESIGN_DIGEST_MEMO_BOUND (8192, :146).
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2027-01-01T03:57:35.717Z'
+updatedAt: '2027-01-01T16:08:46.911Z'

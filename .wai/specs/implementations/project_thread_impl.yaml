@@ -29,7 +29,8 @@ methods:
           Start the worker for this project, with the dispatcher's path, the build stamp and the
           table of live threads as its data, and enter its thread id in a free place of the table at
           once, before anything is posted to it, so a lock it takes is never mistaken for one left
-          behind. With no free place no worker is started, and the open fails
+          behind. With no free place no worker is started. Where no worker came to be, the
+          supervision is told that the thread ended, as it is when one ends, and the open fails
         type: local
       - stepNumber: 3
         description: >-
@@ -83,7 +84,8 @@ methods:
         description: >-
           Mark the end as asked, post it to the thread and wait for the worker's exit, at most 11
           minutes; a worker still running then is terminated. Once it is gone, clear its id from the
-          table of live threads
+          table of live threads; with no worker running, the supervision is told at once that the
+          thread ended
         type: local
       - stepNumber: 2
         description: The worker is gone
@@ -103,4 +105,4 @@ methods:
         outcome: lost
 status: complete
 createdAt: '2027-01-01T13:46:34.105Z'
-updatedAt: '2027-01-01T15:00:49.018Z'
+updatedAt: '2027-01-01T16:08:37.076Z'

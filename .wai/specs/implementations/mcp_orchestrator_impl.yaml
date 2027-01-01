@@ -1422,34 +1422,53 @@ methods:
   - name: review
     narrative:
       - stepNumber: 1
+        description: Take the approval identity of the design as it stands, before it is validated
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 2
         description: >-
           Validate as the lock will (treatAllAsComplete, the bound project's family), so a design
           with errors is never reviewed as lockable
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: validateFamily
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the active rules, to keep the design half: a finding of a rule that judges code never
           refuses a review, as it never refuses the lock
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: listRules
-      - stepNumber: 3
+      - stepNumber: 4
         description: Does the design half have errors?
         type: branch
         condition: the validation reports any error from a rule that judges the design
-        onFalseStep: 5
-      - stepNumber: 4
+        onFalseStep: 6
+      - stepNumber: 5
         description: Refuse without recording anything, answering every error
         type: throw
         error: the design has errors
-      - stepNumber: 5
-        description: Compute the approval identity of the design as it stands
+      - stepNumber: 6
+        description: >-
+          Compute the approval identity again: is the design still the one that was validated? The
+          validation runs beside other sessions, which may have written meanwhile
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 6
+      - stepNumber: 7
+        description: Did the design stand still?
+        type: branch
+        condition: the identity equals the one taken before the validation
+        onTrueStep: 9
+        onFalseStep: 8
+      - stepNumber: 8
+        description: >-
+          Refuse without recording anything, saying that the design changed while it was validated
+          and to review it as it stands now
+        type: throw
+        error: the design changed while it was validated
+      - stepNumber: 9
         description: >-
           Record the report as the agent review, with this client's name as the reviewer's label and
           the session's id from the session scope (minted by its `wairon mcp serve`, kept across a
@@ -1459,14 +1478,14 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: recordAgentReview
-      - stepNumber: 7
+      - stepNumber: 10
         description: >-
           Read the lock readiness of that identity, for the review gate in force (its settings) the
           answer marks the findings against
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 8
+      - stepNumber: 11
         description: >-
           Answer the review recorded as its summary (DesignReview.summary: identity, verdict derived
           against the review gate in force, reviewer, session, its round and kind, report and time,
@@ -1664,4 +1683,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-31T19:52:24.458Z'
+updatedAt: '2027-01-01T16:08:31.467Z'

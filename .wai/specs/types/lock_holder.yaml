@@ -38,9 +38,10 @@ fields:
   - name: thread
     type: int
     description: >-
-      The worker thread of that process the lock was taken in; absent for its main thread. Written
-      in the record as a trailing `thread=<id>` line, so older readers ignore it. A thread id is
-      never used twice in one process
+      The worker thread of that process the lock was taken in; absent for its main thread, which
+      lives as long as its process, so another thread judges such a holder by age alone. Written in
+      the record as a trailing `thread=<id>` line, so older readers ignore it. A thread id is never
+      used twice in one process
     optional: true
 methods:
   - name: isLocalTo
@@ -66,4 +67,4 @@ methods:
 sourcePath: src/utils/lock-holder.ts
 symbol: LockHolder
 createdAt: '2026-10-23T22:16:54.454Z'
-updatedAt: '2027-01-01T14:41:24.214Z'
+updatedAt: '2027-01-01T16:09:06.462Z'

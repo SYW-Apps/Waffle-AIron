@@ -219,7 +219,8 @@ methods:
         label: today
         description: >-
           Serve it as before the shared wairon: connect a stdio transport (stdout is the JSON-RPC
-          channel from here on)
+          channel from here on), with stdin flowing again: a relay that handed the session back left
+          it paused
         type: local
       - stepNumber: 7
         description: >-
@@ -285,4 +286,4 @@ lint:
           which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2027-01-01T15:13:09.807Z'
+updatedAt: '2027-01-01T16:08:41.838Z'

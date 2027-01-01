@@ -8,6 +8,7 @@ description: >-
   thread.
 contract: iproject_thread_portal
 sourcePath: src/mcp/shared/thread-portal.ts
+router: ProjectThreadPortal
 methods:
   - name: openSession
     narrative:
@@ -46,6 +47,19 @@ methods:
         description: The thread has ended
         type: return
         outcome: ended
+lint:
+  allow:
+    - code: UNREADABLE_ROUTER
+      at: ProjectThreadPortal
+      reason: >-
+        The inside of a project's thread is an IPC Portal over a worker's message port, not HTTP:
+        each verb is one kind of message (open, connect, end), not a request method and path, so
+        neither router idiom the analysis reads can express them. Writing it as one would invent an
+        HTTP shape the transport does not have.
+      evidence:
+        - >-
+          src/mcp/shared/thread-portal.ts routes each message of the port by its kind to
+          openSession, connectSession and endThread
 status: complete
 createdAt: '2027-01-01T13:46:37.243Z'
-updatedAt: '2027-01-01T14:26:32.170Z'
+updatedAt: '2027-01-01T16:08:46.617Z'

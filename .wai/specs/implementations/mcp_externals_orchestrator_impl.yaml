@@ -159,10 +159,24 @@ lint:
         implementation realized in server.ts.
       evidence:
         - >-
-          As designed, measured again once src/mcp/shared/supervisor.ts is written (planned with
-          this change): src/mcp/server.ts serveShared constructs the shared wairon's supervisor with
-          handleConnection of ./shared/listener.js, the supervisor runs that router on each
+          src/mcp/server.ts serveShared constructs SharedWaironSupervisor of ./shared/supervisor.js
+          with handleConnection of ./shared/listener.js; the supervisor runs that router on each
           connection without importing it, and listener.ts declares the admission port it calls
+    - code: UNDECLARED_DEPENDENCY
+      at: src/mcp/server.ts -> src/mcp/shared/thread-portal.ts
+      reason: >-
+        Not this orchestrator's import: src/mcp/server.ts also realizes mcp_hosting_portal, whose
+        serveProjectThread is the composition root of a project's thread. It builds the thread's
+        session supervision and hands it to project_thread_portal's router on the worker's message
+        port. No declared edge can say this: a Portal may not depend on a Portal
+        (ARCHITECTURE_VIOLATION_PORTAL_DEP), and the mount form needs the importer to be a
+        non-Portal host the Portal depends on without calling, which mcp_hosting_portal is not. The
+        finding lands on this spec only because it is the first implementation realized in
+        server.ts.
+      evidence:
+        - >-
+          src/mcp/server.ts serveProjectThread constructs ProjectThreadPortal of
+          ./shared/thread-portal.js with the session supervision and the server factory
 status: complete
 createdAt: '2026-09-26T17:50:42.456Z'
-updatedAt: '2027-01-01T14:41:12.864Z'
+updatedAt: '2027-01-01T16:08:46.767Z'

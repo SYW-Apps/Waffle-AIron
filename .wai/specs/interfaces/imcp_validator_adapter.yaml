@@ -28,10 +28,10 @@ methods:
         registers but mcp_portal does not yet model, so no narrative carries this hop.
   - name: validateFamily
     description: >-
-      Forward the family run to the validator portal: every selected project's own gate verbatim,
-      the composition findings and the family checks
-    signature: 'validateFamily(options: ValidationOptions): ValidationResult'
-    returns: ValidationResult
+      Forward to validator_portal.validateFamilyAsync: every selected project's own gate verbatim,
+      the composition findings and the family checks, run off the serving thread
+    signature: 'validateFamily(options: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
     params:
       - name: options
         type: ValidationOptions
@@ -117,4 +117,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T13:49:23.156Z'
+updatedAt: '2027-01-01T16:07:46.474Z'

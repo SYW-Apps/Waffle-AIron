@@ -426,6 +426,18 @@ methods:
           The request, whether only the dry run is wanted, the approval setting in force and the
           folders to search
     effect: write
+  - name: validateFamilyAsync
+    description: >-
+      The family run (validateFamily), run off the caller's thread as validateProjectAsync runs the
+      owner's gate: a serving process keeps answering while the projects of a family are judged. A
+      hosted request's reach is a lookup only its own thread can answer, so its family run stays on
+      the calling thread.
+    signature: 'validateFamilyAsync(options: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: The run's options, without loaded extensions
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T13:49:29.639Z'
+updatedAt: '2027-01-01T16:07:43.583Z'

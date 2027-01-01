@@ -46,13 +46,15 @@ methods:
         condition: the session id is held by this transport
         onFalseStep: 5
       - stepNumber: 2
+        description: >-
+          Stop counting the session, before its close is waited for: a relay that comes back under
+          the same id meanwhile is a new session, never dropped by this close
+        type: local
+      - stepNumber: 3
         description: Close the session's Actor
         type: call
         targetComponent: mcp_session
         targetMethod: close
-      - stepNumber: 3
-        description: Stop counting the session
-        type: local
       - stepNumber: 4
         description: Done
         type: return
@@ -76,9 +78,9 @@ methods:
       - stepNumber: 2
         title: The rest of the session, here, with its practices
         description: >-
-          Open the session on that transport, its hello carrying the journal's binding and practice
-          entries, so the client's next request runs in the project it works in, the server built by
-          buildServer and not connected yet
+          Open the session on that transport, its hello carrying the journal's binding, roots and
+          practice entries, so the client's next request runs in the project it works in, the server
+          built by buildServer and not connected yet
         type: call
         targetComponent: mcp_session_supervisor
         targetMethod: open
@@ -167,4 +169,4 @@ methods:
       answer can be false in exactly the case the re-check exists for.
 status: complete
 createdAt: '2026-12-25T19:32:50.344Z'
-updatedAt: '2027-01-01T15:00:00.386Z'
+updatedAt: '2027-01-01T16:08:43.721Z'
