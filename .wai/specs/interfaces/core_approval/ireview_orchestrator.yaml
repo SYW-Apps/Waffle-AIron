@@ -152,7 +152,9 @@ methods:
         description: The reviewing agent's own label
       - name: session
         type: string
-        description: The id of the MCP server session recording it
+        description: >-
+          The id of the MCP session recording it: minted by its `wairon mcp serve` and read from the
+          session's scope, so it stays the same across a restart of the shared wairon
       - name: report
         type: ReviewReport
         description: The review's findings, what it checked and what it left unchecked
@@ -335,4 +337,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-24T02:04:08.761Z'
+updatedAt: '2026-12-25T20:16:16.620Z'

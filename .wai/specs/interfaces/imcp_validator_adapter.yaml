@@ -28,10 +28,10 @@ methods:
         registers but mcp_portal does not yet model, so no narrative carries this hop.
   - name: validateFamily
     description: >-
-      Forward the family run to the validator portal: every selected project's own gate verbatim,
-      the composition findings and the family checks
-    signature: 'validateFamily(options: ValidationOptions): ValidationResult'
-    returns: ValidationResult
+      Forward to validator_portal.validateFamilyAsync: every selected project's own gate verbatim,
+      the composition findings and the family checks, run off the serving thread
+    signature: 'validateFamily(options: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
     params:
       - name: options
         type: ValidationOptions
@@ -115,6 +115,17 @@ methods:
       holds at its stage now, which the externals tools hand to the pin and the status.
     signatureFrom: validator_portal.stageProducerVersions
     effect: io
+  - name: settleBackground
+    description: >-
+      Forward to validator_portal.settleBackground: wait, within the bound, until no validation a
+      call of this process or project thread waits for is left. Answers whether there was any.
+    signature: 'settleBackground(bound: duration): async bool'
+    returns: async bool
+    params:
+      - name: bound
+        type: duration
+        description: The longest wait
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T19:57:57.041Z'
+updatedAt: '2027-01-01T16:37:36.654Z'

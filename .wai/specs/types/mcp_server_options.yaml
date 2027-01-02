@@ -28,7 +28,14 @@ fields:
       refuses), and the answers keep their local wording (`wairon lock`, the dev page), never the
       hosted one that recommends sdd_host_lock_project
     optional: true
+  - name: practices
+    type: list<string>
+    description: >-
+      The practice entries a session resumed after a restart of the shared wairon (or after losing
+      it) had picked: the server's session practice store starts from them instead of empty, so the
+      session's picks survive the restart
+    optional: true
 methods: []
 sourcePath: src/mcp/server.ts
 createdAt: '2026-10-08T19:33:17.981Z'
-updatedAt: '2026-12-25T02:46:02.002Z'
+updatedAt: '2026-12-25T20:03:38.787Z'

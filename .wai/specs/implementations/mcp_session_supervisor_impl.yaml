@@ -1,0 +1,189 @@
+id: mcp_session_supervisor_impl
+name: MCP Session Supervisor Implementation
+description: >-
+  One in a process that serves its session itself, and one in each project thread of the shared
+  wairon: a map of live sessions by their session id, each with the transport it holds now. Out of
+  memory is not caught: it ends the process, or the thread, that ran into it.
+contract: imcp_session_supervisor
+sourcePath: src/mcp/shared/sessions.ts
+methods:
+  - name: open
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Count the session live under its session id with this transport, the one the session holds
+          now
+        type: local
+      - stepNumber: 2
+        description: >-
+          When an older connection still held the same session id, close that older Actor,
+          fire-and-forget: its close runs in the background, and this session opens without waiting
+          for it
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+        detach: true
+      - stepNumber: 3
+        description: Start the session's Actor on its transport
+        type: call
+        targetComponent: mcp_session
+        targetMethod: open
+      - stepNumber: 4
+        description: Close the session when its transport closes
+        type: register
+        targetComponent: mcp_session_supervisor
+        targetMethod: close
+      - stepNumber: 5
+        description: Answer the session's announcement
+        type: return
+        outcome: open
+  - name: close
+    narrative:
+      - stepNumber: 1
+        title: Only the connection the session holds now
+        description: Is the closing transport the one the session holds now?
+        type: branch
+        condition: the session id is held by this transport
+        onFalseStep: 5
+      - stepNumber: 2
+        description: >-
+          Stop counting the session, before its close is waited for: a relay that comes back under
+          the same id meanwhile is a new session, never dropped by this close
+        type: local
+      - stepNumber: 3
+        description: Close the session's Actor
+        type: call
+        targetComponent: mcp_session
+        targetMethod: close
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: closed
+      - stepNumber: 5
+        label: late
+        description: >-
+          A close from an older connection of the same session id, which a reconnect took over:
+          ignore it
+        type: return
+        outcome: ignored
+  - name: resume
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take this process's stdio as the session's transport, primed with the journal's initialize
+          request, initialized notification and pending client bytes, delivered before any new frame
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: resumeHere
+      - stepNumber: 2
+        title: The rest of the session, here, with its practices
+        description: >-
+          Open the session on that transport, its hello carrying the journal's binding, roots and
+          practice entries, so the client's next request runs in the project it works in, the server
+          built by buildServer and not connected yet
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 3
+        description: >-
+          Then connect it, in the same order as an admission: the primed initialization reaches the
+          server first, its rescope after
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 4
+        description: Answer the session's announcement
+        type: return
+        outcome: open
+  - name: connect
+    narrative:
+      - stepNumber: 1
+        description: Does the session still hold this transport?
+        type: branch
+        condition: the session id is held by this transport
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Connect the session's server to its transport and follow the client's roots
+        type: call
+        targetComponent: mcp_session
+        targetMethod: connect
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: connected
+      - stepNumber: 4
+        description: 'A newer connection took the session over, or this one closed: nothing to connect'
+        type: return
+        outcome: left alone
+  - name: exitWhenSettled
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Wait for the CLI child runs in flight, within the bound, and keep the answer: true when
+          there was any at the call
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
+      - stepNumber: 2
+        description: >-
+          Wait for the validations the calls of this process or thread wait for, within what is left
+          of the bound, and keep the answer
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: settleBackground
+      - stepNumber: 3
+        description: Always one more round after the first, and another while the last one waited for anything
+        type: loop
+        condition: the last round waited for anything and the bound has not passed
+        loopKind: doWhile
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Wait one setImmediate tick: a call delivered but not dispatched starts its run, and a call
+          whose validation answered does its write (sdd_review records its review in one synchronous
+          go). A call held behind two answers about the client's roots at once is two ticks away and
+          can be cut
+        type: local
+      - stepNumber: 5
+        description: >-
+          Ask for the child runs again, with what is left of the bound; false at once when none is
+          in flight
+        type: call
+        targetComponent: process_adapter
+        targetMethod: settled
+      - stepNumber: 6
+        label: again
+        description: Ask for the validations again, with what is left of the bound
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: settleBackground
+      - stepNumber: 7
+        title: The last answers leave whole
+        description: >-
+          Wait until standard output took what was written to it, at most 10 seconds and within the
+          bound: an answer larger than a pipe holds would else be cut by the exit. A closed pipe
+          ends the wait at once. Nothing is waited for in a project's thread, whose answers travel
+          over its port
+        type: local
+      - stepNumber: 8
+        label: exit
+        description: >-
+          Exit with code 0: no session is closed; the transport and the protocol library's state go
+          with the process. Only a run that outlasts the bound, or an answer nobody takes, is cut; a
+          validation cut while it writes its remembered result (a plain writeFileSync in
+          src/core/validation-memo.ts) leaves a malformed file, which reads as no entries
+        type: local
+      - stepNumber: 9
+        description: The process, or the thread, has ended
+        type: return
+        outcome: exited
+    intent: >-
+      End a process serving here once its client went away, or a project's thread, cutting no CLI
+      child run and no call that waits for a validation: ask both for what is in flight, then always
+      wait one setImmediate tick and ask both again; repeat while the last round waited for
+      anything; all within the one bound. The second round is unconditional because a tool call
+      delivered but not yet dispatched at the call has no run in flight yet, and because a call goes
+      on with its work when its validation has answered: both happen before the tick is over.
+status: complete
+createdAt: '2026-12-25T19:32:50.344Z'
+updatedAt: '2027-01-01T18:45:26.909Z'

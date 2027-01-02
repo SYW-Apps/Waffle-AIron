@@ -1,12 +1,14 @@
 id: code_model_cache
 name: Code Model Cache
 description: >-
-  The last code model built, for lookups and the validator's gate alike, with the fingerprint it was
-  built from (the walked files' content and the implementations' claims, as
+  The last code models built, for lookups and the validator's gate alike, each with the fingerprint
+  it was built from (the walked files' content and the implementations' claims, as
   code_model_loader.fingerprint takes it). Simple keyed state: one entry per project root, replaced
-  whole on every rebuild, never read by anything but its key. Evictable and loss-safe: a lost entry
-  costs one rebuild, never a wrong answer, because a reader compares the fingerprint before trusting
-  it.
+  whole on every rebuild, never read by anything but its key, and at most 16 roots, the one read
+  longest ago forgotten first: a large family fits, a heap of such models (some 100 MB each for a
+  large code base) does not overflow, and the roots of rehearsals, thrown away after one run, do not
+  pile up. Evictable and loss-safe: a lost entry costs one rebuild, never a wrong answer, because a
+  reader compares the fingerprint before trusting it.
 subsystem: sdd_validator
 group: val_code_model
 componentType: Store
@@ -17,4 +19,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-10-25T18:57:42.800Z'
-updatedAt: '2026-12-22T01:41:58.557Z'
+updatedAt: '2027-01-01T16:09:02.583Z'

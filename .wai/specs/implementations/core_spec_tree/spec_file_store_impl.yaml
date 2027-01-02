@@ -124,19 +124,26 @@ methods:
       .gitignore), so no gitignore is written or amended, and an older wairon that finds a folder
       where it expects its lock file cannot create its lock and refuses after its bounded wait, so
       two versions never write one tree unlocked. The holder record (lock_holder) carries the pid,
-      the time, the host name and, where the platform has PID namespaces, a trailing `pidns=<id>`
-      line. A process that already holds the lock counts one more hold and returns at once
-      (reentrant, keyed by the lock file's path as the platform compares paths), so a write tool
-      that calls another write path never waits on itself. When another holder has it, it waits in
-      short synchronous sleeps; a generation is reclaimed (its .end created, nothing deleted) when
-      its holder is LOCAL (lock_holder.isLocalTo: same host AND same PID namespace) and its process
-      is gone (only ESRCH), when it is older than the stale age, this process's own with no hold
-      counted, or when no holder can be read from it and it is older than the ten-second grace. A
-      REMOTE holder - another host, another PID namespace on a shared volume, or, on a platform with
-      namespaces, a record naming none - is judged by age alone. After the bounded wait it throws,
-      naming the holder's pid (and, when remote, its host and namespace) and pointing at `wairon
-      doctor`, exactly as before. A root holding no .wai folder has no tree to guard: nothing is
-      created.
+      the time, the host name, where the platform has PID namespaces a trailing `pidns=<id>` line,
+      and in a worker thread a trailing `thread=<id>` line (worker_threads.threadId). A thread that
+      already holds the lock counts one more hold and returns at once (reentrant, keyed by the lock
+      file's path as the platform compares paths), so a write tool that calls another write path
+      never waits on itself. When another holder has it, it waits in short synchronous sleeps; a
+      generation is reclaimed (its .end created, nothing deleted) when its holder is LOCAL
+      (lock_holder.isLocalTo: same host AND same PID namespace) and its process is gone (only
+      ESRCH), when it is older than the stale age, this very thread's own (pid and thread) with no
+      hold counted, or when no holder can be read from it and it is older than the ten-second grace.
+      A REMOTE holder - another host, another PID namespace on a shared volume, or, on a platform
+      with namespaces, a record naming none - is judged by age alone. A holder in another thread of
+      this process is gone when the table of live project threads (the shared memory
+      mcp_hosting_portal.serveProjectThread took over from the main thread) no longer lists it, and
+      is reclaimed as a gone process is; where no such table is at hand, it is judged by age alone.
+      Known limit: another process sees only that the shared wairon's process lives, so a lock left
+      by one of its threads that died while writing holds a CLI command, or a session served in its
+      own process, until it is a minute old; a write in the shared wairon itself ends it at once.
+      After the bounded wait it throws, naming the holder's pid (and, when remote, its host and
+      namespace) and pointing at `wairon doctor`, exactly as before. A root holding no .wai folder
+      has no tree to guard: nothing is created.
     calls:
       - files_adapter.realPathNative
       - files_adapter.exists
@@ -145,11 +152,11 @@ methods:
     narrative: []
     intent: >-
       Counts one hold down; the last hold releases the generation by creating its .end marker - and
-      only when this process wrote the holder record (local to this process, naming its pid), so a
-      lock reclaimed and retaken by another process is never ended by the late original holder (a
-      generation already ended is left as it is). Nothing is unlinked at release; the next acquire's
-      best-effort cleanup removes older generations. Releasing a lock this process does not hold
-      does nothing.
+      only when this thread wrote the holder record (local to this process, naming its pid and
+      thread), so a lock reclaimed and retaken by another process is never ended by the late
+      original holder (a generation already ended is left as it is). Nothing is unlinked at release;
+      the next acquire's best-effort cleanup removes older generations. Releasing a lock this
+      process does not hold does nothing.
   - name: inspectLock
     sourcePath: src/core/spec-files.ts
     narrative: []
@@ -164,9 +171,10 @@ methods:
     narrative: []
     intent: >-
       When this process holds the tree's lock (its hold count above zero and the live generation's
-      holder record naming this process), rewrites that holder record with the time now, through the
-      generation lock primitive, so its age restarts; answers true. Otherwise writes nothing and
-      answers false: a lock another process holds, or one already ended, is never touched.
+      holder record naming this process and thread), rewrites that holder record with the time now,
+      through the generation lock primitive, so its age restarts; answers true. Otherwise writes
+      nothing and answers false: a lock another process holds, or one already ended, is never
+      touched.
   - name: readText
     sourcePath: src/core/spec-files.ts
     narrative: []
@@ -716,6 +724,21 @@ methods:
         type: return
         outcome: rewritten
     symbol: rewriteSpecsInPlace
+  - name: forgetFolder
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Delete every kept parse whose path lies under the folder from parsedDocuments, taking its
+          weight off the kept total
+        type: local
+    symbol: forgetSpecDocumentsUnder
+  - name: readWindowMark
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the files adapter
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readWindowMark
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -761,4 +784,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-26T17:34:16.075Z'
+updatedAt: '2027-01-01T15:01:20.320Z'

@@ -355,19 +355,19 @@ describe('remote attachment', () => {
       corePortal.configureApproval('project', { approver: 'agent' });
     }
 
-    it('a binding with no credential for its instance locks locally, and says written', () => {
+    it('a binding with no credential for its instance locks locally, and says written', async () => {
       lockable();
       fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url, projectId: 'demo', attachedAt: now }));
-      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      const answer = answerOf(await lockDesign('claude-code', 's1', builtCli));
       expect(answer, JSON.stringify(answer)).toMatchObject({ locked: true, outcome: 'written', approver: { id: 'claude-code' } });
       expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
     }, 120_000);
 
-    it('the WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair alone, with no credential, locks locally', () => {
+    it('the WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT pair alone, with no credential, locks locally', async () => {
       lockable();
       process.env.WAIRON_REMOTE_URL = url;
       process.env.WAIRON_REMOTE_PROJECT = 'demo';
-      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      const answer = answerOf(await lockDesign('claude-code', 's1', builtCli));
       expect(answer).toMatchObject({ locked: true, outcome: 'written' });
       expect(fs.existsSync(path.join(local, '.wai', 'lock.json'))).toBe(true);
     }, 120_000);
@@ -382,7 +382,7 @@ describe('remote attachment', () => {
       // routing line), and its refusal is the instance's, never a local outcome.
       fs.writeFileSync(path.join(local, '.wai', 'remote.json'), JSON.stringify({ url: 'http://127.0.0.1:1', projectId: 'demo', attachedAt: now }));
       process.env.WAIRON_REMOTE_TOKEN = token;
-      const answer = answerOf(lockDesign('claude-code', 's1', builtCli));
+      const answer = answerOf(await lockDesign('claude-code', 's1', builtCli));
       delete process.env.WAIRON_REMOTE_TOKEN;
       await attach(local, { url, projectId: 'demo', token });
       expect(answer, JSON.stringify(answer)).toMatchObject({ locked: false, outcome: 'refused', routed: true, unreachable: true });

@@ -5,7 +5,6 @@ import { z } from 'zod';
 import '../models/zod-messages';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
-  RootsListChangedNotificationSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
   ListPromptsRequestSchema,
@@ -13,10 +12,10 @@ import {
   McpError,
   ErrorCode,
 } from '@modelcontextprotocol/sdk/types.js';
+import { parentPort, workerData, type MessagePort } from 'worker_threads';
 import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
-import { fileURLToPath } from 'url';
-import { getProjectRoot, setProjectRoot } from '../utils/fs.js';
+import { getProjectRoot, getRequestSessionFolder } from '../utils/fs.js';
 import { readYamlFile } from '../utils/yaml.js';
 import { LockRecordUnreadableError, ProjectNotInitializedError } from '../utils/errors.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
@@ -125,7 +124,14 @@ import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
 import { AWAIT_REVIEW_DEFAULT_SECONDS, awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource, findingLine, ledgerLine, roundReads } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
-import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { useLiveThreads } from '../utils/lock-holder.js';
+import { ignoreBrokenPipes } from './shared/common.js';
+import { McpSessionSupervisor } from './shared/sessions.js';
+import { SharedWaironSupervisor } from './shared/supervisor.js';
+import { ProjectThreadPortal } from './shared/thread-portal.js';
+import { handleConnection } from './shared/listener.js';
+import type { McpServerFactory, ProjectThreadData, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
@@ -487,6 +493,9 @@ function jsonStructured(value: object): CallToolResult {
   return structured(JSON.stringify(value, null, 2), value);
 }
 
+/** What the answer's text tells the agent to know or do next and no other field carries, for a client that shows its agent the structured answer only. */
+const messageOutput = { message: z.string().optional().describe('What to know or do next, where no other field says it.') };
+
 /**
  * The stale-build warning as a FIELD, so the guard survives an agent moving to
  * structured reading. The banner below is appended to the text block; a reader
@@ -727,6 +736,7 @@ const flowExplanationOutput = {
 const networkDeclarationOutput = {
   written: z.boolean().describe('Whether .wai/project.yaml changed: false when it already read that way.'),
   declared: z.boolean().describe('Whether the project now declares a network.'),
+  ...messageOutput,
   ...staleServerOutput,
 };
 
@@ -810,6 +820,9 @@ function renderChangeReport(report: SpecChangeReport, searched?: boolean): strin
   return lines.join('\n');
 }
 
+/** What an answer about consumers says when it looked in the family alone. */
+const CONSUMERS_UNSEARCHED = 'No consumer in this family uses it; consumers outside it were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.';
+
 /**
  * The public names a removal takes something away from, and the consumers it
  * breaks there — the block a rename's dry run has always carried, for a delete
@@ -825,7 +838,7 @@ function renderBreaks(published: ReadonlyArray<ExportUse>, breaks: ReadonlyArray
   if (breaks.length === 0) {
     // Said once: an unsearched answer is about the family alone, and says how to look further.
     lines.push(searched === false
-      ? 'No consumer in this family uses it; consumers outside it were not searched — pass `search: [<folder holding sibling checkouts>]` to name them.'
+      ? CONSUMERS_UNSEARCHED
       : 'No consumer in reach uses it (the family, and the searched folders when `search` names any).');
     return lines;
   }
@@ -1061,11 +1074,27 @@ const findingsCheckedOutput = z.boolean().optional().describe(
   'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this write brings were not checked (a real write rehearses only when it touches an abstraction, or the rehearsal failed): run sdd_validate_tree.',
 );
 
+/** What a write whose findings were not checked says of them, in the text and in the structured answer alike. */
+function findingsNote(dryRun: boolean): string {
+  return `the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`;
+}
+
+/** What a deletion whose rehearsal failed says of its findings. */
+const DELETION_UNCHECKED = 'The findings this deletion leaves in the tree were not checked (it could not be rehearsed); run sdd_validate_tree to see them.';
+
+/** What a write's answer says beside its data: that its findings were not checked, and that consumers of what it removed were looked for in this family alone. */
+function writeMessage(report: { findingsChecked?: boolean; dryRun?: boolean; published?: ReadonlyArray<ExportUse>; breaks?: ReadonlyArray<ExternalConsumer> }, searched?: boolean, more: string[] = []): string | undefined {
+  const said = [
+    ...(report.findingsChecked === false ? [`Not an error: ${findingsNote(report.dryRun === true)}`] : []),
+    ...((report.published ?? []).length > 0 && (report.breaks ?? []).length === 0 && searched === false ? [CONSUMERS_UNSEARCHED] : []),
+    ...more,
+  ];
+  return said.length > 0 ? said.join(' ') : undefined;
+}
+
 /** The findings a write touching an abstraction brings: information, never a refusal. */
 function renderAbstractionFindings(findings: string[] | undefined, dryRun: boolean, checked?: boolean): string[] {
-  if (checked === false) {
-    return ['', `FINDINGS not checked: the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`];
-  }
+  if (checked === false) return ['', `FINDINGS not checked: ${findingsNote(dryRun)}`];
   if (!findings?.length) return [];
   return ['', `FINDINGS this write ${dryRun ? 'would bring' : 'brought'} in the tree (information, not a refusal: an abstraction and its implementers mismatch until each is restated, and validate reports them until then):`, ...findings.map((f) => `- ${f}`)];
 }
@@ -1129,8 +1158,9 @@ const specWriteReceiptOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
+  ...messageOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecWriteReceipt | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecWriteReceipt | 'message' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * A create's answer: the sentence it has always given, with the NOTICE block
@@ -1144,7 +1174,7 @@ function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResu
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt, writeMessage(receipt));
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1174,6 +1204,7 @@ const specDeletionOutput = {
   released: z.array(z.object({ kind: z.string(), id: z.string(), position: z.string(), target: z.object({ kind: z.string(), id: z.string() }) })).optional().describe(
     'Each `owns` entry naming a removed spec that the deletion dropped from its owner (would drop, on a dry run): never dangling, never a refusal.',
   ),
+  ...messageOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecDeletion | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -1283,8 +1314,9 @@ const specChangeReportOutput = {
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
   findingsChecked: findingsCheckedOutput,
+  ...messageOutput,
   ...staleServerOutput,
-} satisfies Record<keyof SpecChangeReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
+} satisfies Record<keyof SpecChangeReport | 'message' | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
 /**
  * sdd_get_status' Network line (mcp_orchestrator getStatus step 4): whether
@@ -1598,6 +1630,7 @@ const memberCreationOutput = {
   as: z.string().describe('part | project: what was created (a part by default).'),
   storage: z.string().describe('contained | path | git: where its files live.'),
   commit: z.string().optional().describe('git: the commit the member was pinned at.'),
+  ...messageOutput,
   ...staleServerOutput,
 };
 
@@ -2104,10 +2137,10 @@ const assessedAsChanged: BuildFreshness = {
 const serverBuildStamps = new WeakMap<McpServer, BuildStamp | null>();
 
 /**
- * This process's own entry file, stamped when the module is loaded — the build
- * the process started from, whenever its first server is built.
+ * The dispatcher this process was started through (process.argv[1], resolved), stamped when the
+ * module is loaded — the build the process started from, whenever its first server is built.
  */
-const SERVER_BUILD_STAMP = captureBuildStamp(__filename);
+const SERVER_BUILD_STAMP = captureBuildStamp(process.argv[1] ?? __filename);
 
 // The definitive spec-WRITE tool set: every tool that persists a change to the
 // spec tree. The agent topology (and therefore the wairon-agent:// brief
@@ -2163,14 +2196,6 @@ function withArgumentNames(description: string, inputSchema: Record<string, z.Zo
   return `${description.trimEnd()} Arguments: ${names.join(', ')}.`;
 }
 
-/**
- * The folder this stdio session was opened in (mcp_hosting_portal.serveStdio):
- * the client's first root, else the pinned WAIRON_PROJECT_DIR, else the launch
- * cwd. Null for a server no stdio session started (the hosted per-request
- * server, an in-process test), which has no such folder to compare.
- */
-let sessionFolder: string | null = null;
-
 /** Whether two folders are one, compared as the platform's filesystem compares them. */
 function sameFolder(a: string, b: string): boolean {
   const norm = (p: string): string => {
@@ -2187,6 +2212,10 @@ function sameFolder(a: string, b: string): boolean {
  * or null when it may.
  */
 function initializeFromElsewhereRefusal(): string | null {
+  // The folder the session was opened in, from its scope (mcp_session): the client's first root, else the
+  // pinned WAIRON_PROJECT_DIR, else the launch folder. None for a server no session opened (the hosted
+  // per-request server, an in-process test), which has no such folder to compare.
+  const sessionFolder = getRequestSessionFolder();
   const existing = loadSystemSpec();
   if (sessionFolder === null || existing === null) return null;
   const root = getProjectRoot();
@@ -2217,7 +2246,14 @@ function underTreeLock(handler: () => CallToolResult): CallToolResult {
     return errText(e instanceof Error ? e.message : String(e));
   }
   try {
-    return handler();
+    const answer = handler();
+    // The lock is re-entrant within a process, so two sessions one process serves (the shared
+    // wairon) are kept apart only by the write running synchronously under it: a write handler
+    // never awaits while it holds the lock.
+    if (answer !== null && typeof (answer as { then?: unknown }).then === 'function') {
+      throw new Error('a spec-write handler answered a promise under the tree lock; write handlers stay synchronous');
+    }
+    return answer;
   } finally {
     unlockTree();
   }
@@ -2495,6 +2531,11 @@ export interface McpServerOptions {
    * the module loaded; null opts out (nothing to compare against).
    */
   buildStamp?: BuildStamp | null;
+  /**
+   * The practice entries a session resumed after a restart of the shared wairon (or after losing
+   * it) had picked: the server's session practice store starts from them instead of empty.
+   */
+  practices?: string[];
 }
 
 /**
@@ -2843,6 +2884,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         return structured(
           `${dryRun === true ? 'DRY RUN — nothing was written. Would update' : 'Updated'} public interfaces for subsystem "${subsystem}" (${publicInterfaces.length} ${publicInterfaces.length === 1 ? 'entry' : 'entries'}).\n${renderChangeReport(report)}${unpublishedBlock}${danglingBlock}`,
           report,
+          writeMessage(report, undefined, [`${unpublishedBlock}${danglingBlock}`.trim()].filter((said) => said !== '')),
         );
       } catch (e) {
         return errMessage(e);
@@ -2887,7 +2929,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             : ` It is set up for its own sessions (${files.join(', ')}): a session opened in that folder designs it.`;
         // Step 4: a folder created beside the project is said first, never left to be found.
         const created = createdOutside ? `Created a new folder OUTSIDE this project, at ${dir} (beside ${root}). ` : '';
-        return structured(`${created}Added the ${creation.as} "${alias}" at ${source}${creation.commit ? ` (pinned at ${creation.commit})` : ''}, declared in project.yaml \`members\`.${next}${sessions}`, creation);
+        return structured(`${created}Added the ${creation.as} "${alias}" at ${source}${creation.commit ? ` (pinned at ${creation.commit})` : ''}, declared in project.yaml \`members\`.${next}${sessions}`, creation, `${created}${next.trim()}${sessions}`);
       } catch (e) {
         return errText(String(e));
       }
@@ -3725,6 +3767,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         return structured(
           `${dryRun ? 'Would bind' : 'Bound'} ${bound.length} endpoint(s) on "${interfaceId}": ${bound.join(', ')}.\n${renderChangeReport(report)}`,
           report,
+          writeMessage(report),
         );
       } catch (e) {
         return errMessage(e);
@@ -4058,7 +4101,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // 3/5: the family run (within the request's reach, which it never
         // widens) or the owner's gate.
         const familyRun = selectsFamily(options, declaredMembers(config).length > 0, declaredExternals(config).length > 0);
-        const result = familyRun ? validateFamily(options) : await validateProject(options);
+        const result = familyRun ? await validateFamily(options) : await validateProject(options);
         // Step 6: the advisory live comparison of every external the run did
         // not compose (a family run hands over the aliases it composed in
         // reach) — marked advisory, never part of `valid`.
@@ -4315,7 +4358,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const breaks = consumers.map((c) => narrowedToUses(c, deletion.published)).filter((c): c is ExternalConsumer => c !== null);
         const answer = breaks.length > 0 ? { ...deletion, breaks } : deletion;
         // Step 4.
-        return structured(renderDeletion(answer, (search ?? []).length > 0), answer);
+        return structured(renderDeletion(answer, (search ?? []).length > 0), answer, writeMessage({ ...answer, findingsChecked: undefined }, (search ?? []).length > 0,
+          answer.findingsChecked === false ? [DELETION_UNCHECKED] : []));
       } catch (e) {
         return errText(String(e));
       }
@@ -4379,7 +4423,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         if (implementedNames.size > 0 && !searched && !(report.published ?? []).length) {
           report.notices.push(`Consumers implementing ${[...implementedNames].join(', ')} outside this family were not searched: pass search (a folder holding sibling checkouts) to name them.`);
         }
-        return structured(renderChangeReport(report, removes ? searched : undefined), report);
+        return structured(renderChangeReport(report, removes ? searched : undefined), report, writeMessage(report, removes ? searched : undefined));
       } catch (e) {
         return errText(String(e));
       }
@@ -4776,7 +4820,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const text = declared
           ? (written ? `Declared this project's network${description ? ` ("${description}")` : ''}. Run sdd_validate_tree: the network rules now judge the design. The human re-locks once it validates.` : 'This project already declares that network: nothing was written.')
           : (written ? 'Removed this project\'s network declaration. Run sdd_validate_tree; the human re-locks.' : 'This project declares no network: nothing was removed.');
-        return structured(text, { written, declared });
+        return structured(text, { written, declared }, text);
       } catch (e) {
         return errMessage(e);
       }
@@ -4799,6 +4843,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, ...change }) => {
       try {
         const revision = reviseProjectRules(change, dryRun ?? false);
+        const next = revision.wrote ? 'The rules are part of the approval: the human re-locks. Run sdd_validate_tree.' : undefined;
         const lowered = revision.lowered.map((l) => `${l.code}: ${l.from} -> ${l.to} (${l.why ?? 'no reason'})`);
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The rules already read that way: nothing was written.')
@@ -4806,10 +4851,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const text = [
           head,
           lowered.length > 0 ? `Lowered below their default (every run reports each as RULE_LOWERED with its reason): ${lowered.join('; ')}.` : 'No rule was newly lowered.',
-          revision.wrote ? 'The rules are part of the approval: the human re-locks. Run sdd_validate_tree.' : '',
+          next ?? '',
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].filter((line) => line !== '').join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4838,16 +4883,17 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, ...change }) => {
       try {
         const revision = reviseProjectDebt(change, dryRun ?? false);
+        const next = 'Run sdd_validate_tree: it names a unit a carried finding reports that its entry does not list, and an entry that stopped applying.';
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The register already reads that way: nothing was written.')
           : 'Wrote the debt register to .wai/project.yaml.';
         const text = [
           head,
           `The register held ${revision.before.length} reason group${revision.before.length === 1 ? '' : 's'} and now holds ${revision.after.length}.`,
-          'Run sdd_validate_tree: it names a unit a carried finding reports that its entry does not list, and an entry that stopped applying.',
+          next,
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4878,19 +4924,20 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ dryRun, search, ...change }) => {
       try {
         const revision = reviseProjectSettings(change, dryRun ?? false, search);
+        const next = revision.approvalMoves.length > 0
+          ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
+          : 'The change moves nothing the lock approves.';
         const head = !revision.wrote
           ? (dryRun ? 'Dry run: nothing was written.' : 'The configuration already reads that way: nothing was written.')
           : 'Wrote the project settings to .wai/project.yaml.';
         const text = [
           head,
-          revision.approvalMoves.length > 0
-            ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
-            : 'The change moves nothing the lock approves.',
+          next,
           ...(revision.stageNotes ?? []),
           ...(revision.strandedConsumers?.length ? [`Stranded consumers (${revision.strandedConsumers.length}): ${revision.strandedConsumers.map((c) => `${c.project} (${c.alias}, stage ${c.stage}) at ${c.directory}`).join('; ')}.`] : []),
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
-        return structured(text, { ...revision });
+        return structured(text, { ...revision }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4910,15 +4957,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ alias, description, dryRun }) => {
       try {
         const change = reviseMember(alias, description, dryRun ?? false);
+        const next = 'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.';
         const head = !change.written
           ? (dryRun ? 'Dry run: nothing was written.' : 'The description already reads that way: nothing was written.')
           : `Wrote the description of "${alias}" to .wai/project.yaml.`;
         const text = [
           head,
-          'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.',
+          next,
           JSON.stringify({ before: change.before ?? null, after: change.after ?? null }, null, 2),
         ].join('\n');
-        return structured(text, { ...change, approvalMoves: [] });
+        return structured(text, { ...change, approvalMoves: [] }, next);
       } catch (e) {
         return errMessage(e);
       }
@@ -4926,8 +4974,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   );
 
   // The practice entries this session picked (sdd_use_practices): one store per
-  // server instance, so a stdio session keeps them and two sessions never share.
+  // server instance, so a session keeps them and two sessions never share. A session
+  // resumed after losing the shared wairon starts from the entries it had picked.
   const sessionPractices = new SessionPracticeStore();
+  if (options.practices) sessionPractices.replace(options.practices);
 
   reg<{ add?: string[]; drop?: string[] }>(server,
     'sdd_use_practices',
@@ -5001,12 +5051,12 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ report: ReviewReport }>(server,
     'sdd_review',
     {
-      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a claim an earlier round fixed, and the series id of the ledger finding it continues when it does (an open one still standing, or a settled one found false again as a recurrence; never a settled finding reported anew, and each id once); the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open again. A finding naming an id the ledger does not hold, or an id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees; a finding sent without an id that repeats a finding of the latest round word for word (same ref, spec, text, severity and security) keeps that finding\'s id, and any other gets a new one (`R<round>.<n>`). The review is the next round of the review series since the last lock, of the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It answers the review recorded, with its derived verdict, its round and kind, without the per-spec digests; its text names the review gate in force and marks each open finding at or above it as blocking. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a claim an earlier round fixed, and the series id of the ledger finding it continues when it does (an open one still standing, or a settled one found false again as a recurrence; never a settled finding reported anew, and each id once); the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open again. A finding naming an id the ledger does not hold, or an id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees; a finding sent without an id that repeats a finding of the latest round word for word (same ref, spec, text, severity and security) keeps that finding\'s id, and any other gets a new one (`R<round>.<n>`). The review is the next round of the review series since the last lock, of the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused, and so is a report whose design changed while it was validated (review it as it stands then). It answers the review recorded, with its derived verdict, its round and kind, without the per-spec digests; its text names the review gate in force and marks each open finding at or above it as blocking. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
       inputSchema: {
         report: reviewReportSchema.describe('The findings (known false, each with its severity, its security tag where it concerns security, the spec it is about where it is about one, new or a recurrence, and the series id of the ledger finding it continues when it does; never a ruling), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },
     },
-    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, report),
+    ({ report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId(), report),
   );
 
   reg<Record<string, never>>(server,
@@ -5015,7 +5065,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       description: "Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the owed build inputs and the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human's approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an agent review of it (sdd_review, by a reviewer the sdd-review skill describes) with no open finding at or above the review gate; with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. A human's approval of exactly this design always records that human as the approver, so an agent carrying it out over an agent's unratified record ratifies it. A record that already certifies the design stands as its own approval: the run keeps it (current) and still refreshes owed inputs. Not approved and no certifying record: the run refuses before writing anything, naming what is missing. In a checkout attached to a hosted project (its binding, or WAIRON_REMOTE_URL and WAIRON_REMOTE_PROJECT, with a credential for that instance) the instance judges and records the lock as this agent's. Answers what the lock did as its outcome, read from the report the run writes to a fresh file outside the repository (WAIRON_LOCK_REPORT_FILE), never from its output — written (commit .wai/lock.json with the change), current (the record already certified this design: nothing to commit, unless the owed build inputs it refreshed changed .wai/inputs.lock.yaml — inputsRefreshed — which is then committed), hosted (routed to the hosted project this checkout is bound to: the instance locked it, or kept the record it held; certified names the identity the instance certified, kept whether it kept its record, and matchesLocal whether that is the design of this checkout's tree as it stands — absent, and said so, when the checkout has no spec tree of its own to compare), nothing_to_approve (no design below the L0, here or on the instance: no record exists), not_approved, or refused (a refusal of the instance is worded from its answer, and an instance the run never reached is said to be unreachable, never to have refused; a run that wrote no report is refused) — with locked true only for written, current and hosted, the approver recorded, and what the lock printed.",
       inputSchema: {},
     },
-    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
+    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId()),
   );
 
   reg<{ timeoutSeconds?: number }>(server,
@@ -5026,7 +5076,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most, in seconds (default 300; at most 1800 locally and 300 on a hosted project, a longer one cut to that); 0 reads the readiness once'),
       },
     },
-    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? AWAIT_REVIEW_DEFAULT_SECONDS, SERVER_SESSION_ID, extra),
+    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? AWAIT_REVIEW_DEFAULT_SECONDS, currentSessionId(), extra),
   );
 
   // ── Stages: an agent uses the same tools locally and hosted. On the hosted data plane the
@@ -5045,7 +5095,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     async ({ stage, version, dryRun, reason }) => {
       try {
-        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', currentSessionId(), stage, version, dryRun, reason);
         const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
         return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
       } catch (e) {
@@ -5164,74 +5214,72 @@ function mountMcpPortal(server: McpServer, options: McpServerOptions): McpServer
 // ---------------------------------------------------------------------------
 
 /**
- * mcp_server.holdsTree — whether a folder holds a spec tree: a .wai/ folder, or
- * a v5 .wairon/ one that wairon upgrade moves. How the stdio server picks the
- * folder it binds among the ones it is offered.
+ * mcp_hosting_portal.serveHere — serve a session in this process, the full bundle's run-time entry
+ * the relay's bundle reaches it by. An empty journal: opened through the session supervision on a
+ * stdio transport and connected exactly as before the shared wairon. A journal holding a lost
+ * session's initialization: resumed on the primed stdio transport, bound where the journal says and
+ * with its practice entries. Either way the server is built by createMcpServer standing for the build the relay stamped.
  */
-export function holdsTree(dir: string): boolean {
-  return ioFiles.exists(path.join(dir, '.wai')) || ioFiles.exists(path.join(dir, '.wairon'));
-}
-
-/**
- * Scope the server to the client's actual workspace via MCP "roots". This is how
- * a server launched with an unrelated cwd (e.g. a single global Antigravity
- * registration) attaches to the right project — and it stays correct per client
- * connection, so multiple projects each get their own server scoped to their own
- * .wai/ tree. If the client doesn't support roots, we keep the cwd/env fallback.
- */
-async function scopeToClientWorkspace(server: McpServer): Promise<void> {
-  let roots: { uri: string; name?: string }[];
-  try {
-    const result = await server.server.listRoots();
-    roots = (result?.roots ?? []) as { uri: string; name?: string }[];
-  } catch {
-    return; // client did not advertise the roots capability
+export async function serveHere(hello: SharedSessionHello, journal: RelayJournal, buildStamp: BuildStamp | null): Promise<void> {
+  const buildServer: McpServerFactory = (options) => createMcpServer({ ...options, buildStamp });
+  // Step 1: this process's one session supervision (a process serves here once), built first.
+  const sessions = new McpSessionSupervisor();
+  // Step 2: before anything opens, EPIPE is ignored and the client's going away ends the process.
+  ignoreBrokenPipes();
+  onStdinGone(() => { void sessions.exitWhenSettled(SERVE_HERE_EXIT_BOUND_MS); });
+  // Steps 3-5: a session that lost the shared wairon is resumed here.
+  if (journal.initializeRequest !== null) {
+    await sessions.resume(hello, journal, buildServer);
+    return;
   }
-
-  // The session's folder is the first root the client names, whether or not
-  // it holds a tree of its own: a session opened in a subfolder stays one.
-  for (const r of roots) {
-    try {
-      sessionFolder = path.resolve(r.uri.startsWith('file:') ? fileURLToPath(r.uri) : r.uri);
-      break;
-    } catch { /* an unreadable root names no folder */ }
-  }
-
-  for (const r of roots) {
-    let dir: string | null = null;
-    try { dir = r.uri.startsWith('file:') ? fileURLToPath(r.uri) : r.uri; } catch { dir = null; }
-    if (dir && holdsTree(dir)) {
-      setProjectRoot(dir);
-      process.stderr.write(`[wairon mcp] scoped to client workspace root: ${dir}\n`);
-      return;
-    }
-  }
-  if (roots.length > 0) {
-    process.stderr.write(`[wairon mcp] client provided ${roots.length} root(s), none containing .wai/ — keeping current project root\n`);
-  }
-}
-
-/**
- * mcp_hosting_portal.serveStdio — serve the MCP Portal over this process's stdio:
- * build a server, connect the stdio transport, and scope the bound project to the
- * client's workspace roots (again whenever the client reports they changed).
- */
-export async function startMcpServer(): Promise<void> {
-  // The session's folder until the client names its own: the pinned project
-  // dir, else the folder the process was launched in.
-  const pinned = process.env['WAIRON_PROJECT_DIR'];
-  sessionFolder = path.resolve(pinned && holdsTree(pinned) ? pinned : process.cwd());
-  const server    = createMcpServer();
+  // Step 6: as before the shared wairon: stdout is the JSON-RPC channel from here on.
   const transport = new StdioServerTransport();
-  await server.connect(transport);
+  // Steps 7-9: the one session of this process, connected at once: no admission comes first on stdio.
+  await sessions.open(hello, transport, buildServer);
+  // A relay that carried the session before left stdin paused. It flows again from the next tick on, when connect listens already.
+  process.stdin.resume();
+  await sessions.connect(hello.sessionId, transport);
+}
 
-  // Prefer the client's workspace over the launch cwd, and follow workspace changes.
-  await scopeToClientWorkspace(server);
-  try {
-    server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
-      await scopeToClientWorkspace(server);
-    });
-  } catch { /* roots-changed notifications unsupported — ignore */ }
+/** How long a process serving here waits for its CLI child runs once its client went away: a run's own timeout. */
+const SERVE_HERE_EXIT_BOUND_MS = 10 * 60 * 1000;
 
-  // server runs until process is killed — stdio transport keeps it alive
+/** Run fire once when stdin ends or closes, whichever comes first; at once when it already has. */
+function onStdinGone(fire: () => void): void {
+  let fired = false;
+  const once = (): void => {
+    if (fired) return;
+    fired = true;
+    fire();
+  };
+  process.stdin.once('end', once);
+  process.stdin.once('close', once);
+  if (process.stdin.readableEnded || process.stdin.destroyed) once();
+}
+
+/**
+ * mcp_hosting_portal.serveShared — `wairon mcp shared`: be the shared wairon of this build and
+ * environment until no project is in use any more, each admitted session handed to the thread of its
+ * project.
+ */
+export async function serveShared(): Promise<void> {
+  // Step 1: the shared wairon's supervision, its listener running the shared endpoint portal's router.
+  await new SharedWaironSupervisor(handleConnection).serveShared();
+  // Step 2: the listener runs until the idle period ends the process.
+}
+
+/**
+ * mcp_hosting_portal.serveProjectThread — serve one project's sessions inside a worker thread of the
+ * shared wairon, answering its main thread's messages until it ends the thread.
+ */
+export async function serveProjectThread(): Promise<void> {
+  // Step 1: the dispatcher's path is this thread's own process.argv[1], so a CLI child run a tool starts here is this
+  // same wairon, and a tree lock's holder in another thread is judged by the table of live project threads.
+  const { dispatcher, buildStamp, liveThreads } = workerData as ProjectThreadData;
+  process.argv[1] = dispatcher;
+  useLiveThreads(liveThreads);
+  // Step 2: the thread's session supervision, and the router on its port, each session's server standing for the
+  // shared wairon's build.
+  new ProjectThreadPortal(parentPort as MessagePort, new McpSessionSupervisor(), (options) => createMcpServer({ ...options, buildStamp }));
+  // Step 3: the port keeps the thread running until the main thread ends it.
 }

@@ -27,7 +27,7 @@ export const CHANGELOG_URL = `https://github.com/${GITHUB_REPO}/releases`;
  * their own binding — in one place so the binding banner (announceBinding) and
  * the standing guard (guardStanding) cannot disagree about which they are.
  */
-const NO_PROJECT_COMMANDS = new Set(['init', 'host', 'remote', 'login', 'logout', 'serve', 'dev', 'update', 'aliases', 'help', 'mcp serve']);
+const NO_PROJECT_COMMANDS = new Set(['init', 'host', 'remote', 'login', 'logout', 'serve', 'dev', 'update', 'aliases', 'help', 'mcp serve', 'mcp shared']);
 
 /** Whether the command path (`status`, `mcp serve`, ...) acts on no project. */
 export function actsOnNoProject(commandPath: string): boolean {

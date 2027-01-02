@@ -1,8 +1,16 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
+  // The `wairon` bin is a thin dispatcher (cli/index): it loads the relay's small bundle
+  // (cli/relay) for exactly `wairon mcp serve`, and the full CLI (cli/main) for anything
+  // else, each by a require of a path computed at run time, which the bundler leaves alone.
+  // The entry of a project's worker thread in the shared wairon (cli/project-thread) is a
+  // few lines that require the full CLI the same way.
   entry: {
     'cli/index': 'src/cli/index.ts',
+    'cli/main': 'src/cli/main.ts',
+    'cli/relay': 'src/mcp/shared/serve-stdio.ts',
+    'cli/project-thread': 'src/mcp/shared/project-thread-entry.ts',
     index: 'src/index.ts',
     'core/validation-runner': 'src/core/validation-runner.ts',
   },

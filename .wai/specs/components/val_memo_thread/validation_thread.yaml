@@ -1,16 +1,20 @@
 id: validation_thread
 name: Validation Thread
 description: >-
-  Owns one worker thread that runs the remembered gates off the serving process's request path, one
-  job at a time. For each job it binds the job's project root for the run and answers through the
-  validation memo, so the thread keeps its own memory of recent runs and shares the result file with
-  every other process. A serving process stays responsive while a cold validation runs here.
+  Owns one worker thread that runs the gates off the serving process's request path, one job at a
+  time. For each job it binds the job's project root for the run and answers a project's own gate
+  through the validation memo, so the thread keeps its own memory of recent runs and shares the
+  result file with every other process; a family run is the family validator's, which takes each
+  project's gate from the same memo. A serving process stays responsive while a cold validation runs
+  here. Inside a project's thread of the shared wairon it is a thread of that thread, and ends with
+  it.
 subsystem: sdd_validator
 group: val_memo_thread
 componentType: Actor
 owns: []
 dependsOn:
   - validation_memo
+  - family_validator
 status: complete
 createdAt: '2026-11-11T23:25:32.853Z'
-updatedAt: '2026-12-22T01:42:16.484Z'
+updatedAt: '2027-01-01T16:07:27.267Z'

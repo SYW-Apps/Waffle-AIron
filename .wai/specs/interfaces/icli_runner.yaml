@@ -286,8 +286,10 @@ methods:
         optional: true
   - name: runMcpServe
     description: >-
-      `wairon mcp serve` — run the wairon MCP server on stdio for an AI tool that spawned it,
-      attached to the resolved project root.
+      `wairon mcp serve` — serve the wairon MCP session of the AI tool that spawned it on stdio:
+      relayed to the one shared wairon of this build and environment when shared mode is on
+      (WAIRON_MCP_SHARED=1), else served in this process, attached per session to the project its
+      launch folder resolves to.
     signature: 'runMcpServe(): async void'
     returns: async void
     params: []
@@ -789,12 +791,12 @@ methods:
     description: >-
       Name the project a command is about to act on: `project <id> at <root>` on one line, on stderr
       so a machine-readable stdout (`export`, `--json`) stays pure, and nothing under --silent.
-      Silent for a command that acts on no project (init, the hosted and login commands, `mcp serve`
-      and `dev`, which announce their own) and where no project binds the folder — the command
-      itself says that. A bound project whose .wai/project.yaml does not parse as YAML refuses the
-      command here, with one line naming the file, the line and the key (YamlSyntaxError) — every
-      command alike, none running on defaults — except doctor, which diagnoses the file in its own
-      words.
+      Silent for a command that acts on no project (init, the hosted and login commands, `mcp
+      serve`, `mcp shared` and `dev`, which announce their own or bind none) and where no project
+      binds the folder — the command itself says that. A bound project whose .wai/project.yaml does
+      not parse as YAML refuses the command here, with one line naming the file, the line and the
+      key (YamlSyntaxError) — every command alike, none running on defaults — except doctor, which
+      diagnoses the file in its own words.
     signature: 'announceBinding(commandPath: string): void'
     returns: void
     params:
@@ -1310,6 +1312,15 @@ methods:
         type: string
         description: '--via: the agent running it (sdd_reset_dev passes it), recorded beside who reset'
         optional: true
+  - name: runMcpShared
+    description: >-
+      `wairon mcp shared` (hidden) — be the one shared wairon MCP server of this build and
+      environment for this user, until no project has been in use for its idle period or a
+      termination signal ends it. Started detached by the relay of a `wairon mcp serve` session in
+      shared mode, never by a user.
+    signature: 'runMcpShared(): async void'
+    returns: async void
+    params: []
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-31T19:33:45.028Z'
+updatedAt: '2027-01-01T17:45:03.172Z'

@@ -19,7 +19,8 @@ description: >-
   answered with no entries and never listed. The walk's answer, a config's file list, is not read by
   the analysis (only the parsed options and the config's diagnostics are), so leaving those folders
   out changes no result; a file the matcher would include appearing in a folder it lists is still
-  seen.
+  seen. Each compiler loaded (tsLoads, one per distinct typescript package found) stays loaded for
+  the life of the process, or of the project's thread in the shared MCP wairon.
 contract: isource_analysis_adapter
 sourcePath: src/core/source-analysis.ts
 simPath: tests/core/analyzer-reach.test.ts
@@ -113,40 +114,40 @@ methods:
           (source_file_facts.functionRoutes). A construction's `prefix=` or `url_prefix=` is folded
           in front of its routes, and a module-level `include_router(r, prefix=…)` or
           `register_blueprint(bp, url_prefix=…)` on the object brings r's routes in under that
-          prefix (folded across modules in step 12). Every path, prefix and verb is a string literal
-          or a module-level constant bound to one; a router any of whose routes, prefixes or
-          includes does not settle, or that mounts an application (`.mount`), records no route and
-          is listed as unread (source_file_facts.unreadRouters), as is one with a route that places
-          a path converter before further segments (`/<path:p>/edit`). GUARDS: a function whose body
-          selects a handler by the request's method and path — `if`/`elif` conditions joined by
-          `and` (a branch inherits its enclosing conditions, an `else` none of them), `match` over
-          the path with string `case`s, or a dict keyed by path or by (method, path) whose values
-          are handlers — answers a route for each method comparison (`request.method == "GET"`,
-          `method in ("GET", "POST")`; a `do_GET`-style method of a `BaseHTTPRequestHandler`
-          subclass takes its verb from its name) joined with a path comparison: the whole path to a
-          string, its split segments (`parts = path.strip("/").split("/")` with `len(parts) == N`
-          and `parts[i] == "x"`), a prefix (`path.startswith(...)`, an open-ended route) or an
-          anchored raw regular expression (`re.match`, `re.fullmatch`), each value a literal or a
-          module-level constant bound to one, recorded under the function's name (or
-          `Class.method`); a route needs a verb and a path, and a function whose path comparisons do
-          not all settle records none and is listed as unread. DATA TYPES: the fields of each
-          top-level class that a dataclass or attrs decorator (dataclass, define, frozen, mutable,
-          attr.s, attrs.define and their dotted forms) or a base (BaseModel, BaseSettings,
-          TypedDict, NamedTuple) makes declarative, as source_file_facts.typeShapes: each annotated
-          name of its body — ClassVar, InitVar and KW_ONLY aside, and on a Pydantic model an
-          underscore name — and on an attrs class each `x = attr.ib()` or `field()` too — on a class
-          of the legacy `@attr.s` form whose `auto_attribs` is not `True`, only those. A field is
-          absent-able when it has a default — a value, or a field call (field, Field, attr.ib,
-          attrs.field) given a default or a default factory, while `Field(...)`,
-          `Field(default=...)` (the Ellipsis is the required marker) and a field call naming neither
-          leave it required — and in a TypedDict when the annotation is `NotRequired[…]`, or the
-          class is `total=False` and the annotation is not `Required[…]` — where `total=` does not
-          settle to a literal, a field marked neither way records no absence at all
-          (shape_member_fact.optional unset), never a guess; `Optional[T]` alone never makes it
-          absent-able, since a Pydantic v2 field so annotated is required and merely nullable. Its
-          public methods are its methods, and a base beyond the framework's own (Generic aside)
-          marks it inherited. What it cannot read it leaves unset, so a check never reads silence as
-          a pass
+          prefix (folded across modules in the step labelled pythonRouteIncludes). Every path,
+          prefix and verb is a string literal or a module-level constant bound to one; a router any
+          of whose routes, prefixes or includes does not settle, or that mounts an application
+          (`.mount`), records no route and is listed as unread (source_file_facts.unreadRouters), as
+          is one with a route that places a path converter before further segments
+          (`/<path:p>/edit`). GUARDS: a function whose body selects a handler by the request's
+          method and path — `if`/`elif` conditions joined by `and` (a branch inherits its enclosing
+          conditions, an `else` none of them), `match` over the path with string `case`s, or a dict
+          keyed by path or by (method, path) whose values are handlers — answers a route for each
+          method comparison (`request.method == "GET"`, `method in ("GET", "POST")`; a
+          `do_GET`-style method of a `BaseHTTPRequestHandler` subclass takes its verb from its name)
+          joined with a path comparison: the whole path to a string, its split segments (`parts =
+          path.strip("/").split("/")` with `len(parts) == N` and `parts[i] == "x"`), a prefix
+          (`path.startswith(...)`, an open-ended route) or an anchored raw regular expression
+          (`re.match`, `re.fullmatch`), each value a literal or a module-level constant bound to
+          one, recorded under the function's name (or `Class.method`); a route needs a verb and a
+          path, and a function whose path comparisons do not all settle records none and is listed
+          as unread. DATA TYPES: the fields of each top-level class that a dataclass or attrs
+          decorator (dataclass, define, frozen, mutable, attr.s, attrs.define and their dotted
+          forms) or a base (BaseModel, BaseSettings, TypedDict, NamedTuple) makes declarative, as
+          source_file_facts.typeShapes: each annotated name of its body — ClassVar, InitVar and
+          KW_ONLY aside, and on a Pydantic model an underscore name — and on an attrs class each `x
+          = attr.ib()` or `field()` too — on a class of the legacy `@attr.s` form whose
+          `auto_attribs` is not `True`, only those. A field is absent-able when it has a default — a
+          value, or a field call (field, Field, attr.ib, attrs.field) given a default or a default
+          factory, while `Field(...)`, `Field(default=...)` (the Ellipsis is the required marker)
+          and a field call naming neither leave it required — and in a TypedDict when the annotation
+          is `NotRequired[…]`, or the class is `total=False` and the annotation is not `Required[…]`
+          — where `total=` does not settle to a literal, a field marked neither way records no
+          absence at all (shape_member_fact.optional unset), never a guess; `Optional[T]` alone
+          never makes it absent-able, since a Pydantic v2 field so annotated is required and merely
+          nullable. Its public methods are its methods, and a base beyond the framework's own
+          (Generic aside) marks it inherited. What it cannot read it leaves unset, so a check never
+          reads silence as a pass
         type: local
       - stepNumber: 7
         label: rustCalls
@@ -650,4 +651,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-31T19:33:37.513Z'
+updatedAt: '2027-01-01T13:52:26.956Z'

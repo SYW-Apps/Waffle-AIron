@@ -395,9 +395,11 @@ methods:
           not. Of a call that lands in another project's code, no component of that project is
           accused (CALL_TARGET_UNJUDGED says it), while a landing on a component of this project is
           judged as on any other call; one through this project's own port, where a claim goes
-          through that port, is judged as that claim's target. A call into code no contract declares
-          (a function in a file no spec names, a helper no contract lists) is not seen, so a count
-          of this finding is a lower bound
+          through that port and the port itself declares the member called, is judged as that
+          claim's target (a member the port takes over from the other project's type is only said,
+          as CALL_TARGET_UNJUDGED). A call into code no contract declares (a function in a file no
+          spec names, a helper no contract lists) is not seen, so a count of this finding is a lower
+          bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
@@ -410,14 +412,16 @@ methods:
         severity: notice
         summary: >-
           A narrative call step or declared call naming another project's component (alias::name):
-          the function makes the call by name, but this project's gate does not read that project's
-          code, so where the call lands is not judged here. A claimed call made under none of the
-          target's names is CALL_STEP_UNREALIZED. Said the other way round too: a call the function
-          makes into another project's code, under the name of a verb that project exports, where no
-          narrative step or declared call names a method of that name, or of the name the call is
-          written with, on any component; a call inside a helper, a function taken as a value, a
-          file no type checker reads (Python, Rust), a library that is not on disk or whose types do
-          not resolve, and one copied into node_modules are not seen
+          the function makes the call by name, but this project's gate does not judge that project's
+          code, so where the call lands is not judged here (a function taken from a member inside
+          this root by a relative import is still followed as a helper of this project's own, its
+          body read with the caller's; import the member by its package name). A claimed call made
+          under none of the target's names is CALL_STEP_UNREALIZED. Said the other way round too: a
+          call the function makes into another project's code, under the name of a verb that project
+          exports, where no narrative step or declared call names a method of that name, or of the
+          name the call is written with, on any component; a call inside a helper, a function taken
+          as a value, a file no type checker reads (Python, Rust), a library that is not on disk or
+          whose types do not resolve, and one copied into node_modules are not seen
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
@@ -1802,4 +1806,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-31T20:13:49.732Z'
+updatedAt: '2027-01-01T03:57:49.579Z'

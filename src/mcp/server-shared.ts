@@ -5,6 +5,7 @@
 import * as crypto from 'crypto';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { computeApprovalId } from './adapters/validator.js';
+import { getRequestSessionId } from '../utils/fs.js';
 
 export const SKILL_RESOURCE_MIME = 'text/markdown';
 
@@ -18,9 +19,22 @@ export interface ToolExtra {
 /** The id of this server process's session: made once, sent with every agent review and lock so a review shows which session recorded it. */
 export const SERVER_SESSION_ID = crypto.randomUUID();
 
-/** A result carrying both channels: the sentence, and the same outcome as data. */
-export function structured(content: string, data: object): CallToolResult {
-  return { content: [{ type: 'text', text: content }], structuredContent: data as Record<string, unknown> };
+/**
+ * The id of the session a call runs in: the session's own, from its scope (minted by its
+ * `wairon mcp serve` and kept across a restart of the shared wairon), else this process's
+ * (a server no session opened: the hosted per-request server, an in-process test).
+ */
+export function currentSessionId(): string {
+  return getRequestSessionId() ?? SERVER_SESSION_ID;
+}
+
+/**
+ * A result carrying both channels: the sentence, and the same outcome as data. `message` is what the
+ * sentence tells the agent to know or do next and the data has no field for: a client can hand its agent
+ * the data alone, so it travels there too.
+ */
+export function structured(content: string, data: object, message?: string): CallToolResult {
+  return { content: [{ type: 'text', text: content }], structuredContent: { ...data, ...(message ? { message } : {}) } };
 }
 
 /**

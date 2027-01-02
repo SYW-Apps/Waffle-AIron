@@ -27,7 +27,9 @@ methods:
       between creating and writing takes milliseconds), RECLAIM it: create F.lock.m.end exclusively
       (EEXIST means somebody ended it first, the same outcome) and list again. A holder that is NOT
       local (another host, another PID namespace, or a record naming none where this platform has
-      namespaces) is judged by age only, never by a pid probe. Otherwise sleep a short jittered
+      namespaces) is judged by age only, never by a pid probe, while one that names this process but
+      another thread of it is gone when the process's table of live threads no longer lists that
+      thread, and is judged by age where there is no such table. Otherwise sleep a short jittered
       interval and list again. (b) m = 0, or generation m is ended: create F.lock.<m+1> exclusively
       (EEXIST: another process won it, list again), write the holder record into it, then LIST ONCE
       MORE: when a lock file of a generation above m+1 exists, this name was free only because a
@@ -97,4 +99,4 @@ lint:
           :282).
 status: complete
 createdAt: '2026-10-23T22:17:04.361Z'
-updatedAt: '2026-12-11T12:03:36.028Z'
+updatedAt: '2027-01-01T14:41:22.674Z'

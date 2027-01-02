@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { validateProject, validateAsComplete, validateProjectAsync, validateAsCompleteAsync, stopBackground } from '../../src/core/validation.js';
+import { validateProject, validateAsComplete, validateFamily, warm, validateProjectAsync, validateAsCompleteAsync, validateFamilyAsync, stopBackground } from '../../src/core/validation.js';
 import * as threadHost from '../../src/core/validation-runner.js';
 import * as gateRunner from '../../src/core/validation-gate-runner.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -62,18 +62,71 @@ describe('validation runner', () => {
     });
   }, 120000);
 
-  it('shares one job among identical concurrent runs', async () => {
+  it('answers the family run as the synchronous one does, without holding the calling thread', async () => {
     await runWithProjectRoot(root, async () => {
-      const a = gateRunner.run('owner');
-      const b = gateRunner.run('owner');
+      let turns = 0;
+      const beat = setInterval(() => { turns += 1; }, 5);
+      try {
+        const family = await validateFamilyAsync({ family: true });
+        // The caller's own timers ran while the family was judged elsewhere.
+        expect(turns).toBeGreaterThan(5);
+        expect(family.issues).toEqual(validateFamily({ family: true }).issues);
+        expect(family.issues.some((i) => i.message.includes('ghostaaa'))).toBe(true);
+      } finally { clearInterval(beat); }
+    });
+  }, 120000);
+
+  it('shares a run that waits among identical callers, and never one that has begun', async () => {
+    await runWithProjectRoot(root, async () => {
+      const begun = gateRunner.run('owner');
+      const waiting = gateRunner.run('owner');
+      const joined = gateRunner.run('owner');
       const other = gateRunner.run('as_complete');
-      const [resultA, resultB, resultOther] = await Promise.all([a, b, other]);
-      // One job answered both identical runs: they resolve to the very same result object.
-      expect(resultB).toBe(resultA);
-      expect(resultOther).not.toBe(resultA);
-      // The key is released once the run settles.
-      const next = await gateRunner.run('owner');
-      expect(next).not.toBe(resultA);
+      const [a, b, c, d] = await Promise.all([begun, waiting, joined, other]);
+      // One job answered the two callers that came while it waited: the very same result object.
+      expect(c).toBe(b);
+      expect(b).not.toBe(a);
+      expect(d).not.toBe(b);
+      expect(await gateRunner.run('owner')).not.toBe(b);
+    });
+  }, 120000);
+
+  it('answers a caller for the tree as it stands at its call, whatever run is in flight', async () => {
+    await runWithProjectRoot(root, async () => {
+      // The thread up and its memory warm, so the next run begins at once.
+      await gateRunner.run('owner');
+      const before = gateRunner.run('owner');
+      saveComponentSpec({
+        id: 'late', name: 'Late', description: 'written while a run is in flight', subsystem: 'dom',
+        componentType: 'Orchestrator', dependsOn: ['ghostbbb'], owns: [], status: 'draft', createdAt: now, updatedAt: now,
+      } as ComponentSpec);
+      const after = await gateRunner.run('owner');
+      expect(after.issues.some((i) => i.message.includes('ghostbbb'))).toBe(true);
+      await before;
+    });
+  }, 120000);
+
+  it('says when no run is left, and waits for those there are, within the bound', async () => {
+    await runWithProjectRoot(root, async () => {
+      expect(await gateRunner.settled(60_000)).toBe(false);
+      let ended = 0;
+      const runs = [gateRunner.run('owner'), gateRunner.run('as_complete')].map((run) => run.then(() => { ended += 1; }));
+      expect(await gateRunner.settled(1)).toBe(true);
+      expect(ended).toBe(0);
+      expect(await gateRunner.settled(60_000)).toBe(true);
+      await Promise.all(runs);
+      expect(ended).toBe(2);
+      expect(await gateRunner.settled(60_000)).toBe(false);
+    });
+  }, 120000);
+
+  it('warms both gates, a page asking meanwhile served before the second one', async () => {
+    await runWithProjectRoot(root, async () => {
+      warm();
+      await validateAsCompleteAsync();
+      // The owner's gate of the warming is still to come.
+      expect(await gateRunner.settled(0)).toBe(true);
+      expect(await gateRunner.settled(60_000)).toBe(true);
     });
   }, 120000);
 
@@ -87,8 +140,9 @@ describe('validation runner', () => {
     await runWithProjectRoot(root, async () => {
       await gateRunner.run('owner');
       const pending = expect(gateRunner.run('as_complete')).rejects.toThrow();
+      const behind = expect(gateRunner.run('owner')).rejects.toThrow(/was stopped/);
       await gateRunner.stop();
-      await pending;
+      await Promise.all([pending, behind]);
       const again = await gateRunner.run('owner');
       expect(again.issues.length).toBeGreaterThan(0);
     });
@@ -103,6 +157,8 @@ describe('validation runner', () => {
         expect(here.issues.map((i) => i.code)).toEqual(validateProject().issues.map((i) => i.code));
         const complete = await gateRunner.run('as_complete');
         expect(complete.issues.map((i) => i.code)).toEqual(validateAsComplete().issues.map((i) => i.code));
+        const family = await gateRunner.run('family', { family: true });
+        expect(family.issues.map((i) => i.code)).toEqual(validateFamily({ family: true }).issues.map((i) => i.code));
       });
     } finally {
       threadHost.simulateMissingWorkerEntry(false);

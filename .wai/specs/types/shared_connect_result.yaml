@@ -1,0 +1,30 @@
+kind: value-object
+id: shared_connect_result
+name: SharedConnectResult
+description: >-
+  What reaching the shared endpoint with a hello answered: the outcome, the admission the endpoint
+  gave, and the admitted connection.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: outcome
+    type: shared_connect_outcome
+    description: What came of it
+    optional: false
+  - name: admission
+    type: shared_admission?
+    description: The endpoint's admission, when it gave one (admitted or refused by the shared wairon)
+    optional: false
+  - name: connection
+    type: shared_connection?
+    description: 'When admitted: the connection the session''s frames go on'
+    optional: false
+  - name: reason
+    type: string?
+    description: 'When not admitted: why, for the relay''s one line on stderr'
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SharedConnectResult
+createdAt: '2026-12-25T20:03:34.966Z'
+updatedAt: '2026-12-25T20:03:35.690Z'

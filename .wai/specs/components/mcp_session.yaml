@@ -1,0 +1,26 @@
+id: mcp_session
+name: MCP Session
+description: >-
+  Owns one connected MCP session and its scope: the root it binds and its session folder, which its
+  hello names and the client's workspace roots then decide (session_binding_resolver.follow), and
+  its session id (from the hello: minted by the session's relay, or by the process serving the
+  session itself, and kept across a restart of the shared wairon); its own MCP server, built by the
+  hosting portal's createMcpServer (so its session practice store, seeded from the hello's practice
+  entries, and everything else a server instance holds are this session's); and its transport — this
+  process's stdio, or one connection to the shared endpoint. Every message the transport delivers is
+  handled inside the session's scope (the bound root, the session folder and the session id ride the
+  message's async context through runWithProjectRoot), so many sessions in one process never see
+  each other's root, folder or id: the process-wide root override, the module-level session folder
+  and the process-wide session id are not used by a session. Follows the client's workspace roots on
+  connect and whenever they change. Sessions of one process, or of one project thread in the shared
+  wairon, share only the caches beneath them (workspaces, code models, validation memo, parsed
+  files), which last as long as it does.
+subsystem: sdd_mcp
+componentType: Actor
+owns: []
+dependsOn:
+  - mcp_core_adapter
+  - session_binding_resolver
+status: complete
+createdAt: '2026-12-25T19:30:51.713Z'
+updatedAt: '2027-01-01T15:12:54.627Z'

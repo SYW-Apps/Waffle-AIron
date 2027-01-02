@@ -17,7 +17,10 @@ methods:
         targetComponent: mcp_skills_adapter
         targetMethod: buildServerInstructions
       - stepNumber: 2
-        description: Instantiate McpServer with name 'wairon', the version, and the composed instructions
+        description: >-
+          Instantiate McpServer with name 'wairon', the version, and the composed instructions, and
+          this server's own session practice store: starting from the options' practices when a
+          session resumed after a restart of the shared wairon names them, else empty
         type: local
       - stepNumber: 3
         description: >-
@@ -73,7 +76,12 @@ methods:
           re-reads the tree, so the handler's read-modify-write starts from what another session
           wrote; two sessions writing one spec within milliseconds land both writes instead of
           losing one while both answer success. A lock another session holds past the wait is the
-          tool's refusal, never a crash
+          tool's refusal, never a crash. The lock is re-entrant within a thread, so two sessions
+          served on one thread (one project's in the shared wairon) are kept apart by the write
+          running synchronously under it: a write handler never awaits while it holds the lock. Two
+          threads of the shared wairon that write one tree (a session still on another project's
+          thread, a parent's family migration beside a member's own session) wait for each other
+          through the lock itself, as two processes do
         type: register
         targetComponent: mcp_core_adapter
         targetMethod: lockTree
@@ -237,22 +245,6 @@ methods:
           exactly as for a changed schema
         type: return
         outcome: unreadable
-  - name: holdsTree
-    narrative:
-      - stepNumber: 1
-        description: Does dir/.wai exist?
-        type: call
-        targetComponent: files_adapter
-        targetMethod: exists
-      - stepNumber: 2
-        description: Does dir/.wairon exist (a v5 tree)?
-        type: call
-        targetComponent: files_adapter
-        targetMethod: exists
-      - stepNumber: 3
-        description: Answer whether either exists
-        type: return
-        outcome: either marker present
 lint:
   allow:
     - code: UNDECLARED_WRITE_CALL
@@ -371,4 +363,4 @@ lint:
           call (e.g. :4885 sdd_use_practices, :4954 sdd_review).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-24T01:33:12.129Z'
+updatedAt: '2027-01-01T15:00:45.690Z'

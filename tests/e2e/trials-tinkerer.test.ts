@@ -458,7 +458,7 @@ describe('tinkerer: the CI gate fails closed where the docs say it must', () => 
     expect(plain.all).toContain('NOT gated: child2');
     const strict = await sb.run(['lock-check', '--strict'], dir);
     expectExit(strict, 1);
-    expect(strict.all).toContain('--strict asks for an approved family and member project(s) were never approved by anyone');
+    expect(strict.all).toContain('--strict asks for an approved family and member project(s) are not locked yet');
     expect(strict.all).toContain('child2');
   });
 });

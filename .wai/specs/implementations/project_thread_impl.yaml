@@ -1,0 +1,114 @@
+id: project_thread_impl
+name: Project Thread Implementation
+description: >-
+  One node:worker_threads Worker per instance, its entry a file of its own beside the full bundle
+  (dist/cli/project-thread.js, a few lines that require the full bundle by a path the bundler leaves
+  to run time, as the relay does, and call the serveProjectThread trampoline it exports;
+  src/mcp/shared/project-thread-entry.ts with the tsx loader when run from source), so no second
+  copy of the MCP server is built; package.json's pkg configuration lists it beside the validation
+  runner. This file also holds the table of the process's live project threads: one block of shared
+  memory with 1,024 places for a thread id, made once on the main thread, written by this Actor only
+  and handed to every worker, so any thread sees at once, without asking, whether the thread a spec
+  tree's lock names still lives (live handles, like the workers themselves). Main thread and worker
+  speak over the worker's message port in plain messages: open, opened or failed, connect, bytes (a
+  chunk as read, its session's number beside it), closed and end. No resourceLimits are set, and the
+  shared wairon is started without --max-old-space-size, which would override them. The worker's
+  stderr reaches the main thread's, and so the log of this start.
+contract: iproject_thread
+sourcePath: src/mcp/shared/project-thread.ts
+methods:
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: Does the worker run?
+        type: branch
+        condition: the worker is not running
+        onFalseStep: 4
+      - stepNumber: 2
+        description: >-
+          Start the worker for this project, with the dispatcher's path, the build stamp and the
+          table of live threads as its data, and enter its thread id in a free place of the table at
+          once, before anything is posted to it, so a lock it takes is never mistaken for one left
+          behind. With no free place no worker is started. Where no worker came to be, the
+          supervision is told that the thread ended, as it is when one ends, and the open fails
+        type: local
+      - stepNumber: 3
+        description: >-
+          Hear of a worker that ends unasked: its error event (out of memory and an uncaught error
+          raise one) or its exit
+        type: register
+        targetComponent: project_thread
+        targetMethod: lost
+      - stepNumber: 4
+        label: running
+        description: >-
+          Keep the connection under its session number, paused, and post the session's hello to the
+          thread; wait for its answer, or for the connection to close
+        type: local
+      - stepNumber: 5
+        description: Did the thread open the session, its connection still there?
+        type: branch
+        condition: the thread answered with the announcement and the connection is open
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Answer the announcement
+        type: return
+        outcome: open
+      - stepNumber: 7
+        label: failed
+        description: >-
+          Forget the connection, tell a living thread that it closed, and say why: the thread's own
+          reason, that it ended before it answered, or that the connection closed meanwhile
+        type: throw
+        error: the session could not be opened on the project's thread
+  - name: connectSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Tell the thread to connect the session, and from now on post each chunk of the connection
+          to it and write each chunk it posts on the connection, whole and in order; a connection
+          that cannot take more holds its bytes, never another session's
+        type: local
+      - stepNumber: 2
+        description: >-
+          Watch both ends: a connection that closes is forgotten and told to the thread; a session
+          the thread closed has its connection ended
+        type: local
+      - stepNumber: 3
+        description: The bytes flow until either side closes
+        type: return
+        outcome: connected
+  - name: end
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Mark the end as asked, post it to the thread and wait for the worker's exit, at most 11
+          minutes; a worker still running then is terminated. Once it is gone, clear its id from the
+          table of live threads, end each connection it still carries after what was written to it,
+          an open still waiting for its answer failing, and wait until those bytes are handed to the
+          system; with no worker running, the supervision is told at once that the thread ended
+        type: local
+      - stepNumber: 2
+        description: The worker is gone
+        type: return
+        outcome: ended
+  - name: lost
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Clear the thread's id from the table of live threads, write the reason and the project's
+          folder to the log, and destroy every connection this thread carried; an open still waiting
+          for its answer fails
+        type: local
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: lost
+  - name: isGone
+    narrative: []
+    intent: >-
+      Answer the mark the worker's exit, a failed start and an end without a worker each set, before
+      the supervision is told. It is never taken back: a thread starts one worker in its life.
+status: complete
+createdAt: '2027-01-01T13:46:34.105Z'
+updatedAt: '2027-01-01T17:23:48.703Z'

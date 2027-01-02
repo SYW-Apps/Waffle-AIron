@@ -2086,16 +2086,6 @@ methods:
         description: Return the bound root workspace's recorded loader issues
         type: return
         outcome: success
-  - name: clearLoaderIssues
-    narrative:
-      - stepNumber: 1
-        description: Empty the bound root workspace's recorded loader issues
-        type: local
-      - stepNumber: 2
-        description: Drop every cached spec index so the next read starts from disk
-        type: call
-        targetComponent: spec_loader
-        targetMethod: invalidateCache
   - name: findLegacySpecFiles
     narrative:
       - stepNumber: 1
@@ -3879,6 +3869,13 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: remove
+      - stepNumber: 2
+        description: >-
+          Forget the workspaces and document parses read under that folder, also when removing it
+          failed: no later read has a root in it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: forgetFolder
   - name: renameGroup
     sourcePath: src/core/provision.ts
     narrative:
@@ -5393,4 +5390,4 @@ lint:
         - 27 steps counted 2026-12-22 after the type read joined the casing voters (step 7)
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:35:59.509Z'
+updatedAt: '2027-01-01T13:49:42.942Z'

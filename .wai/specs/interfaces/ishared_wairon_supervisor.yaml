@@ -1,0 +1,147 @@
+id: ishared_wairon_supervisor
+name: Shared Wairon Supervisor Interface
+description: >-
+  Runs the shared wairon: its endpoint and token, the admission of each relay, one thread per
+  project, and its end.
+component: shared_wairon_supervisor
+methods:
+  - name: serveShared
+    description: >-
+      Be the shared wairon: take this build's and environment's endpoint (the same key its relays
+      computed, since it is the same build started with their environment), remove the deny-listed
+      variables from its environment, make the run folder its working folder, send stderr to a log
+      of this start, listen on the endpoint (on Windows a pipe name another process holds fails the
+      listen with EADDRINUSE), and then write the connection token (never before the bind, so a
+      process that lost the start race leaves the winner's token alone); then keep the process
+      running until it has had no project thread for the idle period, or a termination signal ends
+      it (stop). A listener that cannot bind because another shared wairon already listens there
+      ends the process quietly; any other bind failure is recorded under its start attempt for the
+      waiting relays and ends the process.
+    signature: 'serveShared(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: prove
+    description: >-
+      Answer a relay's nonce with this shared wairon's proof of the token and a nonce of its own.
+      The token is written synchronously right after the bind, before any connection is served, so a
+      challenge never waits for it and a relay reading the token after this answer reads this
+      process's token; a token file another start overwrote is written again first. Fails when the
+      socket path no longer holds the socket this process bound, whether another shared wairon's
+      lies there or none: this process was displaced, and proves nothing any more.
+    signature: 'prove(nonce: string): shared_challenge'
+    returns: shared_challenge
+    params:
+      - name: nonce
+        type: string
+        description: The relay's nonce, hex
+    effect: read
+  - name: admit
+    description: >-
+      Admit one connection: a relay whose proof over the two nonces this connection exchanged is
+      wrong is refused (logged, never the token); one whose proof is right has its session opened on
+      the thread of the project folder it binds, the thread started when none runs, then the
+      accepted admission (the session's binding announcement, this process's id and its log file)
+      written on the connection as the first frame after the challenge, and only then the session
+      connected, so no server frame precedes the admission; the same on every reconnect. The project
+      folder is the one the hello names, resolved by the relay: this process looks at no session's
+      folder, so a share that is gone never holds it. Refused as well, each with its reason: a
+      session whose thread would have to be started from a build on disk that is no longer this
+      process's own (the thread would load another build), and one its thread could not open. A
+      refused relay serves its session itself. Once stop has begun nobody is admitted: the
+      connection is closed unanswered, and its relay reaches again.
+    signature: >-
+      admit(proof: string, endpointNonce: string, hello: shared_session_hello, connection:
+      shared_connection, relayNonce: string): async shared_admission
+    returns: async shared_admission
+    params:
+      - name: proof
+        type: string
+        description: The relay's proof, hex
+      - name: endpointNonce
+        type: string
+        description: The nonce this endpoint answered on the connection
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: connection
+        type: shared_connection
+        description: The relay's connection
+      - name: relayNonce
+        type: string
+        description: The nonce the relay sent on the connection
+    effect: lifecycle
+  - name: sessionClosed
+    description: >-
+      A session's connection closed: stop counting it, and when its thread holds no other, start the
+      thread's linger.
+    signature: 'sessionClosed(root: string, session: int): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The project folder the thread serves
+      - name: session
+        type: int
+        description: The number of the connection that closed
+    effect: lifecycle
+  - name: lingerExpired
+    description: >-
+      A thread's linger ran out: when it still has no session, end it. From that moment a new
+      session of the project gets a fresh thread; a session that arrived meanwhile keeps this one.
+    signature: 'lingerExpired(root: string): async void'
+    returns: async void
+    params:
+      - name: root
+        type: string
+        description: The project folder the thread serves
+    effect: lifecycle
+  - name: threadEnded
+    description: >-
+      A project's thread is gone, asked or unasked: forget it, have its memory given back, and start
+      the idle countdown when no thread is left.
+    signature: 'threadEnded(root: string): void'
+    returns: void
+    params:
+      - name: root
+        type: string
+        description: The project folder the thread serves
+    effect: lifecycle
+  - name: reclaimMemory
+    description: >-
+      Give the memory of ended threads back to the system. V8 keeps the pages of an ended worker in
+      a pool of the process until its main thread collects garbage, which an idle main thread never
+      does by itself: without this the process would keep nearly everything its ended threads ever
+      used.
+    signature: 'reclaimMemory(): void'
+    returns: void
+    params: []
+    effect: lifecycle
+  - name: idleExpired
+    description: >-
+      The idle countdown ran out: when still no thread runs, stop listening, remove the token file
+      and the socket, and end the process; a session that arrived meanwhile keeps it running.
+    signature: 'idleExpired(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: stop
+    description: >-
+      The process is told to end by a signal (POSIX; Windows ends a detached process without one):
+      stop listening and remove the token file and the socket, let every project thread finish what
+      its calls are doing, at most 10 seconds for all of them together, and exit. Ending the process
+      at once would cut a thread in the middle of a write of several files, or a review between its
+      validation and its record. What takes longer: a validation, a dry run and the rehearsal of a
+      write are cut, none of which wrote anything of the design yet; a lock, promotion, checkpoint
+      or reset goes on by itself, as the child process it is, though its client is told that the
+      call stopped. The status shows whether a lock or a promotion was done, the list of checkpoints
+      whether a checkpoint was, and a dry run of the reset whether that is still to do. A thread
+      that is done closes its connections, so its relays go on with another wairon while the others
+      finish.
+    signature: 'stop(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+status: complete
+createdAt: '2027-01-01T13:47:04.297Z'
+updatedAt: '2027-01-01T18:55:17.551Z'

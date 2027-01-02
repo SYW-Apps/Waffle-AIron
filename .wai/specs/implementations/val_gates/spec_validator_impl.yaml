@@ -34,7 +34,9 @@ methods:
   - name: validateAsComplete
     narrative:
       - stepNumber: 1
-        description: Clear loader issues
+        description: >-
+          Scan the tree as validateProject does first, asked for fresh; the loader's diagnostics are
+          the scan's own
         type: local
       - stepNumber: 2
         description: Load system spec
@@ -138,11 +140,9 @@ methods:
         targetMethod: resolveWith
       - stepNumber: 20
         description: >-
-          Read the project graph of this scan through the core adapter, as validateProject step 45
-          does: the bound project, its members and path producers, the owner of every spec, the
-          cross-project references and the family problems (member-refused included), which the rule
-          context hands to the member-declarations rule among others — one narrated read, so the
-          lock's gate reaches integrity_rules exactly as validate does
+          Read the project graph of this scan through the core adapter, as validateProject does: the
+          bound project, its members and path producers, the owner of every spec, the cross-project
+          references and the family problems
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -354,35 +354,32 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Set the loader's recursion depth through the core adapter: the scan reads the bound
-          project, the members it contains and its path producers (`../` sibling checkouts declared
-          as externals, read live like a sibling member), because the project's own references into
-          them are judged against their live L0 tables. Nothing else above the bound root is read
+          Scan the tree through the core adapter: the scan reads the bound project, the members it
+          contains and its path producers (`../` sibling checkouts declared as externals, read live
+          like a sibling member), because the project's own references into them are judged against
+          their live L0 tables. Nothing else above the bound root is read. The scan is asked for
+          fresh (spec_scan_options.fresh): one already held answers only when the files it read are
+          compared with the disk now and stand, so a change another program made a moment ago is
+          judged, and an unchanged document is never read or parsed again. The loader's diagnostics
+          are the scan's own, each once, so nothing is cleared first
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanAllSpecs
       - stepNumber: 2
-        description: >-
-          Clear the loader's diagnostics and cached index through the core adapter, so the run reads
-          the tree from disk
-        type: call
-        targetComponent: validator_core_adapter
-        targetMethod: clearLoaderIssues
-      - stepNumber: 3
         description: >-
           Read the bound root's configuration through the core adapter, to know whether it is a
           project or a part (stage 8)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 4
+      - stepNumber: 3
         description: >-
           Is the bound root a non-contained part opened alone? (A contained part has no
           configuration; opening its directory resolves to the parent's root)
         type: branch
         condition: the configuration is a part's (ProjectConfig.isPart)
-        onFalseStep: 16
-      - stepNumber: 5
+        onFalseStep: 15
+      - stepNumber: 4
         description: >-
           Read the part's pinned parent — its lock's parent entry and the excerpt it names — from
           the part's own files; the parent's live tree is never read, so the verdict is the same
@@ -390,12 +387,12 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: pinnedParent
-      - stepNumber: 6
+      - stepNumber: 5
         description: Is there a pinned parent to judge against?
         type: branch
         condition: an excerpt is pinned and readable
-        onFalseStep: 14
-      - stepNumber: 7
+        onFalseStep: 13
+      - stepNumber: 6
         label: part-signature-facts
         description: >-
           Read what the part's own scan's signature resolution recorded through the core adapter:
@@ -403,7 +400,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: signatureFacts
-      - stepNumber: 8
+      - stepNumber: 7
         label: part-type-spellings
         description: >-
           Read what the part's own scan's type canonicalisation recorded through the core adapter:
@@ -412,7 +409,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: typeSpellingFacts
-      - stepNumber: 9
+      - stepNumber: 8
         label: part-signatures
         description: >-
           Resolve the signatures of the part's own specs together with the excerpt's through the
@@ -425,7 +422,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveSignatures
-      - stepNumber: 10
+      - stepNumber: 9
         description: >-
           Gather the part's reference sources once through the core adapter: its aliases with their
           pins, and the parent's pinned excerpt, so a bare name the part's own specs do not hold
@@ -433,7 +430,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: referenceSources
-      - stepNumber: 11
+      - stepNumber: 10
         description: >-
           Register the one reference resolver on the part's rule context with those sources, as the
           whole-project run does: the context's cross-project and import queries answer through it,
@@ -441,7 +438,7 @@ methods:
         type: register
         targetComponent: validator_core_adapter
         targetMethod: resolveWith
-      - stepNumber: 12
+      - stepNumber: 11
         label: alone
         description: >-
           Judge the part alone against the pin: its own specs are the specs judged; the excerpt's
@@ -458,11 +455,11 @@ methods:
           PART_JUDGED_ALONE (notice) naming the parent, the pin's digest and the skipped rules: the
           full verdict is always the parent's
         type: local
-      - stepNumber: 13
+      - stepNumber: 12
         description: Return the part's verdict — the same with or without its parent on disk
         type: return
         outcome: the part's verdict against its pin
-      - stepNumber: 14
+      - stepNumber: 13
         label: unpinned
         description: >-
           Nothing to judge against: report PART_UNPINNED (warning) "part of <parent>; validate from
@@ -470,42 +467,42 @@ methods:
           pins it — and judge nothing else: a part's specs are its parent's subsystems, and they
           mean nothing without it
         type: local
-      - stepNumber: 15
+      - stepNumber: 14
         description: Return the one finding
         type: return
         outcome: PART_UNPINNED only
-      - stepNumber: 16
+      - stepNumber: 15
         label: project
         description: Load system spec
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadSystemSpec
-      - stepNumber: 17
+      - stepNumber: 16
         description: Load subsystem specs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 18
+      - stepNumber: 17
         description: Load component specs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 19
+      - stepNumber: 18
         description: Load interface specs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadInterfaceSpecs
-      - stepNumber: 20
+      - stepNumber: 19
         description: Load implementation specs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 21
+      - stepNumber: 20
         description: Load type specs
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadTypeSpecs
-      - stepNumber: 22
+      - stepNumber: 21
         description: >-
           Load the groups of every kind, with each group's file and the files of the types,
           components, contracts, implementations and subsystems they hold: the groups rule judges
@@ -513,7 +510,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadGroupSpecs
-      - stepNumber: 23
+      - stepNumber: 22
         label: pins
         description: >-
           Read the bound project's reference sources through the core adapter, gathered once and
@@ -528,7 +525,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: referenceSources
-      - stepNumber: 24
+      - stepNumber: 23
         label: bindings
         description: >-
           Read the binding modules the bound project's implementations name
@@ -538,7 +535,7 @@ methods:
         type: call
         targetComponent: binding_module_adapter
         targetMethod: readBindingModules
-      - stepNumber: 25
+      - stepNumber: 24
         description: >-
           When a binding module was read and the bound project declares a live member: read, via the
           surfaces adapter, each live member projected at the approval it is judged against
@@ -547,7 +544,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: memberApprovedSurfaces
-      - stepNumber: 26
+      - stepNumber: 25
         description: >-
           Take the source code model from the code model loader — built from every distinct source
           path of the bound project's own implementations (a contained member's paths are relative
@@ -559,7 +556,7 @@ methods:
         type: call
         targetComponent: code_model_loader
         targetMethod: modelFor
-      - stepNumber: 27
+      - stepNumber: 26
         description: >-
           Read, through the core adapter, the spec files unchanged since the approval — the specs
           the rules are shown as complete (none when the tree was never approved, and an unreadable
@@ -567,12 +564,12 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: settledSpecPaths
-      - stepNumber: 28
+      - stepNumber: 27
         description: Relate each settled file to the spec stored in it through the core adapter's spec index
         type: call
         targetComponent: validator_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 29
+      - stepNumber: 28
         description: >-
           Integrate the loader's schema and parse diagnostics, read through the core adapter — only
           those on the bound project's own files: a diagnostic on a contained member's file is that
@@ -580,19 +577,19 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: getLoaderIssues
-      - stepNumber: 30
+      - stepNumber: 29
         description: >-
           Reject a --subsystem scope that names no loaded subsystem (SUBSYSTEM_NOT_FOUND, listing
           the known subsystems) and return early
         type: local
-      - stepNumber: 31
+      - stepNumber: 30
         description: >-
           Load the governing extension packs (LoadedExtensions) — pack rules, profiles, languages,
           and pattern definitions — to populate the rule context's ext for this run
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 32
+      - stepNumber: 31
         description: >-
           Gather the round-trip findings: dry-run every in-scope spec through the writer's
           relativization and schema pipeline via the core adapter (no I/O) and keep the findings for
@@ -600,24 +597,24 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: dryRunSerializeSpecs
-      - stepNumber: 33
+      - stepNumber: 32
         description: Seed the built-in SDD conformance rule set into the in-memory rule set
         type: call
         targetComponent: rule_repository
         targetMethod: registerBuiltinRules
-      - stepNumber: 34
+      - stepNumber: 33
         description: >-
           Register the loaded programmatic pack rules after the built-ins (project pack order is
           precedence)
         type: call
         targetComponent: rule_repository
         targetMethod: registerPackRules
-      - stepNumber: 35
+      - stepNumber: 34
         description: Read the composed, ordered rule run sequence to execute
         type: call
         targetComponent: rule_repository
         targetMethod: ruleSequence
-      - stepNumber: 36
+      - stepNumber: 35
         description: >-
           Gather the known issue codes of every registered rule and declarative assertion for the
           lint-allows audit, with each code's default severity (so the audit can tell an allow
@@ -627,7 +624,7 @@ methods:
         type: call
         targetComponent: rule_repository
         targetMethod: knownIssueCodes
-      - stepNumber: 37
+      - stepNumber: 36
         description: >-
           Read the bound project's configuration through the core adapter for its by-name pack
           selections and its identity; its rule severities and projectType are supplied by the
@@ -635,27 +632,27 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 38
+      - stepNumber: 37
         description: >-
           Read the bound root's lock record through the core adapter for the project id it recorded;
           an unlocked root, or a record written before project ids existed, records none
         type: call
         targetComponent: validator_core_adapter
         targetMethod: readLockRecord
-      - stepNumber: 39
+      - stepNumber: 38
         description: >-
           Resolve the project's identity with project_config.identity(the lock's projectId) — the
           effective id, where it came from, and its problems (defaulted, ambiguous, changed) — for
           the project-identity rule. A root with no readable configuration carries no identity
         type: local
-      - stepNumber: 40
+      - stepNumber: 39
         description: >-
           Load the component-variant registry through the core adapter, for the variant rules in the
           rule context
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectVariants
-      - stepNumber: 41
+      - stepNumber: 40
         description: >-
           Read the catalogue of external systems of every project of the run through the core
           adapter — the bound project's, and each member project's at its root (a part reads its
@@ -663,13 +660,13 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: readCatalogue
-      - stepNumber: 42
+      - stepNumber: 41
         description: For each loaded subsystem
         type: loop
         loopKind: forEach
         over: the loaded subsystems
-        endStep: 43
-      - stepNumber: 43
+        endStep: 42
+      - stepNumber: 42
         label: subsystem-exports
         description: >-
           Read the subsystem's resolved export table through the core adapter — the resolver's
@@ -677,12 +674,12 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveSubsystemExports
-      - stepNumber: 44
+      - stepNumber: 43
         description: Read the project's resolved L0 export table through the core adapter
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 45
+      - stepNumber: 44
         label: project-family
         description: >-
           Read the project graph of this scan through the core adapter: the bound project, the
@@ -693,13 +690,13 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 46
+      - stepNumber: 45
         description: For each contained member or path producer
         type: loop
         loopKind: forEach
         over: the graph's nodes other than the bound root
-        endStep: 47
-      - stepNumber: 47
+        endStep: 46
+      - stepNumber: 46
         label: member-exports
         description: >-
           Read the member's resolved L0 export table through the core adapter: its public names are
@@ -708,15 +705,15 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 48
+      - stepNumber: 47
         description: >-
           For each pair of projects the graph's cross-project references connect whose consumer is
           the bound project
         type: loop
         loopKind: forEach
         over: the distinct (bound project, producer) pairs of the graph's cross-project references
-        endStep: 49
-      - stepNumber: 49
+        endStep: 48
+      - stepNumber: 48
         label: pair-usage
         description: >-
           Map the bound project's references into the producer onto the producer's public names
@@ -724,7 +721,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: exportUsage
-      - stepNumber: 50
+      - stepNumber: 49
         label: signature-facts
         description: >-
           Read what the scan's signature resolution recorded through the core adapter: the sources
@@ -733,7 +730,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: signatureFacts
-      - stepNumber: 51
+      - stepNumber: 50
         label: type-spelling-facts
         description: >-
           Read what the scan's type canonicalisation recorded through the core adapter: the stored
@@ -742,7 +739,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: typeSpellingFacts
-      - stepNumber: 52
+      - stepNumber: 51
         description: >-
           Build the rule context from the gathered inputs: the loaded specs and their lookup maps,
           the signature facts, the type-spelling facts, the foreign surface snapshots, the pinned
@@ -763,7 +760,7 @@ methods:
           own gate, and whether members adopt this project's requirements is the family run's
           question
         type: local
-      - stepNumber: 53
+      - stepNumber: 52
         description: >-
           Hand the rule context the one reference resolver (the core's pure resolveWith, an
           in-process call that reads nothing) bound to the referenceSources read in the pins step:
@@ -773,25 +770,25 @@ methods:
         type: register
         targetComponent: validator_core_adapter
         targetMethod: resolveWith
-      - stepNumber: 54
+      - stepNumber: 53
         description: For each rule in the run sequence
         type: loop
         loopKind: forEach
-        over: the rule run sequence read in step 35 (built-ins, then pack rules, lint-allows last)
-        endStep: 55
-      - stepNumber: 55
+        over: the rule run sequence just read (built-ins, then pack rules, lint-allows last)
+        endStep: 54
+      - stepNumber: 54
         label: run-rule
         description: >-
           Run the rule's check against the rule context; the rule reports its findings through
           ctx.addIssue
         type: local
-      - stepNumber: 56
+      - stepNumber: 55
         label: hint
         description: Does the project declare externals?
         type: branch
-        condition: the reference sources read in step 23 hold an external alias
-        onFalseStep: 58
-      - stepNumber: 57
+        condition: the reference sources hold an external alias
+        onFalseStep: 57
+      - stepNumber: 56
         description: >-
           Add the one-line hint to the result: its externals were judged against their pins alone;
           the advisory live comparison beside this verdict reads their live producers (offline), and
@@ -800,7 +797,7 @@ methods:
           composes them against their live producers (a project that declares externals runs its
           family run whether or not it declares members)
         type: local
-      - stepNumber: 58
+      - stepNumber: 57
         label: code-reading
         description: >-
           Ask which compiler an exact-grade analysis read the code with, through the source analysis
@@ -821,7 +818,7 @@ methods:
         type: call
         targetComponent: source_analysis_adapter
         targetMethod: compilerIdentity
-      - stepNumber: 59
+      - stepNumber: 58
         label: done
         description: Return the project's verdict — the same from every root
         type: return
@@ -846,8 +843,9 @@ methods:
         targetMethod: registerPackRules
       - stepNumber: 4
         description: >-
-          Build the rule context exactly as validateProject builds it (the same loads, scope and
-          scan), running no rule
+          Build the rule context as validateProject builds it (the same loads, scope and scan),
+          running no rule, with an empty code model: a reach model judges no code, so no source file
+          is read and no source folder walked
         type: local
       - stepNumber: 5
         description: Project the project's own reach model from it
@@ -1022,26 +1020,17 @@ lint:
       reason: >-
         validateProject gathers every input the rule context needs before it runs a single rule, and
         each core or surfaces read is a narrated call on the validator's own client adapters rather
-        than an unnamed local: the recursion depth, the loader reset, six spec reads, the foreign
-        snapshots and the pins, the code model, the approval's settled files and their index, the
-        loader diagnostics, the packs, the round-trip findings, four rule-repository reads, the
-        configuration, the lock record, the variant registry, the export tables, the project graph
-        and the export usages. Folding calls into prose would hide exactly the cross-subsystem hops
-        those adapters exist to make visible; the count tracks how many inputs a project's own gate
-        has, and stage 4 removed the parent walk rather than adding to it.
+        than an unnamed local: the recursion depth, six spec reads, the foreign snapshots and the
+        pins, the code model, the approval's settled files and their index, the loader diagnostics,
+        the packs, the round-trip findings, four rule-repository reads, the configuration, the lock
+        record, the variant registry, the export tables, the project graph and the export usages.
+        Folding calls into prose would hide exactly the cross-subsystem hops those adapters exist to
+        make visible; the count tracks how many inputs a project's own gate has, and stage 4 removed
+        the parent walk rather than adding to it.
       evidence:
         - >-
-          validateProject narrative: 59 steps (40 calls, 2 registers, 7 locals, 4 loops, 3 branches,
-          3 returns); the part opened alone gathers its reference sources and registers the resolver
-          at steps 10-11, the whole project gathers them at step 23 and registers the resolver at
-          step 53, before the rule loop at step 54
-        - >-
-          Inputs named: recursion depth and loader reset (1-2), six spec reads (16-21), groups (22),
-          reference sources with pins and foreign snapshots (23), binding modules (24-25), code
-          model (26), settled files and index (27-28), loader diagnostics (29), packs (31),
-          round-trip (32), four rule-repository reads (33-36), config and lock (37-38), variants
-          (40), external systems (41), export tables (43-44, 47), project graph (45), export usages
-          (49)
+          validateProject narrative: 58 steps (39 calls, 2 registers, 7 locals, 4 loops, 3 branches,
+          3 returns); each call reads one input of the rule context, named by its target
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T18:31:43.769Z'
+updatedAt: '2027-01-01T14:27:58.466Z'

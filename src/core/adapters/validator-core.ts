@@ -30,7 +30,6 @@ export {
   settledSpecPaths,
   readLockRecord,
   getLoaderIssues,
-  clearLoaderIssues,
   scanAllSpecs,
   // What the last scan read: the validation memo fingerprints it.
   scanInputs,

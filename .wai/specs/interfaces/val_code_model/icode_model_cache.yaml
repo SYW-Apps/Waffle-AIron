@@ -15,7 +15,9 @@ methods:
         description: The resolved project root
     effect: read
   - name: put
-    description: Hold this entry for the project root, replacing any earlier one.
+    description: >-
+      Hold this entry for the project root, replacing any earlier one; past 16 roots the one read
+      longest ago is forgotten.
     signature: 'put(root: string, entry: CachedCodeModel): void'
     returns: void
     params:
@@ -28,4 +30,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-10-25T19:08:11.176Z'
-updatedAt: '2026-10-25T19:17:33.442Z'
+updatedAt: '2027-01-01T16:09:03.326Z'

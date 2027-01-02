@@ -58,8 +58,8 @@ export interface Invocation {
   env?: NodeJS.ProcessEnv;
 }
 
-/** The program run for the lock; a test passes a fake. Throws as processes.run does. */
-export type LockRunner = (command: string, args: readonly string[], cwd: string, env?: NodeJS.ProcessEnv) => string;
+/** The program run for the lock; a test passes a fake. Throws (or rejects) as processes.runAsync rejects. */
+export type LockRunner = (command: string, args: readonly string[], cwd: string, env?: NodeJS.ProcessEnv) => string | Promise<string>;
 
 /**
  * How this server was started, so the lock is the same build: the packaged binary
@@ -85,9 +85,9 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI, '');
 }
 
-/** The default LockRunner: the shared process adapter, no shell, output piped. */
+/** The default LockRunner: the shared process adapter, asynchronously, no shell, output piped. */
 const runProcess: LockRunner = (command, args, cwd, env) =>
-  processes.run(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(env ? { env } : {}) });
+  processes.runAsync(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(env ? { env } : {}) });
 
 /** What a failed run printed: its stdout then stderr. */
 function failureOutput(e: unknown): string {
@@ -144,11 +144,11 @@ function reportOf(file: string): LockRunReport | null {
  * record at all is nothing_to_approve; a failed run, or a record certifying another identity,
  * is refused. matchesLocal is answered only for a checkout with a spec tree of its own.
  */
-export function runAgentLock(
+export async function runAgentLock(
   client: string,
   session: string,
   options: { root?: string; invocation?: Invocation; run?: LockRunner; identity?: string; unapproved?: string[] } = {},
-): AgentLockResult {
+): Promise<AgentLockResult> {
   const root = options.root ?? getProjectRoot();
   const invocation = options.invocation ?? ownInvocation();
   const run = options.run ?? runProcess;
@@ -161,7 +161,7 @@ export function runAgentLock(
   const env = { ...(invocation.env ?? process.env), [LOCK_REPORT_FILE_ENV]: reportFile };
   let output: string;
   try {
-    output = stripAnsi(run(invocation.command, args, root, env)).trim();
+    output = stripAnsi(await run(invocation.command, args, root, env)).trim();
   } catch (e) {
     const failed = stripAnsi(failureOutput(e)).trim();
     const report = reportOf(reportFile);

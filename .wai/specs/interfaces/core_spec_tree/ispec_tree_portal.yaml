@@ -170,7 +170,9 @@ methods:
     params:
       - name: options
         type: SpecScanOptions
-        description: How deep into chained subprojects the scan reads
+        description: >-
+          How the scan reads: how deep into chained subprojects, and whether one held a moment ago
+          is compared with the disk first (fresh)
         optional: true
   - name: getLoaderIssues
     description: >-
@@ -178,13 +180,6 @@ methods:
       schema or could not be parsed while it was read.
     signature: 'getLoaderIssues(): list<ValidationIssue>'
     returns: list<ValidationIssue>
-    params: []
-  - name: clearLoaderIssues
-    description: >-
-      Forget the loader's diagnostics and drop the cached index, so the next read of the tree starts
-      from disk and records its diagnostics afresh. Writes no spec.
-    signature: 'clearLoaderIssues(): void'
-    returns: void
     params: []
   - name: assertContainedProjectPath
     description: >-
@@ -628,4 +623,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:43.334Z'
+updatedAt: '2027-01-01T14:41:06.873Z'

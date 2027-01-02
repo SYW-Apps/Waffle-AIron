@@ -38,7 +38,7 @@ import { WaironError } from '../utils/errors.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
 import { runShow } from '../commands/show.js';
-import { runMcpServe, runMcpStatus } from '../commands/mcp.js';
+import { runMcpServe, runMcpShared, runMcpStatus } from '../commands/mcp.js';
 import { runUpdate } from '../commands/update.js';
 import { runDomainsList, runDomainsScan, runDomainsAdd, runDomainsRemove } from '../commands/domains.js';
 import { runSkillsList, runSkillsInstall } from '../commands/skills.js';
@@ -586,6 +586,15 @@ export function buildProgram(): Command {
     .description('Start the wairon MCP server (stdio transport — use in mcpServers config)')
     .action(async () => {
       await runMcpServe();
+    });
+
+  // The shared wairon of this build and environment: started detached by the relay of a
+  // `wairon mcp serve` session in shared mode, never typed by a user, so help never lists it.
+  mcpCmd
+    .command('shared', { hidden: true })
+    .description('Be the shared wairon MCP server of this build and environment (started by a relay)')
+    .action(async () => {
+      await runMcpShared();
     });
 
 

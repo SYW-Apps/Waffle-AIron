@@ -52,7 +52,9 @@ methods:
         type: string
     effect: io
   - name: stat
-    description: What a path is, following links. Throws when it is absent.
+    description: >-
+      What a path is, following links (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode, uid, and
+      isFile, isDirectory, isSymbolicLink). Throws when it is absent.
     signature: 'stat(path: string): FileStat'
     returns: FileStat
     params:
@@ -60,7 +62,9 @@ methods:
         type: string
     effect: io
   - name: statOrNull
-    description: What a path is, following links; undefined when it is absent (other errors throw).
+    description: >-
+      What a path is, following links (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode, uid, and
+      isFile, isDirectory, isSymbolicLink); undefined when it is absent (other errors throw).
     signature: 'statOrNull(path: string): FileStat?'
     returns: FileStat?
     params:
@@ -68,7 +72,9 @@ methods:
         type: string
     effect: io
   - name: lstat
-    description: What a path is without following a link. Throws when it is absent.
+    description: >-
+      What a path is without following a link (file_stat: size, mtimeMs, ctimeMs, dev, ino, mode,
+      uid, and isFile, isDirectory, isSymbolicLink). Throws when it is absent.
     signature: 'lstat(path: string): FileStat'
     returns: FileStat
     params:
@@ -412,6 +418,45 @@ methods:
       - name: trace
         type: read_trace
     effect: io
+  - name: withReadWindow
+    description: >-
+      Do a synchronous piece of work inside a read window. While a window is open, each question
+      about a path — whether it exists, what it is (stat, statOrNull, lstat), its resolved spelling
+      (realPath, realPathNative), what a folder holds (list, listEntries) — looks at the disk the
+      first time and is answered from that look after, the absent and the failing ones included; a
+      file's content is always read from the disk. Every write through this adapter forgets all
+      looks, so the work sees its own writes. Windows nest: an inner one shares the looks of the
+      outer one, and they are forgotten when the outermost ends, however it ends. A read trace open
+      beside it notes each path once, as the window looked at it; movedSince never asks the window.
+      What the work throws is thrown.
+    signature: 'withReadWindow(work: windowed_work): void'
+    returns: void
+    params:
+      - name: work
+        type: windowed_work
+        description: >-
+          The synchronous computation that reads; a promise it answers is refused with an error,
+          since the window would end before the work does
+    effect: io
+  - name: refreshReadWindow
+    description: >-
+      Forget what the open read window looked at so far: the next question about each path looks at
+      the disk again. For a proof that must see the disk as it stands now, and after a program that
+      may have changed files. Without an open window nothing happens.
+    signature: 'refreshReadWindow(): void'
+    returns: void
+    params: []
+    effect: io
+  - name: readWindowMark
+    description: >-
+      A number that stands for the looks of the open read window: it stays the same while they are
+      kept and is another one after any write, refresh or new window. None when no window is open.
+      What lets a caller that compared something with the disk inside the window know that its
+      comparison still stands, without comparing again.
+    signature: 'readWindowMark(): int?'
+    returns: int?
+    params: []
+    effect: read
 status: draft
 createdAt: '2026-10-31T23:15:13.122Z'
-updatedAt: '2026-12-24T22:31:30.967Z'
+updatedAt: '2027-01-01T15:00:44.841Z'

@@ -442,14 +442,14 @@ methods:
       THE MEMBER'S VERDICT IS THE SAME WITH OR WITHOUT ITS FAMILY ON DISK; ITS FAMILY'S WORD IS
       VISIBLE. With the bound project's root bound and the run being its owner's gate alone (a
       member with no members of its own, or `--no-recursive`; a family run already takes the
-      enclosing family's findings as a gate, run step 13), read the family root's network findings
-      on this member: the enclosing family's reach model, composed and judged at its top root
-      exactly as reachModel and checkReach do (tuned by the owning projects' sddRuleSeverity,
-      lint.allow filtered), narrowed to the bound project and its own members and re-keyed relative
-      to the bound root (GATEWAY_BYPASSED, EXPORT_BEYOND_NETWORK, ENTRY_UNPROVEN and the like).
-      Every finding is marked advisory and keeps the severity the root gives it, so it is printed
-      and counted beside the verdict but never decides `valid` or `validate --ci`; the family root's
-      own run is where it gates. A finding the member's own gate already carried (`already`) is not
+      enclosing family's findings as a gate), read the family root's network findings on this
+      member: the enclosing family's reach model, composed and judged at its top root exactly as
+      reachModel and checkReach do (tuned by the owning projects' sddRuleSeverity, lint.allow
+      filtered), narrowed to the bound project and its own members and re-keyed relative to the
+      bound root (GATEWAY_BYPASSED, EXPORT_BEYOND_NETWORK, ENTRY_UNPROVEN and the like). Every
+      finding is marked advisory and keeps the severity the root gives it, so it is printed and
+      counted beside the verdict but never decides `valid` or `validate --ci`; the family root's own
+      run is where it gates. A finding the member's own gate already carried (`already`) is not
       repeated. Answers none when no chaining parent lies in the request's reach (a top-level
       project, a root not on disk) and for a hosted request, which never walks to a root: the
       credential's reach is the grant, and this read never widens it or writes. The caller's
@@ -496,4 +496,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-26T17:31:53.499Z'
+updatedAt: '2027-01-01T14:27:50.808Z'

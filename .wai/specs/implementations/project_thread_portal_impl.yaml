@@ -1,0 +1,65 @@
+id: project_thread_portal_impl
+name: Project Thread Portal Implementation
+description: >-
+  A router over the worker's parentPort, constructed by mcp_hosting_portal.serveProjectThread with
+  the thread's session supervision and the way a session's server is built. Each session's transport
+  is a FramedTransport over a stream pair fed by the bytes messages of its number; what the server
+  writes is posted back under the same number. A session the supervision closes is told to the main
+  thread.
+contract: iproject_thread_portal
+sourcePath: src/mcp/shared/thread-portal.ts
+router: ProjectThreadPortal
+methods:
+  - name: openSession
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Open the session on a transport over its number's bytes, with the server factory this
+          router was given
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: open
+      - stepNumber: 2
+        description: Answer the announcement
+        type: return
+        outcome: open
+  - name: connectSession
+    narrative:
+      - stepNumber: 1
+        description: Connect the session of this number on the transport made for it
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: connect
+      - stepNumber: 2
+        description: Done
+        type: return
+        outcome: connected
+  - name: endThread
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Exit once the CLI child runs and the validations its calls wait for settled; inside a
+          worker thread that ends the thread, its validation thread with it, and nothing else
+        type: call
+        targetComponent: mcp_session_supervisor
+        targetMethod: exitWhenSettled
+      - stepNumber: 2
+        description: The thread has ended
+        type: return
+        outcome: ended
+lint:
+  allow:
+    - code: UNREADABLE_ROUTER
+      at: ProjectThreadPortal
+      reason: >-
+        The inside of a project's thread is an IPC Portal over a worker's message port, not HTTP:
+        each verb is one kind of message (open, connect, end), not a request method and path, so
+        neither router idiom the analysis reads can express them. Writing it as one would invent an
+        HTTP shape the transport does not have.
+      evidence:
+        - >-
+          src/mcp/shared/thread-portal.ts routes each message of the port by its kind to
+          openSession, connectSession and endThread
+status: complete
+createdAt: '2027-01-01T13:46:37.243Z'
+updatedAt: '2027-01-01T16:38:36.689Z'

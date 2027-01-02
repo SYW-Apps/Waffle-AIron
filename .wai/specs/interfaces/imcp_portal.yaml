@@ -1881,13 +1881,14 @@ methods:
       project where the AI tool has no subagents — never the author reviewing its own work in its
       own context. Accepted only while the approval settings ask for an agent review; otherwise
       refused, naming the settings. Refused for a report naming no claim as checked and none as
-      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It
-      answers the review recorded, with its derived verdict, its round and kind, without the
-      per-spec digests; its text names the review gate in force and marks each open finding at or
-      above it as blocking. A review counts for the design exactly as it stands: any change after it
-      needs a new review. The human sees the report, and which session recorded it, beside their
-      Approve button, and may ignore a finding there or with `wairon review ignore`, which changes
-      the verdict without a new review; the next reviewer reads it in sdd_get_status.
+      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused, and so is
+      a report whose design changed while it was validated (review it as it stands then). It answers
+      the review recorded, with its derived verdict, its round and kind, without the per-spec
+      digests; its text names the review gate in force and marks each open finding at or above it as
+      blocking. A review counts for the design exactly as it stands: any change after it needs a new
+      review. The human sees the report, and which session recorded it, beside their Approve button,
+      and may ignore a finding there or with `wairon review ignore`, which changes the verdict
+      without a new review; the next reviewer reads it in sdd_get_status.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -2014,4 +2015,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:53:21.695Z'
+updatedAt: '2027-01-01T17:23:39.336Z'

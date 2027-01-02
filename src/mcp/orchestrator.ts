@@ -17,7 +17,7 @@ import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource, buildServerInstructions } from './adapters/skills.js';
 import { FULL_BRIEFING_URI } from '../models/pack-instructions.js';
 import { mayRouteHosted, runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
-import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
+import { SKILL_RESOURCE_MIME, currentSessionId, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 
 /** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones (and its own notice, or none). */
 export interface ReviewWaitTiming {
@@ -77,6 +77,17 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
   };
 }
 
+/** The readiness as an agent reads it: each review as its summary, never the digest of every spec the review store keeps beside it. */
+function readinessAnswer(readiness: LockReadiness): object {
+  const { approval, agentReview, lastAgentReview, ...rest } = readiness;
+  return {
+    ...rest,
+    approval: approval && summarizeReview(approval),
+    agentReview: agentReview && summarizeReview(agentReview),
+    ...(lastAgentReview ? { lastAgentReview: summarizeReview(lastAgentReview) } : {}),
+  };
+}
+
 /**
  * mcp_orchestrator.awaitReview: wait until the design as it stands may be locked.
  * The identity is recomputed on every poll, so an edit made while waiting makes an
@@ -89,7 +100,7 @@ export function approvalNotice(readiness: LockReadiness, projectId: string, root
  */
 export async function awaitReview(
   asked: number = AWAIT_REVIEW_DEFAULT_SECONDS,
-  session: string = SERVER_SESSION_ID,
+  session: string = currentSessionId(),
   extra: ToolExtra = {},
   timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
 ): Promise<CallToolResult> {
@@ -133,31 +144,33 @@ export async function awaitReview(
     // Step 8: ready, or what is missing (each blocking finding named by the readiness), with the rulings that hold.
     const ignored = ignoredLines(readiness);
     if (readiness.ready) {
-      return structured(['The design as it stands is approved: call sdd_lock now.', ...ignored].join('\n'), readiness);
+      const next = 'The design as it stands is approved: call sdd_lock now.';
+      return structured([next, ...ignored].join('\n'), readinessAnswer(readiness), next);
     }
     if (seriesStoppedOnChanges(readiness)) {
       // The stop sentence leads the readiness: why it stopped, and that the agent brings the ledger instead of starting another reviewer.
       const ledger = readiness.series?.ledger ?? [];
+      const next = 'The review series stopped converging, so the wait answers at once: only the human can say how to go on.';
       return structured([
-        'The review series stopped converging, so the wait answers at once: only the human can say how to go on.',
+        next,
         ...readiness.missing.map((m) => `- ${m}`),
         ...ignored,
         ...(ledger.length > 0 ? [`The ledger to bring to the human (${ledger.length} finding(s)):`, ...ledger.map(ledgerLine)] : []),
-      ].join('\n'), readiness);
+      ].join('\n'), readinessAnswer(readiness), `${next} Bring them the ledger, and start no other reviewer.`);
     }
     if (timeoutSeconds <= 0) {
-      return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readiness);
+      return structured(['The design is not ready to lock:', ...readiness.missing.map((m) => `- ${m}`), ...ignored].join('\n'), readinessAnswer(readiness));
     }
     // A timed-out wait is a normal outcome: the session hands the next step to the human and ends its turn.
     const capped = asked > AWAIT_REVIEW_MAX_SECONDS ? ` (${asked} were asked; one call waits at most ${AWAIT_REVIEW_MAX_SECONDS})` : '';
+    const next = `end your turn. When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`;
     const lines = [
       `Not approved yet: the design is not ready to lock (waited ${timeoutSeconds} seconds${capped}). A wait that ends unapproved is a normal outcome; it is bounded so this session is never stuck. Still missing:`,
       ...readiness.missing.map((m) => `- ${m}`),
       ...ignored,
-      'Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then end your turn. '
-        + `When they say it is approved, call sdd_lock. To keep waiting while they review, call sdd_await_review again (timeoutSeconds up to ${AWAIT_REVIEW_MAX_SECONDS}).`,
+      `Now make sure the human has your summary — what changed and what to look at — and how to approve it (above), then ${next}`,
     ];
-    return structured(lines.join('\n'), readiness);
+    return structured(lines.join('\n'), readinessAnswer(readiness), `Not approved yet, which is a normal outcome. Make sure the human has your summary and how to approve it (missing), then ${next}`);
   } catch (e) {
     return errMessage(e);
   }
@@ -210,24 +223,30 @@ function ignoredLines(readiness: LockReadiness): string[] {
  * this session's report as the agent review of the design as it stands. The reviewer
  * sends no verdict: it is derived from the findings against the review gate in force.
  */
-export function reviewDesign(client: string, session: string, report: ReviewReport): CallToolResult {
+export async function reviewDesign(client: string, session: string, report: ReviewReport): Promise<CallToolResult> {
   try {
-    // Step 1: validate as the lock will.
+    // Step 1: the identity of the design as it stands, before it is validated.
+    const validated = currentApprovalId();
+    // Step 2: validate as the lock will.
     const config = loadProjectConfig();
     if (!config) throw new ProjectNotInitializedError();
-    const result = validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
-    // Steps 2-4: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
+    const result = await validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
+    // Steps 3-5: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
     const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
     const errors = result.issues.filter((i) => !codeCodes.has(i.code) && i.severity === 'error');
     if (errors.length > 0) {
       const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
       return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
     }
-    // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, report);
-    // Step 7: the review gate in force, the findings are marked against.
+    // Steps 6-8: the validation ran beside other sessions, which may have written meanwhile.
+    if (currentApprovalId() !== validated) {
+      return errText('sdd_review refused: the design changed while it was validated, so your report is not about the design as it stands now. Nothing was recorded. Read what changed and review again.');
+    }
+    // Step 9: the review recorded for it.
+    const review = recordAgentReview(validated, client, session, report);
+    // Step 10: the review gate in force, the findings are marked against.
     const gate: FindingSeverity = lockReadiness(review.stateId, session).settings.reviewGate;
-    // Step 8: the answer, the review's summary: never the per-spec digests the store keeps beside it.
+    // Step 11: the answer, the review's summary: never the per-spec digests the store keeps beside it.
     const summary: ReviewSummary = summarizeReview(review);
     const findings = summary.report?.findings ?? [];
     const round = summary.round !== undefined ? ` It is round ${summary.round} of the review series${summary.kind ? `, a ${summary.kind} round` : ''}.` : '';
@@ -257,7 +276,7 @@ export function reviewDesign(client: string, session: string, report: ReviewRepo
  * mcp_orchestrator.lock: read whether the approval settings are satisfied for the
  * design as it stands, and when they are, run the CLI's own lock unattended.
  */
-export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
+export async function lockDesign(client: string, session: string, run?: LockRunner): Promise<CallToolResult> {
   try {
     // Step 1: the identity the run is to certify.
     const identity = currentApprovalId();
@@ -273,7 +292,7 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
       return structured(['Not locked: the design is not approved yet, and nothing was run or written.', ...unapproved.map((m) => `- ${m}`), ...ignoredLines(readiness)].join('\n'), answer);
     }
     // Steps 5-6: what the run did, judged from the run itself.
-    const answer: AgentLockResult = runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
+    const answer: AgentLockResult = await runAgentLock(client, session, { identity, ...(unapproved ? { unapproved } : {}), ...(run ? { run } : {}) });
     const by = answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : '';
     const inputs = answer.inputsRefreshed ? ' The owed build inputs were refreshed: commit .wai/inputs.lock.yaml.' : '';
     // A routed run's comparison with this checkout: its own tree as it stands, or none to compare with.
@@ -299,7 +318,7 @@ export function lockDesign(client: string, session: string, run?: LockRunner): C
                 : answer.routed
                 ? 'Not locked: the hosted instance this checkout is attached to refused the lock; its answer follows. Nothing was recorded here.'
                 : `Not locked: the lock refused, and no record certifies this design.${inputs}`;
-    return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+    return structured(answer.output ? `${head}\n${answer.output}` : head, answer, head);
   } catch (e) {
     return errMessage(e);
   }

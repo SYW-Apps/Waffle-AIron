@@ -4,19 +4,21 @@
 // The gates take tens of seconds cold. A serving process hands them to ONE
 // worker thread instead of running them on its own: the worker loads the
 // validator once, keeps its memo warm between jobs, and binds each job's root
-// for that job alone. The runner keys every request by root, gate and options
-// and lets identical callers share the run in flight.
+// (and the session of the scope that posted it) for that job alone. The runner
+// keys every request by root, gate and options and lets identical callers share a
+// run that has not begun.
 // ---------------------------------------------------------------------------
 import * as path from 'path';
 import { existsSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
-import { runWithProjectRoot } from '../utils/fs.js';
+import { runWithProjectRoot, getRequestSessionFolder, getRequestSessionId, type SessionScope } from '../utils/fs.js';
 import * as validationMemo from './validation-memo.js';
+import * as familyValidator from './family-validation.js';
 import type { ValidationOptions, ValidationResult } from './validation.js';
 
-/** Which remembered gate a background run answers. */
-export type ValidationGate = 'owner' | 'as_complete';
+/** Which gate a background run answers. */
+export type ValidationGate = 'owner' | 'as_complete' | 'family';
 
 /** One gate run handed to the validation thread: plain data only. */
 export interface ValidationJob {
@@ -27,6 +29,8 @@ export interface ValidationJob {
 
 interface Waiting {
   job: ValidationJob;
+  /** The session of the scope that posted the job: bound beside its root wherever it runs. */
+  scope: SessionScope | undefined;
   resolve: (result: ValidationResult) => void;
   reject: (error: Error) => void;
 }
@@ -74,10 +78,23 @@ export function simulateLostThread(lost: boolean): void {
   if (!lost) threadLost = false;
 }
 
-/** One job answered on the calling thread, bound to the job's root. */
-function runHere(job: ValidationJob): Promise<ValidationResult> {
-  return runWithProjectRoot(job.root, () =>
-    Promise.resolve(job.gate === 'owner' ? validationMemo.validateProject(job.options) : validationMemo.validateAsComplete(job.options)));
+/** One job answered on the calling thread, bound to the job's root and the session that posted it. */
+function runHere(job: ValidationJob, scope: SessionScope | undefined): Promise<ValidationResult> {
+  return new Promise((resolve) => resolve(runWithProjectRoot(job.root, () => answer(job), scope)));
+}
+
+/** The gate the job asks for: a project's own through the memo, a family run by the family validator. */
+function answer(job: ValidationJob): ValidationResult {
+  if (job.gate === 'family') return familyValidator.run(job.options ?? {});
+  return job.gate === 'owner' ? validationMemo.validateProject(job.options) : validationMemo.validateAsComplete(job.options);
+}
+
+/** The session of the current scope, as a job carries it to the thread; none outside a session. */
+function postingScope(): SessionScope | undefined {
+  const id = getRequestSessionId();
+  const folder = getRequestSessionFolder();
+  if (id === null && folder === null) return undefined;
+  return { ...(id !== null ? { id } : {}), ...(folder !== null ? { folder } : {}) };
 }
 
 /** Whether this code runs inside the worker the thread started. */
@@ -105,7 +122,7 @@ function syncRef(w: Worker): void {
 }
 
 /**
- * Steps 8-10: the thread exited before answering without raising an error. Mark it lost for the life
+ * Steps 10-12: the thread exited before answering without raising an error. Mark it lost for the life
  * of the process, say so once on stderr, and run every job still waiting on the calling thread.
  */
 function threadLostRunHere(code: number): void {
@@ -117,7 +134,7 @@ function threadLostRunHere(code: number): void {
   }
   const all = [...waiting.values()];
   waiting.clear();
-  for (const w of all) runHere(w.job).then(w.resolve, w.reject);
+  for (const w of all) runHere(w.job, w.scope).then(w.resolve, w.reject);
 }
 
 function startWorker(entry: { file: string; execArgv: string[] }): Worker {
@@ -131,7 +148,7 @@ function startWorker(entry: { file: string; execArgv: string[] }): Worker {
     else job.resolve(msg.result as ValidationResult);
     syncRef(w);
   });
-  // Steps 11-12: a thread that raises an error fails its jobs (re-running an out-of-memory gate here
+  // Steps 13-14: a thread that raises an error fails its jobs (re-running an out-of-memory gate here
   // could take the process down); the next job starts a new thread. The exit that follows finds no job.
   w.on('error', (e) => {
     if (worker === w) worker = null;
@@ -147,18 +164,18 @@ function startWorker(entry: { file: string; execArgv: string[] }): Worker {
 
 /** validation_thread.run — one job on the worker thread, after the jobs before it. */
 export function runOnThread(job: ValidationJob): Promise<ValidationResult> {
-  // On the thread itself: the job's root bound for this run alone, the gate answered through the memo.
-  if (onValidationThread()) return runHere(job);
-  // Steps 1 and 11-15: no entry to start the thread from — the job runs here instead of failing.
+  const scope = postingScope();
+  // Steps 1 and 16-22: no entry to start the thread from — the job runs here instead of failing.
   // Step 1 also: a thread already lost is never started again in this process.
   const entry = worker ? null : entryMissing || threadLost ? null : workerEntry();
-  if (!worker && !entry) return runHere(job);
+  if (!worker && !entry) return runHere(job, scope);
   const w = worker ?? (worker = startWorker(entry as { file: string; execArgv: string[] }));
   const id = nextJob++;
   return new Promise<ValidationResult>((resolve, reject) => {
-    waiting.set(id, { job, resolve, reject });
+    // Step 3: the job, and the session it was posted from, after the jobs before it.
+    waiting.set(id, { job, scope, resolve, reject });
     w.ref();
-    w.postMessage({ id, job });
+    w.postMessage({ id, job, ...(scope ? { scope } : {}) });
   });
 }
 
@@ -171,14 +188,14 @@ export async function stopThread(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// The thread's side: per job, bind the job's root and answer the gate through
-// the validation memo. Runs only inside the worker this module starts.
+// The thread's side (steps 4-9): per job, bind the job's root and session and
+// answer the gate. Runs only inside the worker this module starts.
 // ---------------------------------------------------------------------------
 if (onValidationThread() && parentPort) {
   const port = parentPort;
-  port.on('message', (msg: { id: number; job: ValidationJob }) => {
+  port.on('message', (msg: { id: number; job: ValidationJob; scope?: SessionScope }) => {
     if ((workerData as { exitOnJob?: boolean }).exitOnJob) process.exit(1);
-    runOnThread(msg.job).then(
+    runHere(msg.job, msg.scope).then(
       (result) => port.postMessage({ id: msg.id, result }),
       (e: unknown) => port.postMessage({ id: msg.id, error: e instanceof Error ? e.message : String(e) }),
     );

@@ -952,7 +952,7 @@ record counts too, so commit it before you rely on a local pass.
 | no `.wai/specs` (or none left), while `.wai/lock.json` approves spec files | **fail (1)**: the tree was deleted | **fail (1)** |
 | `.wai/project.yaml` missing while an approval is on record | **fail (1)**, naming the file | **fail (1)** |
 | a member project's own approval does not cover it (spec changes, inputs that moved, a record that predates recorded inputs) | **fail (1)**, in the member's own terms | **fail (1)** |
-| a member project was never approved by anyone | pass, naming it as *not gated* (0) | **fail (1)** |
+| a member project is not locked yet | pass, naming it as *not gated* (0) | **fail (1)** |
 | only a member's own approval moved (it re-locked) | pass (0): the root records nothing about it | pass (0) |
 | a build input is owed (an unpinned git or hosted external, a use beyond its pin, an unrecorded pack) | **fail (1)**, naming it and the command | **fail (1)** |
 | a member project, at any depth, owes a build input at its own root | **fail (1)**, naming the member, the debt and the command to run in its folder | **fail (1)** |
@@ -993,7 +993,7 @@ instead.
 **It is optional by construction.** By default only a moved approval (or a
 member's unapproved changes) refuses, and neither can happen in a project that
 never locked — so adding this to an existing repository's CI cannot make it start
-failing. `--strict` is what turns "never approved" into a failure, and a project
+failing. `--strict` is what turns "not locked yet" into a failure, and a project
 has to ask for it — which is why a project that has locked should run it strict.
 
 It is **not** `wairon validate`. Validate asks whether the design is *legal* and
@@ -1915,6 +1915,18 @@ stamped on `.wai/lock.json` or on a generated guide) leads its `sdd_get_status` 
 its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in the structured
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
+
+### One wairon for all your sessions
+
+By default each AI session starts a `wairon mcp serve` of its own. Set `WAIRON_MCP_SHARED=1` in the environment your AI tool starts in to let all sessions of the same wairon build and environment use one shared process instead. `wairon mcp serve` is then a small relay, and nothing else changes for you or the AI tool.
+
+- **One thread per project.** Projects do not wait for each other and share no memory. Sessions in the same project share what is already read, and take turns as they do now.
+- **Idle costs nothing.** A session with no traffic for 10 minutes lets go of the shared process, a project's thread ends 2 minutes after its last session, and the process ends 10 minutes after its last project. The next call brings each back.
+- **Trouble stays small.** A project that runs out of memory loses its own thread only. A call that was running then answers that it should be made again. When the shared process cannot be started or reached, the session is served in its own process.
+- **Where to look.** The log of each start lies in the run folder (Windows: `%LOCALAPPDATA%\wairon\run`; elsewhere `$XDG_RUNTIME_DIR/wairon` or the wairon home), and each session prints the process id and log file on its stderr.
+- A new wairon build or another environment gets a shared process of its own, so an update never mixes two builds.
+
+### What the server offers
 
 The local server offers 68 tools:
 

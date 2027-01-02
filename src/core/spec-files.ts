@@ -1,9 +1,9 @@
 import * as crypto from 'crypto';
 import { files } from '../io/index.js';
 import * as path from 'path';
-import { installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
+import { currentFolder, installTreeFileGuard, listFilesRecursive, readFileOrNull, removeFile } from '../utils/fs.js';
 import { acquireFileLock, inspectFileLock, releaseFileLock, type FileLockHandle, type FileLockLimits, type FileLockOptions } from '../utils/file-lock.js';
-import { currentHolder, holderIsLocal, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
+import { currentHolder, holderIsLocal, isThisThread, localHolderGone, parseHolder, serializeHolder, type LockHolder } from '../utils/lock-holder.js';
 import { SpecWriteConflictError } from '../utils/errors.js';
 import { parseYaml, readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import * as gitSource from './adapters/git-source.js';
@@ -202,6 +202,11 @@ function touchKept(key: string, kept: ParsedDocument): void {
   parsedDocuments.set(key, kept);
 }
 
+/** spec_file_store.readWindowMark — the mark of the open read window, or null outside one: while it stays the same, a comparison of the tree with the disk made under it still stands. */
+export function readWindowMark(): number | null {
+  return files.readWindowMark();
+}
+
 /** Forget one kept parse, its weight with it. */
 function dropKept(key: string): void {
   const kept = parsedDocuments.get(key);
@@ -266,18 +271,13 @@ export function forgetSpecDocuments(): void {
 }
 
 /**
- * Forget every kept parse, and every remembered read, of a document under
- * `dir`. The hook for a future caller that removes a folder outside the file
- * helper and wants its memory back at once; no production path calls it yet
- * (a committed clone forgets every kept parse through the spec cache's
- * invalidation; a discarded staging directory forgets nothing through this
- * hook). Meanwhile a removed folder's kept parses are never served —
- * every read asks the disk first — and the text budget (KEPT_TEXT_BUDGET)
- * bounds the memory they hold until they are evicted.
+ * spec_file_store.forgetFolder — forget every kept parse, and every remembered
+ * read, of a document under a folder that is gone for good (a rehearsal's
+ * copy), giving back its memory. Nothing on disk changes.
  */
-export function forgetSpecDocumentsUnder(dir: string): void {
-  forgetParsed(dir, true);
-  remember(dir, null);
+export function forgetSpecDocumentsUnder(directory: string): void {
+  forgetParsed(directory, true);
+  remember(directory, null);
 }
 
 /** Forget the kept parse of `file`, and with `under` every one beneath it (a folder renamed or removed). */
@@ -288,6 +288,7 @@ function forgetParsed(file: string, under: boolean): void {
   const prefix = key.endsWith(path.sep) ? key : `${key}${path.sep}`;
   for (const kept of [...parsedDocuments.keys()]) if (kept.startsWith(prefix)) dropKept(kept);
 }
+
 
 /**
  * Serialize `document` in the spec storage format and write it to `specPath`,
@@ -484,11 +485,13 @@ export function removeSpecFile(specPath: string, specsRoot: string): boolean {
 // file exclusively, which every platform — Windows included — makes atomic;
 // the lock is generation-numbered (src/utils/file-lock.ts), so a reclaim of a stale
 // lock can end only the generation it judged, never one a new holder took.
-// The holder writes its pid, the time, its host and PID namespace; a lock whose holder is
-// gone, older than any write could take, or unreadable past a short grace, is
-// reclaimed. Only a holder on this host and in this PID namespace can be seen to be gone: one on
-// another host or namespace sharing the volume holds until its lock is stale.
-// Holds are counted per process, so a write path that calls another never
+// The holder writes its pid, the time, its host and PID namespace, and the worker thread it is
+// in one; a lock whose holder is gone, older than any write could take, or unreadable past a
+// short grace, is reclaimed. Only a holder on this host and in this PID namespace can be seen to
+// be gone: one on another host or namespace sharing the volume holds until its lock is stale. One
+// in another thread of this process is gone when the table of live project threads no longer lists
+// it, and holds until its lock is stale where no such table is at hand.
+// Holds are counted per thread, so a write path that calls another never
 // waits on itself.
 //
 // A lock alone serializes the writes, not what each writer READ before it
@@ -520,7 +523,7 @@ const LOCK_BASE = 'tree';
 /** The spec-tree write lock's limits: a holder runs a whole authoring call, so they are longer than a hosted store's. */
 const SPEC_TREE_LOCK_LIMITS: FileLockLimits = { staleMs: 60_000, waitMs: 30_000, graceMs: 10_000 };
 const { waitMs: LOCK_WAIT_MS, graceMs: LOCK_UNREADABLE_GRACE_MS } = SPEC_TREE_LOCK_LIMITS;
-/** The holds this process has on each lock file, by normalized path. */
+/** The holds this thread has on each lock file, by normalized path. */
 const lockHolds = new Map<string, number>();
 /** What this process last read or wrote of each spec document, by normalized path: a digest of the text. */
 const seenDocuments = new Map<string, string>();
@@ -572,7 +575,7 @@ function realFolder(dir: string): string {
   return real;
 }
 
-/** The lock handles this process holds, by normalized lock key (one per held tree; a re-entrant hold only counts). */
+/** The lock handles this thread holds, by normalized lock key (one per held tree; a re-entrant hold only counts). */
 const lockHandles = new Map<string, FileLockHandle>();
 
 /** The lock options of the tree whose lock keys `key`: its limits, the re-entrancy count (an own file with no hold counted is a leftover), the message of a timeout. */
@@ -597,7 +600,7 @@ function treeLockOptions(key: string): FileLockOptions {
 
 /**
  * spec_file_store.lockTree — take the write lock of the spec tree under
- * `root`, waiting for another holder; reentrant within this process. A root
+ * `root`, waiting for another holder; reentrant within this thread. A root
  * holding no .wai folder has no tree to guard.
  */
 export function lockTree(root: string): void {
@@ -640,8 +643,8 @@ function claimLockFolder(folder: string, key: string): void {
     try { holder = parseHolder(files.readText(folder)); } catch { /* unreadable */ }
     const here = currentHolder(Date.now());
     const reclaim = age > limits.staleMs
-      || (holder === null ? age > limits.graceMs : holderIsLocal(holder, here) && holder.pid !== here.pid && !pidAlive(holder.pid))
-      || (holder !== null && holder.pid === here.pid && (lockHolds.get(key) ?? 0) === 0);
+      || (holder === null ? age > limits.graceMs : holderIsLocal(holder, here) && localHolderGone(holder, here))
+      || (holder !== null && isThisThread(holder, here) && (lockHolds.get(key) ?? 0) === 0);
     if (reclaim) {
       try { files.removeFile(folder); } catch { /* raced or busy: look again */ }
     } else if (Date.now() > deadline) {
@@ -655,7 +658,7 @@ function claimLockFolder(folder: string, key: string): void {
   }
 }
 
-/** spec_file_store.unlockTree — release one hold; the last ends the lock's generation, when this process holds it. */
+/** spec_file_store.unlockTree — release one hold; the last ends the lock's generation, when this thread holds it. */
 export function unlockTree(root: string): void {
   const key = normalized(path.join(root, '.wai', LOCK_FILE));
   const held = lockHolds.get(key) ?? 0;
@@ -671,11 +674,11 @@ export function unlockTree(root: string): void {
 }
 
 /**
- * spec_file_store.touchTree — renew this process's hold of the write lock of
+ * spec_file_store.touchTree — renew this thread's hold of the write lock of
  * the spec tree under `root`: when it holds the lock (a hold counted and the
- * live generation's holder record naming this process), rewrite that holder
- * record with the time now, so its age restarts, and answer true. Otherwise
- * write nothing and answer false: a lock another process holds, or one
+ * live generation's holder record naming this process and thread), rewrite that
+ * holder record with the time now, so its age restarts, and answer true.
+ * Otherwise write nothing and answer false: a lock another holder has, or one
  * already ended, is never touched, and a renewal never takes a lock.
  */
 export function touchTree(root: string): boolean {
@@ -687,11 +690,12 @@ export function touchTree(root: string): boolean {
   return true;
 }
 
-/** Whether a held handle's generation is still live (its lock file there, no end marker) and its holder record names this process. */
+/** Whether a held handle's generation is still live (its lock file there, no end marker) and its holder record names this process and thread. */
 function holdsLiveGeneration(handle: FileLockHandle): boolean {
   if (!files.exists(handle.lockFile) || files.exists(handle.endFile)) return false;
   try {
-    return parseHolder(files.readText(handle.lockFile))?.pid === process.pid;
+    const holder = parseHolder(files.readText(handle.lockFile));
+    return holder !== null && isThisThread(holder, currentHolder());
   } catch {
     return false;
   }
@@ -705,11 +709,11 @@ export interface TreeLockState {
   pid?: number;
   /** How long ago the file was written, in milliseconds. */
   ageMs: number;
-  /** live — a running process holds it; gone — its holder process has ended; unreadable — no holder can be read from it; remote — its holder is on another host or in another PID namespace, so its liveness cannot be seen and it holds until the lock is older than any write. */
+  /** live — a running process holds it, or another thread of this one; gone — its holder process has ended, or the thread of this process that held it; unreadable — no holder can be read from it; remote — its holder is on another host or in another PID namespace, so its liveness cannot be seen and it holds until the lock is older than any write. */
   holder: 'live' | 'gone' | 'unreadable' | 'remote';
   /** Whether the next write reclaims it (ends its generation) instead of waiting. */
   breaks: boolean;
-  /** The holder identity the file names (pid, time, host and PID namespace), when it can be read. */
+  /** The holder identity the file names (pid, thread, time, host and PID namespace), when it can be read. */
   identity?: LockHolder;
 }
 
@@ -792,7 +796,7 @@ function assertUnchangedSinceRead(file: string): void {
     return;
   }
   if (now === seen) return;
-  const shown = path.relative(process.cwd(), file) || file;
+  const shown = path.relative(currentFolder(), file) || file;
   throw new SpecWriteConflictError(
     `spec-write-conflict: ${shown} changed on disk since this session read it — another session wrote it a moment ago. `
     + 'This write was refused so that one is kept: nothing was written to the file. Run the command again; it reads the tree afresh.',

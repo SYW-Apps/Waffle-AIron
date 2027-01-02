@@ -394,14 +394,16 @@ methods:
         defaultStep: 23
       - stepNumber: 18
         label: member-never
-        description: Was --strict asked for while a member project was never approved at its own root?
+        description: Was --strict asked for while a member project is not locked yet at its own root?
         type: branch
         condition: strict was asked for and a member project has no approval of its own
         onFalseStep: 20
       - stepNumber: 19
         description: >-
-          Refuse: --strict asks for an approved family, and these members were never approved by
-          anyone. Name each with its folder and the remedy (`wairon lock` at its own root)
+          Refuse: --strict asks for an approved family, and these members are not locked yet (a
+          person may have approved one whose lock is still to be taken, so it is never said that
+          nobody approved it). Name each with its folder and the remedy (`wairon lock` at its own
+          root)
         type: return
         outcome: member never approved
       - stepNumber: 20
@@ -410,9 +412,9 @@ methods:
           The approval still covers this design and its policy, and the build owes nothing: pass,
           naming who approved it and when (lock_record.approvalStamp, never `undefined by unknown`)
           so the log carries the evidence, and how many member projects are approved at their own
-          roots. A member that was never approved is named as NOT gated (only --strict fails it), so
-          the verdict never calls the family approved while one of its projects was never approved.
-          When the record's parts do not break down its identity (the own entry's partsIgnored), one
+          roots. A member that is not locked yet is named as NOT gated (only --strict fails it), so
+          the verdict never calls the family approved while one of its projects holds no lock. When
+          the record's parts do not break down its identity (the own entry's partsIgnored), one
           notice says they are ignored and that `wairon lock` rewrites them: the identity alone
           decided the pass
         type: return
@@ -830,4 +832,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-26T18:58:01.763Z'
+updatedAt: '2027-01-01T03:57:43.690Z'

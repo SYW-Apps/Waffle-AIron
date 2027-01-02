@@ -301,6 +301,44 @@ export function typeOwnerComponent(type: Pick<TypeSpec, 'componentClass'>, proje
   return named.includes('::') ? undefined : `${project}::${named}`;
 }
 
+type NamedType = Pick<TypeSpec, 'id' | 'name' | 'subsystem'>;
+
+/** Items by a key, each bucket in the list's order. */
+function bucketsBy(types: readonly NamedType[], keyOf: (type: NamedType) => string): Map<string, NamedType[]> {
+  const buckets = new Map<string, NamedType[]>();
+  for (const type of types) {
+    const key = keyOf(type);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(type);
+    else buckets.set(key, [type]);
+  }
+  return buckets;
+}
+
+/** One list of types as a reference looks them up: by the last segment of the qualified id, and by the key of the name. */
+interface TypeLookup {
+  /** The list as it was indexed: one that changed since is indexed again. */
+  size: number;
+  byTail: Map<string, NamedType[]>;
+  byName: Map<string, NamedType[]>;
+}
+
+/** The lookups of the lists asked about; a list's goes with it. A gate asks one list about every reference of the tree. */
+const typeLookups = new WeakMap<readonly NamedType[], TypeLookup>();
+
+function typeLookupOf(types: readonly NamedType[]): TypeLookup {
+  let lookup = typeLookups.get(types);
+  if (lookup === undefined || lookup.size !== types.length) {
+    lookup = {
+      size: types.length,
+      byTail: bucketsBy(types, (t) => refTail(qualifiedTypeId(t)) ?? ''),
+      byName: bucketsBy(types, (t) => nameKey(t.name.split('<')[0])),
+    };
+    typeLookups.set(types, lookup);
+  }
+  return lookup;
+}
+
 /** type_ref_outcome — how one written type reference resolved. */
 export type TypeRefOutcome = 'resolved' | 'ambiguous' | 'none';
 
@@ -345,7 +383,9 @@ export function resolveTypeRef(
   from: string | undefined,
   types: readonly Pick<TypeSpec, 'id' | 'name' | 'subsystem'>[],
 ): TypeRefResolution {
-  const candidates = types.filter((t) => typeMatchesRef(t, ref));
+  // A reference matches a type only when their last segments are equal (refTail).
+  const tail = refTail(ref);
+  const candidates = tail === undefined ? [] : (typeLookupOf(types).byTail.get(tail) ?? []).filter((t) => typeMatchesRef(t, ref));
   const ids = candidates.map((t) => qualifiedTypeId(t));
   if (candidates.length === 0) return { candidates: ids, outcome: 'none' };
   const own = from !== undefined ? candidates.filter((t) => t.subsystem === from) : [];
@@ -364,8 +404,8 @@ export function resolveTypeRef(
     const bound = closeness(hit);
     let shadow: (typeof types)[number] | undefined;
     if (key !== '') {
-      for (const t of types) {
-        if (candidates.includes(t) || nameKey(t.name.split('<')[0]) !== key || closeness(t) > bound) continue;
+      for (const t of typeLookupOf(types).byName.get(key) ?? []) {
+        if (candidates.includes(t) || closeness(t) > bound) continue;
         if (shadow === undefined || closeness(t) < closeness(shadow)) shadow = t;
       }
     }

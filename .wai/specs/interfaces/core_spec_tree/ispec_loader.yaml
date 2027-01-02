@@ -375,6 +375,14 @@ methods:
     returns: bool
     params: []
     effect: io
+  - name: forgetFolder
+    description: >-
+      Forget what the spec repository holds of the trees under a folder that is gone for good: their
+      workspaces and kept document parses. Pure 1:1 forward to the index read face.
+    signatureFrom: spec_index.forgetFolder
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-26T16:07:14.783Z'
+updatedAt: '2027-01-01T13:49:47.975Z'

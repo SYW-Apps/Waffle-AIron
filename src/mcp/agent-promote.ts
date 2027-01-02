@@ -62,8 +62,8 @@ export async function promoteStage(
     // Step 1.
     // A test passes its own runner; otherwise the shared process adapter, no shell, output piped.
     output = options.run
-      ? options.run(invocation.command, args, root, invocation.env)
-      : processes.run(invocation.command, args, {
+      ? await options.run(invocation.command, args, root, invocation.env)
+      : await processes.runAsync(invocation.command, args, {
         cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 10 * 60 * 1000, ...(invocation.env ? { env: invocation.env } : {}),
       });
   } catch (e) {

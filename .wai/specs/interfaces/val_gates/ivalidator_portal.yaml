@@ -426,6 +426,31 @@ methods:
           The request, whether only the dry run is wanted, the approval setting in force and the
           folders to search
     effect: write
+  - name: validateFamilyAsync
+    description: >-
+      The family run (validateFamily), run off the caller's thread as validateProjectAsync runs the
+      owner's gate: a serving process keeps answering while the projects of a family are judged. A
+      hosted request's reach is a lookup only its own thread can answer, so its family run stays on
+      the calling thread.
+    signature: 'validateFamilyAsync(options: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
+    params:
+      - name: options
+        type: ValidationOptions
+        description: The run's options, without loaded extensions
+  - name: settleBackground
+    description: >-
+      Wait until no run of the validation thread waits or is in flight, at most the bound, for a
+      serving process or a project's thread that is about to end: a call that waits for a validation
+      goes on once it has its answer, and may write then (a review is recorded). Answers whether
+      there was any.
+    signature: 'settleBackground(bound: duration): async bool'
+    returns: async bool
+    params:
+      - name: bound
+        type: duration
+        description: The longest wait
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-26T18:32:31.920Z'
+updatedAt: '2027-01-01T16:37:33.593Z'

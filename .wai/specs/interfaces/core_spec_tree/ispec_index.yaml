@@ -255,6 +255,21 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: forgetFolder
+    description: >-
+      Forget every workspace whose root lies under a folder, with its scan, and the kept parses of
+      the documents under it. For a folder that is gone for good (a rehearsal's copy, which holds
+      every project the scan reads), so a long-lived process does not keep each copy it ever made;
+      nothing on disk changes, and a root outside the folder keeps everything it holds.
+    signature: 'forgetFolder(directory: string): void'
+    returns: void
+    params:
+      - name: directory
+        type: string
+        description: The folder, absolute
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-26T17:25:15.692Z'
+updatedAt: '2027-01-01T13:49:50.837Z'

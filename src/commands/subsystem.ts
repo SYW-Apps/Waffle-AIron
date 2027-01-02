@@ -17,7 +17,7 @@ import * as migrations from './adapters/migrations.js';
 // What `wairon init` gives a project, given to one a migration made (runMigration steps 12-15).
 import { runGenerate } from './generate.js';
 import { runMcpInstall } from './mcp.js';
-import { getProjectRoot, runWithProjectRoot, pathExists } from '../utils/fs.js';
+import { currentFolder, getProjectRoot, runWithProjectRoot, pathExists } from '../utils/fs.js';
 import { files } from '../io/index.js';
 import { listSkillNames } from './adapters/skills.js';
 import type { MemberCreation } from '../core/index.js';
@@ -413,9 +413,9 @@ const ownerLabel = (key: string): string => (key === '' ? 'the top project' : ke
 /** How many file lines of one owner the plan prints before it counts the rest. */
 const SCREENFUL = 20;
 
-/** A directory as the terminal shows it: relative to where the command ran. */
+/** A directory as the terminal shows it: relative to where the command ran (an MCP session's folder inside one). */
 function shownDir(dir: string): string {
-  return nodePath.relative(process.cwd(), dir) || '.';
+  return nodePath.relative(currentFolder(), dir) || '.';
 }
 
 /**

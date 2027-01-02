@@ -212,7 +212,10 @@ methods:
         targetMethod: run
         detach: true
       - stepNumber: 2
-        description: Start the owner's gate after it without waiting, ignoring a failure
+        description: >-
+          Once that one answered, start the owner's gate, again without waiting and ignoring a
+          failure: not before, so a page that asks for the as-complete gate meanwhile waits for the
+          one run only. After a failure, a stop of the thread included, nothing more is started
         type: call
         targetComponent: validation_runner
         targetMethod: run
@@ -267,6 +270,43 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: promote
+  - name: validateFamilyAsync
+    narrative:
+      - stepNumber: 1
+        description: Can the run leave this thread?
+        type: branch
+        condition: the request carries no reach of its own (a hosted credential's record lookup)
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Run the family gate on the validation thread
+        type: call
+        targetComponent: validation_runner
+        targetMethod: run
+      - stepNumber: 3
+        description: Answer its result
+        type: return
+        outcome: the family verdict
+      - stepNumber: 4
+        label: here
+        description: Run it here, within the request's reach
+        type: call
+        targetComponent: family_validator
+        targetMethod: run
+      - stepNumber: 5
+        description: Answer its result
+        type: return
+        outcome: the family verdict
+  - name: settleBackground
+    narrative:
+      - stepNumber: 1
+        description: Wait for the runs, within the bound
+        type: call
+        targetComponent: validation_runner
+        targetMethod: settled
+      - stepNumber: 2
+        description: Answer whether there was any
+        type: return
+        outcome: whether it waited
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T19:57:47.196Z'
+updatedAt: '2027-01-01T16:56:52.152Z'

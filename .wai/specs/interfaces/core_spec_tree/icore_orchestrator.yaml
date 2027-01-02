@@ -841,7 +841,9 @@ methods:
     params:
       - name: options
         type: SpecScanOptions
-        description: How deep into chained subprojects the scan reads
+        description: >-
+          How the scan reads: how deep into chained subprojects, and whether one held a moment ago
+          is compared with the disk first (fresh)
         optional: true
   - name: getLoaderIssues
     description: >-
@@ -849,13 +851,6 @@ methods:
       could not be parsed.
     signature: 'getLoaderIssues(): list<ValidationIssue>'
     returns: list<ValidationIssue>
-    params: []
-  - name: clearLoaderIssues
-    description: >-
-      Forget the loader's recorded issues and drop the cached index, so the next read starts from
-      disk and records afresh.
-    signature: 'clearLoaderIssues(): void'
-    returns: void
     params: []
   - name: findLegacySpecFiles
     description: >-
@@ -1621,7 +1616,8 @@ methods:
     description: >-
       Remove a copy rehearsalCopy made, whatever the rehearsal did in it: the folder directly in the
       system's temporary folder that holds it, the other projects' copies included, however deep the
-      bound project's root lies in it. Nothing else is touched.
+      bound project's root lies in it, and the specs this process read from it, so a process that
+      rehearses many writes does not grow with each. Nothing else is touched.
     signature: 'discardRehearsal(directory: string): void'
     returns: void
     params:
@@ -2174,4 +2170,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T18:33:29.952Z'
+updatedAt: '2027-01-01T14:41:05.042Z'

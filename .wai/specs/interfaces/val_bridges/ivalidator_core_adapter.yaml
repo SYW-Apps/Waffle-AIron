@@ -68,13 +68,6 @@ methods:
     signature: 'getLoaderIssues(): list<ValidationIssue>'
     returns: list<ValidationIssue>
     params: []
-  - name: clearLoaderIssues
-    description: >-
-      Forward to spec_tree_portal.clearLoaderIssues: start the run's read from disk with no stale
-      diagnostics
-    signature: 'clearLoaderIssues(): void'
-    returns: void
-    params: []
   - name: scanAllSpecs
     description: >-
       Forward to spec_tree_portal.scanAllSpecs: set the run's recursion depth, and read the index
@@ -84,6 +77,9 @@ methods:
     params:
       - name: options
         type: SpecScanOptions
+        description: >-
+          How the scan reads: how deep into chained subprojects, and whether one held a moment ago
+          is compared with the disk first (fresh)
         optional: true
   - name: loadProjectVariants
     description: >-
@@ -358,4 +354,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-24T19:38:48.846Z'
+updatedAt: '2027-01-01T14:41:08.856Z'

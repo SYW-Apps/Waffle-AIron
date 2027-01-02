@@ -1,5 +1,6 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
+import { threadId } from 'worker_threads';
 import { getProjectRoot, withLineEndings } from '../utils/fs.js';
 import { readYamlFile, serializeYaml } from '../utils/yaml.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -42,10 +43,10 @@ function snapshotPath(root: string, alias: string): string {
   return path.join(root, '.wai', 'externals', `${alias}.yaml`);
 }
 
-/** Write a file atomically: to a sibling temp file, then renamed over the target. */
+/** Write a file atomically: to a sibling temp file of this process and thread's own, then renamed over the target. */
 function writeAtomically(file: string, text: string): void {
   files.ensureDir(path.dirname(file));
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${threadId}.tmp`;
   files.writeText(tmp, withLineEndings(file, text));
   files.rename(tmp, file);
 }

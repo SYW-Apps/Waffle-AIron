@@ -24,7 +24,6 @@ import {
   loadImplementationSpecs,
   loadTypeSpecs,
   loadGroupSpecs,
-  clearLoaderIssues,
   getLoaderIssues,
   scanAllSpecs,
   dryRunSerializeSpecs,
@@ -574,13 +573,14 @@ function runOwnersGate(
   // Step 1: the scan reads the bound project and the members it contains —
   // its own references into a contained member are judged against that
   // member's L0 table, whatever `memberDepth` selects for a family run. Nothing
-  // above the bound root is read.
-  scanAllSpecs();
+  // above the bound root is read. Asked for fresh: a scan already held answers
+  // only when the files it read are compared with the disk now and stand, and a
+  // document that did not change is neither read nor parsed again. The loader's
+  // diagnostics are the scan's own, so nothing is cleared first.
+  scanAllSpecs({ fresh: true });
 
   const issues: ValidationIssue[] = [];
 
-  // Load specs
-  clearLoaderIssues();
   // Steps 3-4 (stage 8): a non-contained part opened alone is judged against
   // its pinned parent, never as a project of its own.
   const boundConfig = boundConfiguration();
@@ -621,14 +621,14 @@ function runOwnersGate(
   // is the unclaimed-source rule's whole subject; a project that declares none
   // walks nothing and that rule stays silent.
   const conformance = rules?.conformance;
-  // A reach-only run judges no code: it reads no source file.
-  const codeModel = reachOnly
-    ? buildCodeModel([], [], getProjectRoot(), [], [])
+  // A reach-only run judges no code: its model is empty, and no source file or folder is looked at.
+  const codeModel: CodeModel = reachOnly
+    ? { files: [], projectRoot: getProjectRoot(), rootFiles: [] }
     : modelSource(implementations, types, getProjectRoot(), conformance?.sourceRoots ?? [], conformance?.exclude ?? []);
 
-  // As-complete mode: flip statuses on the freshly loaded instances — these
-  // are the workspace cache's own objects, loaded after the cache clear above,
-  // so the rules genuinely see them as complete. Restore in `finally` so the
+  // As-complete mode: flip statuses on the loaded instances — these are the
+  // workspace cache's own objects, from the scan above, so the rules genuinely
+  // see them as complete. Restore in `finally` so the
   // flip never leaks to later callers sharing this process (e.g. the MCP
   // server or hosted request scope).
   // Approved-and-unchanged specs are presented to the rules as complete. That

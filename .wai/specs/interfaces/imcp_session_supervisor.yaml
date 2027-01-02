@@ -1,0 +1,127 @@
+id: imcp_session_supervisor
+name: MCP Session Supervisor Interface
+description: >-
+  Opens, connects and closes the MCP sessions of this process, or of this project thread, and ends
+  it once its CLI child runs and the validations its calls wait for have settled (exitWhenSettled).
+component: mcp_session_supervisor
+methods:
+  - name: open
+    description: >-
+      Open a session on a transport without connecting its server: start its session Actor, count it
+      live (an id an older connection still holds is taken over, the older Actor closed: a relay
+      that lost its connection replays its id), and close it when its transport closes. Answers the
+      session's binding announcement; connect then connects it. The stdio session of a process
+      serving itself, a lost session's remainder and each session of a project thread are opened
+      here.
+    signature: >-
+      open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello
+      - name: transport
+        type: mcp_transport
+        description: The channel the session's messages travel on
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
+  - name: close
+    description: >-
+      A session's transport closed: when it is the transport the session holds now, close its Actor
+      and stop counting it; a close from an older connection of the same session id (one a reconnect
+      took over) is ignored.
+    signature: 'close(sessionId: string, transport: mcp_transport): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The session id its hello carried
+      - name: transport
+        type: mcp_transport
+        description: The transport that closed
+    effect: lifecycle
+  - name: resume
+    description: >-
+      Open the rest of a session that lost the shared wairon on this process's stdio: the transport
+      primed with the journal's initialize request, initialized notification and pending client
+      bytes, delivered before any new frame (only the server's answer to the initialize held back:
+      swallowed when the client already had one, delivered when it had not), the session opened on
+      it as open does, its hello carrying the journal's binding, so the client's next request runs
+      in the project it works in, the client's roots that binding was made of, so the same roots
+      named again here are not looked at again, and its practice entries, so its practice store
+      starts from them, and only then connected, in the same order as an admission.
+    signature: >-
+      resume(hello: shared_session_hello, journal: relay_journal, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: The session's hello, carrying the journal's binding and practice entries
+      - name: journal
+        type: relay_journal
+        description: The session's journal, holding its initialization
+      - name: buildServer
+        type: mcp_server_factory
+        description: How the session's server is built
+    effect: lifecycle
+  - name: connect
+    description: >-
+      Connect an opened session's server to the transport it was opened on and let it follow the
+      client's roots: called after the admission is written in the shared wairon (first connection
+      and every reconnect), at once for a stdio session served here, and after the primed transport
+      is set up for a resumed one. A transport that no longer holds the session (a newer connection
+      took its id over, or it closed meanwhile) is left alone: nothing of the newer one is ever
+      connected by it.
+    signature: 'connect(sessionId: string, transport: mcp_transport): async void'
+    returns: async void
+    params:
+      - name: sessionId
+        type: string
+        description: The opened session's id
+      - name: transport
+        type: mcp_transport
+        description: The transport the session was opened on here
+    effect: lifecycle
+  - name: exitWhenSettled
+    description: >-
+      End what this supervision runs in: a process that serves its one session here, once its client
+      went away (its stdin ended), or a project's thread the shared wairon ends, where the exit ends
+      that thread only: process_adapter.settled waits for the CLI child runs in flight (its runAsync
+      runs) and mcp_validator_adapter.settleBackground for the validations calls wait for, each
+      answering whether there was any at the call. After that, always wait one setImmediate tick and
+      ask both again; repeat while the last round waited for anything; all within the one bound.
+      Always, because a tool call delivered but not yet dispatched at the call has no run in flight
+      yet (its handler starts a few microtasks later), so the first answers can be false in exactly
+      the case the second round exists for; and because a call goes on with its work once its
+      validation has answered, which the tick lets it do. The process then exits with code 0. The
+      EPIPE guard on stdout and stderr is serveHere's, installed before anything opens. It closes no
+      session; before it exits it waits, at most 10 seconds and within the bound, until standard
+      output took what was written to it, so an answer larger than a pipe holds is not cut for a
+      client that still reads. The transport and the protocol library's state go with the process.
+      Why that is safe: every spec write runs synchronously under the tree lock (underTreeLock in
+      src/mcp/server.ts refuses a handler that answers a promise), and the stdin event fires on the
+      one JS thread, so no synchronous handler is mid-run when it fires; the only work that can be
+      cut is an async CLI child run through runAsync (sdd_lock's `wairon lock`, promote, checkpoint
+      and reset) and a call that writes after its validation has answered (sdd_review records its
+      review), which is what both waits cover. Any other async handler in flight, such as
+      sdd_await_review, is a read-only wait that is abandoned safely: it is not waited for, and its
+      request is not answered. Known limit: a signal during the wait ends a process that serves its
+      session itself, which handles none, and a child run can then be orphaned and a review stay
+      unrecorded; the shared wairon handles it (shared_wairon_supervisor.stop) and gives its threads
+      at most 10 seconds.
+    signature: 'exitWhenSettled(bound: duration): async void'
+    returns: async void
+    params:
+      - name: bound
+        type: duration
+        description: >-
+          The longest wait for the child runs and the validations together: a child run's own
+          timeout (10 minutes)
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-25T19:31:40.294Z'
+updatedAt: '2027-01-01T17:23:28.607Z'

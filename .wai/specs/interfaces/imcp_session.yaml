@@ -1,0 +1,87 @@
+id: imcp_session
+name: MCP Session Interface
+description: >-
+  One MCP session's life: open it on its transport in its own scope, follow the client's workspace
+  roots, close it. The session's scope carries its bound root, its session folder and its session
+  id; every reader of one of them reads the scope first, so sessions sharing a process never see
+  each other's. Known limit: a session's tools run on the JS thread the session is served on — its
+  own process, or its project's thread in the shared wairon — and a spec read, a dry run, a write
+  that is rehearsed as one is before it is applied (a moved spec or method, a deletion, a family
+  migration) and a write that waits for a tree lock another process holds (at most about 60 s,
+  src/core/spec-files.ts) run there synchronously (a validation, a family's too, runs on the
+  validation thread, but what sdd_validate_tree adds beside the gate does not: the advisory
+  comparison of the externals with their live producers, and what the family root says about a
+  member validated on its own; nor do the two gates sdd_pack_impact compares), so the other sessions
+  of the same project wait meanwhile. In a process of its own a session holds no other but at the
+  tree lock: that is the price of reading a project once for all its sessions. No other project
+  waits, and the shared wairon's main thread, which answers the relays, never does.
+component: mcp_session
+methods:
+  - name: open
+    description: >-
+      Open the session: bind it to the root and session folder its hello names, so a session opened
+      again after its connection ended is bound where its client works before any request of the
+      client's reaches it; take its session id from the hello; and build its server, its session
+      practice store starting from the hello's practice entries. Answers the session's binding
+      announcement (`project <id> at <root>`, how it resolved and whether a .wai was found). Nothing
+      is connected yet: no frame of the server's reaches the transport before connect, so the shared
+      wairon writes the admission first.
+    signature: >-
+      open(hello: shared_session_hello, transport: mcp_transport, buildServer: mcp_server_factory):
+      async string
+    returns: async string
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: Where the session works, its session id and its practice entries
+      - name: transport
+        type: mcp_transport
+        description: The channel the session's messages travel on
+      - name: buildServer
+        type: mcp_server_factory
+        description: 'How the session''s server is built: the hosting portal''s createMcpServer'
+    effect: lifecycle
+  - name: rescope
+    description: >-
+      Follow the client's workspace: ask the client for its roots and take the binding they give
+      (session_binding_resolver.follow: the first root that holds a spec tree, else the project the
+      session has; the first root naming a folder as the session folder), logging the choice on
+      stderr; a client without the roots capability keeps the binding it has. Run on open and
+      whenever the client reports its roots changed. In the shared wairon the session's relay has
+      read the roots already, and the answer the session gets carries the binding they give; when
+      that is another project, the relay opens the session again on its thread as soon as no request
+      is in flight.
+    signature: 'rescope(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: close
+    description: >-
+      Close the session's server and transport. Never rejects: a failure to close either is caught
+      and ignored, so a caller may close a session fire-and-forget (the supervision closes an older
+      Actor holding the same session id that way). What its tools read stays in the caches of the
+      process or the project thread it ran in.
+    signature: 'close(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+  - name: connect
+    description: >-
+      Connect the opened session's server to its transport so that every message runs inside the
+      session's scope, handed to it in the order the client sent them (calls overlap: one still
+      running holds no later one), then prefer the client's workspace roots (rescope, whose
+      roots/list request is the server's first frame of its own) and follow them whenever they
+      change. A call the client sends after its answer about its roots runs in the project that
+      answer gives, however close behind it arrives; one sent before it, in the project the session
+      had. An answer that comes after the protocol library gave up waiting for it (60 seconds)
+      changes nothing here; the relay of a session of the shared wairon reads it all the same, and
+      opens the session in the project it gives (shared_server_adapter.pump). Called only after the
+      admission is written, on the first connection and on every reconnect, and after the primed
+      stdio transport is set up for a resumed session; it then runs until its transport closes.
+    signature: 'connect(): async void'
+    returns: async void
+    params: []
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-25T19:31:32.127Z'
+updatedAt: '2027-01-01T18:55:15.370Z'

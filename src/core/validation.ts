@@ -8,6 +8,7 @@ import * as validationMemo from './validation-memo.js';
 import * as validationRunner from './validation-gate-runner.js';
 import type { SddRule } from './rules/index.js';
 import * as specValidator from './spec-validator.js';
+import { getHostedLookup, getRequestParentReach } from '../utils/fs.js';
 
 // validator_portal: the write-boundary half of the rule set — judge one
 // component before it is written. The spec validator realizes it in
@@ -234,9 +235,9 @@ export interface ValidationOptions {
    * Validate at FULL strictness: treat every spec as `complete`, so the
    * completeness rules that relax to warnings while draft/design apply as
    * errors. This is the as-complete gate behind `wairon lock`. The flip must
-   * happen INSIDE the validation run — clearLoaderIssues() invalidates the
-   * spec cache, so any status mutation done before calling in is lost to the
-   * rescan (statuses are restored before returning, so the flip is never
+   * happen INSIDE the validation run, on the specs that run judges: the gate
+   * scans afresh, so a status changed before calling in may be lost to that
+   * scan (statuses are restored before returning, so the flip is never
    * observable to later callers).
    */
   treatAllAsComplete?: boolean;
@@ -302,9 +303,9 @@ export function reachModel(options: ValidationOptions): ReachModel {
  * validate yet break the moment it is frozen, so lock must gate on this.
  *
  * The status flip lives inside validateProject (treatAllAsComplete) because
- * validation begins by invalidating the spec cache (clearLoaderIssues), which
- * would discard any objects mutated out here before the rules ever saw them —
- * exactly the silent degradation this wrapper previously suffered from.
+ * validation begins with a fresh scan, which may replace any objects mutated
+ * out here before the rules ever saw them — exactly the silent degradation
+ * this wrapper previously suffered from.
  */
 /**
  * validator_portal.validateAsComplete — the as-complete gate, answered by the
@@ -333,13 +334,39 @@ export function validateAsCompleteAsync(options?: ValidationOptions): Promise<Va
  * validation thread without waiting; a failure is ignored (the page asks again).
  */
 export function warm(options?: ValidationOptions): void {
-  validationRunner.run('as_complete', options).catch(() => undefined);
-  validationRunner.run('owner', options).catch(() => undefined);
+  // The owner's gate is asked for only once the first one answered: a page that asks for the as-complete
+  // gate meanwhile then waits for that run alone. After a failure (a stopped thread) nothing more starts.
+  validationRunner.run('as_complete', options)
+    .then(() => validationRunner.run('owner', options))
+    .catch(() => undefined);
+}
+
+/**
+ * validator_portal.settleBackground — wait until no run of the validation thread
+ * waits or is in flight, at most the bound (ms); whether there was any. For a
+ * process, or a project's thread, that is about to end: a call that waits for a
+ * validation may write once it has its answer.
+ */
+export function settleBackground(bound: number): Promise<boolean> {
+  return validationRunner.settled(bound);
 }
 
 /** validator_portal.stopBackground — stop the validation thread when it runs. */
 export function stopBackground(): Promise<void> {
   return validationRunner.stop();
+}
+
+/**
+ * validator_portal.validateFamilyAsync — the family run, run on the validation
+ * thread so a serving process keeps answering while a family is judged. A
+ * hosted request's reach is a lookup only this thread can answer, so its run
+ * stays here.
+ */
+export async function validateFamilyAsync(options: ValidationOptions): Promise<ValidationResult> {
+  // Steps 1-3: a run without a reach of its own leaves this thread.
+  if (getHostedLookup() === null && getRequestParentReach() === null) return await validationRunner.run('family', options);
+  // Steps 4-5: a hosted request's runs here, within its reach.
+  return familyValidator.run(options);
 }
 
 /**

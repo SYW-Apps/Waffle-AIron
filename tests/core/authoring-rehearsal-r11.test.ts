@@ -67,7 +67,7 @@ function project(plain = false): string {
 }
 
 const snapshot = (root: string): Record<string, string> =>
-  Object.fromEntries(listFilesRecursive(path.join(root, '.wai')).map((f) => [f, fs.readFileSync(f, 'utf8')]));
+  Object.fromEntries(listFilesRecursive(path.join(root, '.wai'), '.yaml').map((f) => [f, fs.readFileSync(f, 'utf8')]));
 
 describe('a dry run move is refused exactly when the move would be', () => {
   it('refuses moving the email sender to a subsystem its abstraction is not published to, dry run or not', () => {

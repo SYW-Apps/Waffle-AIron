@@ -417,7 +417,7 @@ methods:
   - name: approvalVerdict
     description: >-
       Forward to approval_portal.approvalVerdict: what the lock says about the tree, given the
-      approvals the validator computed (each member's own state, drifted or never approved, and the
+      approvals the validator computed (each member's own state, drifted or without a lock, and the
       inputs the build owes).
     signature: 'approvalVerdict(approvals?: list<ProjectApproval>): ApprovalVerdict'
     returns: ApprovalVerdict
@@ -877,4 +877,4 @@ methods:
         description: Write the fold; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-31T19:52:31.384Z'
+updatedAt: '2027-01-01T03:57:40.893Z'
