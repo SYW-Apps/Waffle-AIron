@@ -103,7 +103,9 @@ methods:
         optional: true
       - name: detail
         type: StatusDetail
-        description: summary (the default) or full
+        description: >-
+          summary (the default), review (the last agent review's report and the ledger whole, for a
+          reviewer) or full
         optional: true
   - name: moveMember
     description: >-
@@ -931,4 +933,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-01T23:44:34.024Z'
+updatedAt: '2027-01-02T00:03:33.557Z'

@@ -835,10 +835,11 @@ methods:
           and never reports a settled one anew; and what the lock still needs, each blocking finding
           named, or, when the lock already certifies this identity, that the design is locked (when
           and by whom, an agent's unratified lock naming `wairon lock` to ratify it) and nothing is
-          owed. Whole for detail review and detail full; the summary keeps of it what an author acts
-          on: the verdict, each finding that blocks, how many other findings, checked and unchecked
-          claims the report holds, and of the ledger its open entries with the count of the rest,
-          naming detail review for the whole
+          owed. Whole for detail full; detail review leaves out only the changed fields, which can
+          be very many. The summary keeps what an author acts on, each finding once: the verdict,
+          each finding that blocks (where what the lock still needs does not name it already), how
+          many other findings, checked and unchecked claims the report holds, the open entries of
+          the ledger that do not block and the count of the rest, naming detail review for the whole
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -889,16 +890,16 @@ methods:
       - stepNumber: 17
         description: >-
           Unless detail full was asked for, cut the composed report to its summary (detail review is
-          this summary with the Review section whole): the leading staleness and transaction lines,
-          the approval verdict, one count line per level and subsystem (members as projects), any
-          finding line the report itself carries counted by code, the Externals section when
-          present, the Practices in force section whole (an agent that misses it misses
-          instructions), the Review section without its field lines and without the report's and the
-          ledger's lists, which a session that only starts work has no use for and which were most
-          of the answer on a reviewed project, and one line naming detail full, sdd_search_specs and
-          sdd_validate_tree (status does not validate, so the findings are validate's to list). A
-          report that failed to load is the explanation and is never cut. The whole report stays the
-          CLI's: only this answer is cut
+          this summary with the Review section as step 11 gives it for a reviewer): the leading
+          staleness and transaction lines, the approval verdict, one count line per level and
+          subsystem (members as projects), any finding line the report itself carries counted by
+          code, the Externals section when present, the Practices in force section whole (an agent
+          that misses it misses instructions), the Review section in the short form of step 11,
+          since the lists of a report and a settled ledger are most of the answer on a reviewed
+          project and of no use to a session that only starts work, and one line naming detail full,
+          sdd_search_specs and sdd_validate_tree (status does not validate, so the findings are
+          validate's to list). A report that failed to load is the explanation and is never cut. The
+          whole report stays the CLI's: only this answer is cut
         type: local
       - stepNumber: 18
         description: >-
@@ -1688,4 +1689,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-01T23:44:36.310Z'
+updatedAt: '2027-01-02T00:03:16.167Z'
