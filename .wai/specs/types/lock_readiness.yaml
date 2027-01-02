@@ -89,10 +89,10 @@ methods:
       Whether the review series stopped converging while the latest agent review asks for changes
       (not ready, the series names why it stopped, and the latest agent review's verdict is not
       approved): only a human can say how to go on then, so a wait answers at once, and a hosted
-      wait that ends there did not run out (its answer carries no next)
+      wait that ends there did not run out (its answer carries no message)
     sourcePath: src/models/lock.ts
     symbol: seriesStoppedOnChanges
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2027-01-02T00:03:35.948Z'
+updatedAt: '2027-01-02T00:13:52.003Z'
