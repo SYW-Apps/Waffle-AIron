@@ -513,8 +513,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Write a JSON-RPC error to stdout for each id in flight, saying the shared wairon stopped
-          and to call again; the initialize is not among them
+          Write a JSON-RPC error to stdout for each id in flight, saying that the shared wairon
+          stopped while the call ran, to look first whether a change was done, and then to call
+          again; the initialize is not among them
         type: local
       - stepNumber: 2
         description: Answer the journal cleared of them
@@ -738,4 +739,4 @@ methods:
       bytes and false for an end, at once when stdin already ended.
 status: complete
 createdAt: '2026-12-25T19:32:17.654Z'
-updatedAt: '2027-01-01T17:44:49.518Z'
+updatedAt: '2027-01-02T00:03:25.070Z'

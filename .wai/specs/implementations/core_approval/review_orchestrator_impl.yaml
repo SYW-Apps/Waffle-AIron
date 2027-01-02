@@ -271,7 +271,7 @@ methods:
         description: >-
           Refuse (REVIEW_FINDING_ID), storing nothing: name each such finding (its reference, text
           and id) and that a reviewer sends only the id of a ledger finding it continues, once, as
-          sdd_get_status lists the ledger
+          sdd_get_status with detail review lists the ledger
         type: throw
         error: REVIEW_FINDING_ID
       - stepNumber: 14
@@ -668,4 +668,4 @@ methods:
         outcome: the text in its hosted form
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-24T01:29:26.631Z'
+updatedAt: '2027-01-02T00:03:21.058Z'
