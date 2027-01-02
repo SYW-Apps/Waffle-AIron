@@ -1386,7 +1386,8 @@ methods:
           normal outcome (bounded so the session is never stuck), names the wait and the cap when a
           longer one was cut, and tells the agent to make sure the human has its summary and how to
           approve, then end its turn, calling sdd_lock when the human says it is approved or waiting
-          again while they review; a timeout of 0 answers the readiness alone
+          again while they review; a timeout of 0 answers the readiness alone. Each review in the
+          answer is its summary, without the digest of every spec the store keeps beside it
         type: return
         outcome: the readiness
     symbol: sdd_await_review
@@ -1689,4 +1690,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-02T00:03:16.167Z'
+updatedAt: '2027-01-02T00:13:31.194Z'

@@ -88,8 +88,9 @@ methods:
       subsystems. By default the answer is the summary an agent's context can hold (approval
       verdict, counts per level and subsystem, any finding the report itself carries, what to read
       next — sdd_validate_tree for the findings, since status does not validate); detail review adds
-      the Review section whole (the last agent review's report and the ledger), which a reviewer
-      reads first; detail full answers the whole report.
+      the last agent review's whole report and the whole ledger, which a reviewer reads first, and
+      only detail full lists the changed fields under each changed spec (sdd_get_spec reads one
+      spec); detail full answers the whole report.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -933,4 +934,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-02T00:03:33.557Z'
+updatedAt: '2027-01-02T00:13:40.385Z'

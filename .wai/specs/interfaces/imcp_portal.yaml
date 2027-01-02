@@ -1893,7 +1893,8 @@ methods:
       above it as blocking. A review counts for the design exactly as it stands: any change after it
       needs a new review. The human sees the report, and which session recorded it, beside their
       Approve button, and may ignore a finding there or with `wairon review ignore`, which changes
-      the verdict without a new review; the next reviewer reads it in sdd_get_status.
+      the verdict without a new review; the next reviewer reads it in sdd_get_status with detail
+      review.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -2020,4 +2021,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-02T00:03:30.931Z'
+updatedAt: '2027-01-02T00:13:35.200Z'
