@@ -86,12 +86,6 @@ function projectSelector(req: IncomingMessage): string | null {
 
 // ── Data-plane audit (steps 12–17 of handleRequest) ─────────────────────────
 
-/** Whether a JSON-RPC body, one message or a batch, calls this tool. */
-function callsTool(body: unknown, tool: string): boolean {
-  return (Array.isArray(body) ? body : [body]).some((msg) => (msg as { method?: unknown } | null)?.method === 'tools/call'
-    && (msg as { params?: { name?: unknown } }).params?.name === tool);
-}
-
 /**
  * The redacted audit target of a handled JSON-RPC message: the tool name for a
  * `tools/call`, otherwise the bare JSON-RPC method. Returns undefined when the
@@ -1085,13 +1079,14 @@ export async function handleMcpRequest(
 
     // Steps 35-36: the status shows the lock readiness, judged under the settings this instance holds for
     // the project (the local development server's are the checkout's own, which the status reads itself).
-    // A readiness that cannot be read is the status' own to explain.
+    // Settings that cannot be read are said to be so, as the wait and the lock refuse on them.
     let settings: LockReadiness['settings'] | undefined;
-    if (cfg.devMode !== true && callsTool(body, 'sdd_get_status')) {
-      try { settings = (await readiness(cfg, cred, projectId)).settings; } catch { /* said by the status itself */ }
+    let unread: string | undefined;
+    if (cfg.devMode !== true && toolCall(body)?.name === 'sdd_get_status') {
+      try { settings = (await readiness(cfg, cred, projectId)).settings; } catch (e) { unread = e instanceof Error ? e.message : String(e); }
     }
     // Steps 37-38: every other tool dispatches into a fresh scoped MCP server.
-    const server = createScopedServer(cfg.devMode === true, settings);
+    const server = createScopedServer(cfg.devMode === true, settings, unread);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

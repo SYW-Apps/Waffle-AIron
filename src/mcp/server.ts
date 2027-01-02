@@ -1543,7 +1543,8 @@ function seriesLines(series: SeriesState | undefined, whole: boolean, blocking: 
 }
 
 /** The Review section of the status: `summary` in short, `review` with the report and the ledger whole, `full` with each changed spec's fields too (very many on a large change). */
-export function reviewSection(detail: StatusDetail = 'full', settings?: ApprovalSettings): string {
+export function reviewSection(detail: StatusDetail = 'full', settings?: ApprovalSettings, unread?: string): string {
+  if (unread !== undefined) return `\nReview: not shown, since the approval settings this instance holds for the project could not be read (${unread}).\n`;
   const withFields = detail === 'full';
   const whole = detail !== 'summary';
   try {
@@ -2566,6 +2567,8 @@ export interface McpServerOptions {
    * family root and the machine, as everywhere locally.
    */
   approvalSettings?: ApprovalSettings;
+  /** Why the settings the builder holds could not be read: the status then says so instead of a review state judged under others. */
+  approvalSettingsUnread?: string;
 }
 
 /**
@@ -4526,7 +4529,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked, options.approvalSettings), version: report.validatorVersion, failed: report.failed === true });
+        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked, options.approvalSettings, options.approvalSettingsUnread), version: report.validatorVersion, failed: report.failed === true });
         // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
         const text = options.hostedTools && !options.localDev ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });

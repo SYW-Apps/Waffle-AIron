@@ -116,6 +116,12 @@ describe('hosted sdd_get_status — the hosted ways to approve and lock', () => 
     expect(status).toContain('Round owed: a delta round');
     expect(status).toContain('the core holds nothing');
     expect(status).toContain('Ledger (1;');
+    // A policy that cannot be read is said, never answered with other settings.
+    fs.writeFileSync(path.join(dataDir, 'approval-policy.json'), '{ not json');
+    const broken = text(await post(call('sdd_get_status', {}), token));
+    expect(broken).toMatch(/Review: not shown, since the approval settings this instance holds for the project could not be read \(.*approval-policy\.json/);
+    expect(broken).not.toContain('agent review off');
+    expect(broken).toContain('[Subsystem]');
   }, 60_000);
 
   it('a hosted sdd_await_review that runs out unapproved answers the readiness with the next step beside it; a read of 0 answers the readiness alone', async () => {
