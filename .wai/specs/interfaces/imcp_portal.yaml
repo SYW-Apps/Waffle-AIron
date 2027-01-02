@@ -250,8 +250,11 @@ methods:
       writes are refused because its schemas changed — so the first call of a session surfaces it
       before anything is written; an unfinished family-migration transaction under the bound root
       leads likewise, one notice line each, pointing at `wairon doctor --fix`. Both leads are kept
-      in the summary. The summary is cut in this layer: the CLI's wairon status and every other
-      reader of the status report keep the whole report.
+      in the summary. The summary is cut in this layer: the CLI's wairon status over a local tree
+      and every other reader of the status report keep the whole report (attached to a hosted
+      project, wairon status prints this tool's summary). On a hosted project the Review section is
+      judged under the settings the instance holds for it, as sdd_await_review and the lock judge
+      it.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -2021,4 +2024,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-02T00:13:35.200Z'
+updatedAt: '2027-01-02T00:33:17.988Z'
