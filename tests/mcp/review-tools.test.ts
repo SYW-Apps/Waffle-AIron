@@ -795,6 +795,11 @@ describe('approval tools', () => {
         expect(whole).toContain('Ledger (1;');
         expect(whole).toContain('- R1.1 [open] (error) dom/worker, rounds 1-2: worker is still too wide');
         expect(whole).toContain('This is the summary');
+        // With agent review off nothing of a review blocks, whatever it found.
+        portal.configureApproval('project', { agentReview: false });
+        const off = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+        expect(off).not.toContain('Blocking');
+        expect(off).toContain('1 finding(s) that do not block');
       } finally { await client.close(); }
     });
 

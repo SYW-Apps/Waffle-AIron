@@ -134,7 +134,7 @@ import { ProjectThreadPortal } from './shared/thread-portal.js';
 import { handleConnection } from './shared/listener.js';
 import type { McpServerFactory, ProjectThreadData, RelayJournal, SharedSessionHello } from './shared/types.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
-import type { FindingSeverity, MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
+import type { ApprovalSettings, FindingSeverity, MemberCreation, OriginReport, ReviewReport, SeriesState } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
 import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
 import type { ExportUse } from '../models/exports.js';
@@ -1173,13 +1173,13 @@ const specWriteReceiptOutput = {
  * receipt itself beside it. One list feeds both channels, so the prose can never
  * report a notice the data omits.
  */
-function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResult {
+function writeReceipt(sentence: string, receipt: SpecWriteReceipt, said?: string): CallToolResult {
   const warningBlock = receipt.warnings.length ? `\n\nWARNING:\n- ${receipt.warnings.join('\n- ')}` : '';
   const noticeBlock = receipt.notices.length ? `\n\nNOTICE:\n- ${receipt.notices.join('\n- ')}` : '';
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt, writeMessage(receipt));
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt, writeMessage(receipt, undefined, said ? [said] : []));
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1493,13 +1493,13 @@ const reviewReportSchema = z.object({
   codeNotExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids the change touches whose code you did not read'),
 });
 
-/** The latest agent review's report: whole, or, in the summary, each finding that blocks and how much else it holds. */
-function reportLines(report: ReviewReport | undefined, whole: boolean, gate: FindingSeverity, missing: readonly string[]): string[] {
+/** The latest agent review's report: whole, or, in the summary, each finding that blocks (none with agent review off: no gate) and how much else it holds. */
+function reportLines(report: ReviewReport | undefined, whole: boolean, gate: FindingSeverity | null, missing: readonly string[]): string[] {
   if (!report) return [];
   const lines: string[] = [];
   const indent = '  ';
   if (!whole) {
-    const blocking = report.findings.map((f, i) => ({ f, i })).filter(({ f }) => findingBlocks(f, gate));
+    const blocking = report.findings.map((f, i) => ({ f, i })).filter(({ f }) => gate !== null && findingBlocks(f, gate));
     // Each once: what the lock still needs, below, names the blocking findings of the design as it stands.
     const named = blocking.every(({ f }) => missing.some((m) => m.includes(f.text)));
     if (blocking.length > 0 && named) lines.push(`${indent}Blocking: ${blocking.length}, named below in what the lock still needs.`);
@@ -1543,14 +1543,14 @@ function seriesLines(series: SeriesState | undefined, whole: boolean, blocking: 
 }
 
 /** The Review section of the status: `summary` in short, `review` with the report and the ledger whole, `full` with each changed spec's fields too (very many on a large change). */
-export function reviewSection(detail: StatusDetail = 'full'): string {
+export function reviewSection(detail: StatusDetail = 'full', settings?: ApprovalSettings): string {
   const withFields = detail === 'full';
   const whole = detail !== 'summary';
   try {
     const config = loadProjectConfig();
     const id = config ? effectiveProjectId(config) : null;
     const stateId = currentApprovalId();
-    const readiness = lockReadiness(stateId);
+    const readiness = lockReadiness(stateId, undefined, undefined, settings);
     const since = changedSinceReview();
     const s = readiness.settings;
     const lines = [
@@ -1586,7 +1586,7 @@ export function reviewSection(detail: StatusDetail = 'full'): string {
       const round = review.round !== undefined ? `, round ${review.round}${review.kind ? ` (${review.kind})` : ''}` : '';
       lines.push(`- Agent review: ${review.verdict} (derived against the review gate ${s.reviewGate}) by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${round}${moved}`);
       // What the lock still needs is printed below only while the design is not locked.
-      lines.push(...reportLines(review.report, whole, s.reviewGate, readiness.locked ? [] : readiness.missing));
+      lines.push(...reportLines(review.report, whole, s.agentReview ? s.reviewGate : null, readiness.locked ? [] : readiness.missing));
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
     }
@@ -2560,6 +2560,12 @@ export interface McpServerOptions {
    * it) had picked: the server's session practice store starts from them instead of empty.
    */
   practices?: string[];
+  /**
+   * The approval settings in force for the bound project, where whoever builds the server holds them: a
+   * hosted instance keeps its projects' settings itself. Omitted, they are read from the project, its
+   * family root and the machine, as everywhere locally.
+   */
+  approvalSettings?: ApprovalSettings;
 }
 
 /**
@@ -3571,6 +3577,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         return writeReceipt(
           `Successfully ${receipt.replacedExisting ? 're-authored' : 'added'} L2 Component Spec "${name}" (${id}, ${componentType}).${inferred}`,
           receipt,
+          inferred.trim(),
         );
       } catch (e) {
         return errMessage(e);
@@ -4519,7 +4526,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked), version: report.validatorVersion, failed: report.failed === true });
+        const cut = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked, options.approvalSettings), version: report.validatorVersion, failed: report.failed === true });
         // Step 18: on the hosted data plane, the hosted ways to approve and lock in place of the local CLI's.
         const text = options.hostedTools && !options.localDev ? hostedRoutes(cut) : cut;
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });

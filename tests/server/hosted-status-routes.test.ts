@@ -97,6 +97,27 @@ describe('hosted sdd_get_status — the hosted ways to approve and lock', () => 
     }
   }, 60_000);
 
+  it('shows the review state under the settings the instance holds for the project, as the hosted wait does', async () => {
+    allow(dataDir, 'u-author', 'project:read', 'project', 'demo');
+    allow(dataDir, 'u-author', 'project:write', 'project', 'demo');
+    const token = mintUserToken(dataDir, { id: 'author', userId: 'u-author', projects: ['demo'] });
+    await post(call('sdd_initialize_system', { name: 'demo', vision: 'a demo system' }), token);
+    await post(call('sdd_add_subsystem', { id: 'core', name: 'Core', description: 'the core' }), token);
+    // Set on the instance, for this project: nothing in its tree, and nothing on this machine, says so.
+    fs.writeFileSync(path.join(dataDir, 'approval-policy.json'), JSON.stringify({ projects: { demo: { agentReview: true, reviewRounds: 3 } } }));
+    const finding = { ref: 'core', text: 'the core holds nothing', severity: 'error', origin: 'new' };
+    const reviewed = await post(call('sdd_review', { report: { findings: [finding], checked: [{ ref: 'core', claim: 'it is there', evidence: 'the spec' }], unchecked: [] } }), token);
+    expect(reviewed.result?.isError, text(reviewed)).not.toBe(true);
+    const waited = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 0 }), token))) as { series: { next: string; ledger: unknown[] } };
+    expect(waited.series).toMatchObject({ next: 'delta', ledger: [expect.anything()] });
+    const status = text(await post(call('sdd_get_status', { detail: 'review' }), token));
+    expect(status).toContain('agent review on');
+    expect(status).toContain('review round cap 3');
+    expect(status).toContain('Round owed: a delta round');
+    expect(status).toContain('the core holds nothing');
+    expect(status).toContain('Ledger (1;');
+  }, 60_000);
+
   it('a hosted sdd_await_review that runs out unapproved answers the readiness with the next step beside it; a read of 0 answers the readiness alone', async () => {
     allow(dataDir, 'u-author', 'project:read', 'project', 'demo');
     allow(dataDir, 'u-author', 'project:write', 'project', 'demo');

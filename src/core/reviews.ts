@@ -983,7 +983,7 @@ export class ReviewOrchestrator {
   ): string[] {
     // A stop wins: while the latest agent review asks for changes, the human decides how to go on.
     const stopSentence = series?.stopped !== undefined && latest?.verdict !== 'approved'
-      ? [`The review series stopped converging: ${series.stopped}. Do not start another reviewer: bring the ledger (sdd_get_status, `
+      ? [`The review series stopped converging: ${series.stopped}. Do not start another reviewer: bring the ledger (sdd_get_status with detail: review, `
         + '`wairon review` or the dev page) to the human, who decides how to go on: more rounds, fixing chosen findings, ignoring the rest and approving, or checking chosen findings by hand.']
       : [];
     const owed = series?.next === 'delta'
