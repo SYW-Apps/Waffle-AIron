@@ -4471,7 +4471,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       inputSchema: {
         subsystem: z.string().optional().describe('Only show status for the specified subsystem'),
         recursive: z.boolean().optional().describe('Whether to descend into the members this project declares (default: true)'),
-        detail: z.enum(['summary', 'review', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, what blocks the lock, what to read next (sdd_validate_tree for the findings). review: the summary with the last agent review\'s whole report and ledger, which a reviewer reads first. full: the whole report, as `wairon status` prints it'),
+        detail: z.enum(['summary', 'review', 'full']).optional().describe('summary (default): approval, counts per level and subsystem, what blocks the lock, what to read next (sdd_validate_tree for the findings). review: the summary with the last agent review\'s whole report and ledger, which a reviewer reads first. full: the whole report, as `wairon status` prints it over a local tree'),
       },
       outputSchema: getStatusOutput,
     },
