@@ -4,7 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache } from '../../src/core/specs.js';
-import { approveDesign } from '../../src/core/reviews.js';
+import { approveDesign, recordAgentReview } from '../../src/core/reviews.js';
+import { configureApproval } from '../../src/core/index.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import { reviewSection } from '../../src/mcp/server.js';
 import { writeLockRecord } from '../../src/core/lockfile.js';
@@ -86,6 +87,27 @@ describe('reviewSection field lines', () => {
     const text = reviewSection('summary');
     expect(text).toContain('- Locked: this design is locked, 2026-09-12T08:00:00Z by locker; no review or approval is owed for it.');
     expect(text).not.toContain('The lock still needs');
+  });
+
+  it('still names a blocking finding once a human locked over it', () => {
+    fixture();
+    configureApproval('project', { agentReview: true });
+    const id = computeApprovalId();
+    recordAgentReview(`${id.algorithm}:${id.digest}`, 'reviewer', 'sess-1', {
+      findings: [{ ref: 'dom/worker', text: 'the worker loses writes', severity: 'error', origin: 'new' }],
+      checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }], unchecked: [],
+    });
+    expect(reviewSection('summary')).toContain('Blocking: 1, named below in what the lock still needs.');
+    writeLockRecord({
+      stateId: computeApprovalId(), lockedAt: new Date(Date.now() + 1000).toISOString(), lockedBy: { id: 'robin', source: 'git' },
+      validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
+      specs: captureApprovedSpecs(), format: 4, parts: {},
+    });
+    invalidateSpecCache();
+    const text = reviewSection('summary');
+    expect(text).toContain('- Locked:');
+    expect(text).not.toContain('named below');
+    expect(text.split('the worker loses writes')).toHaveLength(2);
   });
 
   it('counts the allows with evidence and without, and says nothing when there are none', () => {
