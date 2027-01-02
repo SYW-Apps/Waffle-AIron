@@ -14,10 +14,12 @@ values:
       entries, the round owed, what the lock needs), and what to read next — sdd_validate_tree for
       the findings
   - name: full
-    description: The whole report, as the CLI's wairon status prints it
+    description: >-
+      The whole report, as the CLI's wairon status prints it over a local tree, with the changed
+      fields under each changed spec
   - name: review
     description: >-
       The summary with the last agent review's report (every finding, every claim checked with its
       evidence, every one left unchecked) and every ledger entry. What a reviewer reads first
 createdAt: '2026-10-25T19:07:13.593Z'
-updatedAt: '2027-01-02T00:03:36.359Z'
+updatedAt: '2027-01-02T00:47:22.537Z'
