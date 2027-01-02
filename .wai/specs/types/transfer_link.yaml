@@ -1,0 +1,37 @@
+kind: value-object
+id: transfer_link
+name: TransferLink
+description: >-
+  How a caller redeems a transfer link: a path on the same server the MCP client is connected to,
+  with no credential. Answered by the export and import tools; the token appears only here, once.
+subsystem: sdd_host
+fields:
+  - name: path
+    type: string
+    description: /transfer/<token>
+    optional: false
+  - name: method
+    type: string
+    description: GET for a download, PUT for an upload
+    optional: false
+  - name: contentType
+    type: string
+    description: application/zip
+    optional: false
+  - name: expiresAt
+    type: datetime
+    optional: false
+  - name: maxBytes
+    type: int
+    description: 'upload only: the largest body the server accepts'
+    optional: true
+  - name: howTo
+    type: string
+    description: >-
+      A curl line that redeems the link, with a placeholder for the server's address and, for an
+      upload, the archive file
+    optional: false
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T18:35:22.628Z'
+updatedAt: '2026-12-14T18:35:22.981Z'

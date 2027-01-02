@@ -1,0 +1,24 @@
+kind: enum
+id: review_round_kind
+name: ReviewRoundKind
+description: >-
+  What one agent review round of a review series reads: the whole change cold, only what moved since
+  the round before it, or the whole change once more after a clean delta round.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/reviews.ts
+values:
+  - name: full
+    description: 'The first round of a series: the reviewer reads the whole change against its baseline'
+  - name: delta
+    description: >-
+      A later round: the reviewer reads the ledger and the specs changed since the round before,
+      checks each open finding was fixed and what the fixes reach, and leaves settled parts the
+      change does not touch
+  - name: sweep
+    description: >-
+      Owed after a delta round that approved: the reviewer reads the whole change cold once more, so
+      a hole a fix opened outside the delta is caught before the lock
+createdAt: '2026-12-21T21:18:18.249Z'
+updatedAt: '2026-12-21T21:18:18.995Z'

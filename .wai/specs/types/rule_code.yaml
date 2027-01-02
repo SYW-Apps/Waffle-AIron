@@ -30,7 +30,43 @@ fields:
       says the design is illegal rather than unfinished and is never carryable. Naming an
       uncarryable code in the register is UNCARRYABLE_FINDING, an error.
     optional: true
+  - name: recodedFrom
+    type: list<rule_recode>
+    description: >-
+      The recode transitions that end at this code: each names the code its findings were reported
+      under before, and the version that moved them. A finding's `at` is stable across a declared
+      recode (the findings contract), so the lint-allows audit and `wairon doctor --fix` retarget an
+      allow of the old code to this one at the same site, keeping its reason. Only declared
+      transitions are paired.
+    optional: true
+  - name: unjudgedBy
+    type: list<string>
+    description: >-
+      The codes whose finding at the same spec and site means this code could not be judged there —
+      a type position that does not parse cannot be judged neutral (TYPE_NOT_NEUTRAL is unjudged by
+      TYPE_EXPRESSION_INVALID). An allow of this code at such a site is unjudged, not unused: the
+      lint-allows audit reports it as UNJUDGED_LINT_ALLOW, a notice, and never advises removing it.
+    optional: true
+  - name: measures
+    type: list<rule_measure>
+    description: >-
+      The measures this code's findings carry, which a lint allow's `while` may name as the proof of
+      a shortcut (lint_allow.while). A code that declares none takes no `while`. Declared only where
+      a measured condition can make a shortcut's reason true: a shortcut a rule asks to be proven,
+      never an error, which no allow covers.
+    optional: true
+  - name: judgedFromNarratives
+    type: bool
+    description: >-
+      This code is judged only from implementation narratives (L5 steps): REMOVABLE_FORWARDER and
+      FACADE_FORWARDING read a method's one call and return, INCOHESIVE_METHODS the calls each
+      method makes; a rule sets it on every code it judges that way. On a component, contract or
+      implementation whose component has no implementation with narrative steps there is nothing to
+      judge, so the lint-allows audit reports an allow of it there as UNJUDGED_LINT_ALLOW, a notice
+      to keep, not as unused. A design cut back to its contracts (a clone at depth interfaces, an
+      implementation not written yet) keeps the decision for when the narratives return.
+    optional: true
 methods: []
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:56:14.460Z'
-updatedAt: '2026-10-04T23:39:47.166Z'
+updatedAt: '2026-12-12T14:05:17.100Z'

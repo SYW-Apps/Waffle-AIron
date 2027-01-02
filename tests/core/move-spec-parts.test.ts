@@ -16,6 +16,9 @@ import {
 } from '../../src/models/index.js';
 import { bareFrom, isolateGlobals, tempDir as tempDirIn } from '../helpers/stage8-family.js';
 
+// Git-backed fixtures (bare repositories, pins): slow under a loaded full suite.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+
 // ---------------------------------------------------------------------------
 // sdd_move_spec into and out of a part. A part's subsystems are the declaring
 // project's own, named by their local ids, so a component, a type or a type
@@ -322,11 +325,11 @@ describe('a move between two homes writes the destination before removing the so
     const { root } = clinic('sibling');
     bind(root);
     const copy = rehearsalCopy();
-    const holder = path.dirname(copy);
-    expect(path.basename(holder)).toBe('up');
-    expect(fs.existsSync(path.join(path.dirname(holder), 'up', 'scheduling', '.wai'))).toBe(true);
+    // The part lies beside the copied root, as it lies beside the real one, in one folder of the temporary folder.
+    expect(path.relative(os.tmpdir(), copy).startsWith('wairon-rehearsal-')).toBe(true);
+    expect(fs.existsSync(path.join(path.dirname(copy), 'scheduling', '.wai'))).toBe(true);
     discardRehearsal(copy);
-    expect(fs.existsSync(path.dirname(holder))).toBe(false);
+    expect(fs.existsSync(path.join(os.tmpdir(), path.relative(os.tmpdir(), copy).split(path.sep)[0]))).toBe(false);
   });
 });
 

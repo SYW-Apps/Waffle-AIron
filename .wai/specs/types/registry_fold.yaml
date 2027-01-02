@@ -1,0 +1,37 @@
+kind: value-object
+id: registry_fold
+name: RegistryFold
+description: >-
+  The plan, or the result, of folding every write-path Registry of a project's own tree into its
+  Store: the Registries folded and the ones refused, each with why. Empty when the tree holds no
+  write-path Registry.
+status: draft
+fields:
+  - name: applied
+    type: bool
+    description: True when the fold was written; false for a plan
+    optional: false
+  - name: folded
+    type: list<folded_registry>
+    description: >-
+      Each Registry folded (or, in a plan, that would be), in id order. Each is a design change: the
+      approval of every spec it touches re-opens and the human re-locks
+    optional: false
+  - name: refused
+    type: list<string>
+    description: >-
+      Each write-path Registry left as it is, as "<registry>: <why>": no single Store to fold into;
+      members it owns; a component field the fold does not merge; an owner that would come to own a
+      Store another owner holds, or a standalone Store a component outside the owner depends on; a
+      Store in another subsystem; a dependency a Store may not hold; a contract implementing an
+      abstraction; an implementation carrying bindings, a router or settingBindings; two of its
+      contracts declaring one method name; a method name the Store already declares; a different
+      setting under one of its setting names on the Store (each, in a plan, read from the tree the
+      earlier planned folds leave); a move the method mover refused; or a write that failed — then
+      with how many files (spec files and the project configuration) were put back as they stood
+      before its fold. Each stays REGISTRY_WRITE_PATH until its author resolves it
+    optional: false
+methods: []
+sourcePath: src/core/registry-fold.ts
+createdAt: '2026-12-23T20:18:21.710Z'
+updatedAt: '2026-12-23T23:26:27.619Z'

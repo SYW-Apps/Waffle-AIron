@@ -1,0 +1,216 @@
+id: project_index_impl
+name: Project Index Implementation
+description: >-
+  Read path over the project store's backing file: listings and the authorization-narrowed root
+  resolution.
+contract: iproject_index
+sourcePath: src/server/projects.ts
+injectedParams:
+  - dataDir
+methods:
+  - name: resolveRoot
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the authorized binding for the selector — the same narrowing rules: a selector
+          never widens scope, a wildcard or multi-project caller must name a project, and an
+          unknown, inactive or out-of-scope project resolves to nothing
+        type: call
+        targetComponent: project_index
+        targetMethod: resolveBinding
+      - stepNumber: 2
+        description: Return the binding's root path, or null when nothing resolved (no existence leak)
+        type: return
+        outcome: root path or null
+    intent: >-
+      Given an authenticated principal and an optional selector, returns the isolated root path of
+      the target project: the sole authorized project when the token scopes exactly one, or the
+      selector only when it lies within the principal's authorized set. Returns null for any project
+      outside that set — the selector can never widen scope.
+    symbol: indexResolveRoot
+  - name: list
+    narrative: []
+    intent: >-
+      Loads the persisted set and returns every hosted-project record, each member record carrying
+      its derived rootPath (its family root's root joined with the memberPath chain).
+    calls:
+      - project_store.read
+    symbol: listProjectRecords
+  - name: existingRoot
+    narrative: []
+    intent: >-
+      Refuses a malformed id with null, then loads the persisted set and returns the record's root:
+      a family root's persisted rootPath, or for a member record its family root's rootPath joined
+      with each memberPath down the parent chain (null when the chain is broken); null when no
+      record holds the id.
+    calls:
+      - project_store.read
+    symbol: existingProjectRoot
+  - name: resolveBinding
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Fix the target: the explicit selector, or the principal's single narrowing entry when it
+          holds exactly one non-wildcard entry; a wildcard or multi-entry principal naming no
+          selector gets null. A member-qualified form ('projectId::alias') names no record and
+          resolves to null
+        type: local
+      - stepNumber: 2
+        description: >-
+          Authorize by the project chain: the target record is covered iff the principal holds '*',
+          an entry equal to its id, or an entry naming a record the target descends from through
+          parentProjectId - a token for a project reaches its members, as a grant does. Uncovered is
+          null with no existence leak
+        type: local
+      - stepNumber: 3
+        label: hop
+        description: >-
+          Look the alias up among the current root's member declarations (project.yaml `members`)
+          and resolve its directory within the current root through the containment guard; an alias
+          that declares no member is null — never the family root, never an internal subsystem
+        type: call
+        targetComponent: project_tree_store
+        targetMethod: containedPath
+      - stepNumber: 4
+        label: authorize
+        description: >-
+          Authorize by the project chain: the target record is covered iff the principal holds '*',
+          an entry equal to its id, or an entry naming a record the target descends from through
+          parentProjectId (an entry that is itself a deprecated qualifier is mapped to its record
+          the same way first) — a token for a project reaches its members, as a grant does.
+          Uncovered is null with no existence leak
+        type: local
+      - stepNumber: 5
+        description: Is the target a member record?
+        type: branch
+        condition: the record carries parentProjectId
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Read the project configuration at the derived root and require its id to be the record's;
+          a mismatch (the member moved, or another project sits there) is null
+        type: call
+        targetComponent: project_tree_store
+        targetMethod: configAt
+      - stepNumber: 7
+        label: bind
+        description: 'Return the binding: the bound root, the record''s own id and its family root id'
+        type: return
+        outcome: ProjectBinding or null
+    symbol: indexResolveBinding
+  - name: family
+    narrative: []
+    intent: >-
+      Loads the persisted set, climbs parentProjectId from the given record to its family root, then
+      collects the family root followed by every record whose parent chain reaches it, depth-first
+      in the order the parents declare them, each member with its derived rootPath. Returns [] for
+      an unknown id. Reads no project file.
+    calls:
+      - project_store.read
+    symbol: listFamilyRecords
+  - name: declaredMembers
+    narrative: []
+    intent: >-
+      Loads the persisted set and the family root record, then walks the family on disk from its
+      root: for each root, reads its project configuration and follows every `members` entry with a
+      contained source through the containment guard, reads the member's own project id from its
+      project.yaml, and recurses into it. Stage 8: a `hosted:` member is its own top-level record
+      and is not followed; a `../` or git source is never read on a hosted instance and is answered
+      unreadable with that reason; a member whose content is a PART (no id, no L0, no lock) gets no
+      record - a record it held as a project is answered `retire` ("part of <parent>"), and the walk
+      does not recurse into it. Each project member is answered as the record it should hold - id,
+      parentProjectId the declaring project's id, memberPath as declared - with the member-qualified
+      selector that bound it before stage 7 (the form the member upgrade finds in stored tokens) and
+      its action against the stored records: register when no record holds the id, relocate when one
+      does with another parent or path, rename when a record of another id holds this parent and
+      path, return when the record agreeing with it is disabled (it left the family, or was retired
+      as a part, and is declared again as a project), unchanged when it agrees and is active,
+      unreadable when its declaration, directory or project.yaml cannot be followed or read (never
+      skipped), with the reason: the declaration's own problem, a path escaping its parent, a
+      missing directory, a project.yaml that cannot be read or fails its schema, or no valid project
+      id. Writes nothing.
+    calls:
+      - project_store.read
+      - project_tree_store.rawConfig
+      - project_tree_store.configAt
+      - project_tree_store.containedPath
+      - project_tree_store.exists
+    symbol: planMemberRecords
+  - name: repositoryScope
+    narrative: []
+    intent: >-
+      Loads the persisted set, climbs from the record to its family root and answers the family
+      root's id and root as the repository, with the record's own pathspec: '.wai/' for a family
+      root, the memberPath chain joined with forward slashes plus '/.wai/' for a member. Null for an
+      unknown id or a broken parent chain.
+    calls:
+      - project_store.read
+    symbol: projectRepositoryScope
+  - name: isRetiredPart
+    narrative: []
+    intent: >-
+      True when the record is disabled, names a parent, and its folder exists and holds no project
+      content (no `.wai/specs/.index.yaml`, no `.wai/lock.json`, no id in its `.wai/project.yaml`):
+      a member retired as a part by a demote (stage 8). Any other record — active, top-level, or one
+      whose folder still holds a project — is false. Reads the folder; writes nothing.
+    calls:
+      - project_tree_store.exists
+      - project_tree_store.rawConfig
+  - name: declaredSubsystems
+    narrative: []
+    intent: >-
+      Loads the persisted set and derives the record's root (null when the id holds no record or its
+      root is missing on disk), then reads the subsystem specs of the tree at that root, bound for
+      the read, through the project tree store — a part's subsystems are read as the root's own —
+      and answers each subsystem's local id (a key's namespace stripped). Writes nothing.
+    calls:
+      - project_store.read
+      - project_tree_store.exists
+      - project_tree_store.subsystemsAt
+    symbol: declaredSubsystemIds
+  - name: partSubsystems
+    narrative: []
+    intent: >-
+      Loads the persisted set and derives the record's root (null when it holds no record or its
+      root is missing), reads the member declarations in its project.yaml and finds the contained
+      member declared under the alias (null when none), resolves the part's folder through the
+      containment guard, and reads the subsystem specs in that folder, bound for the read, through
+      the project tree store, answering each one's local id. Writes nothing.
+    calls:
+      - project_store.read
+      - project_tree_store.rawConfig
+      - project_tree_store.containedPath
+      - project_tree_store.exists
+      - project_tree_store.subsystemsAt
+    symbol: partSubsystemIds
+  - name: admitNarrowing
+    narrative: []
+    intent: >-
+      Answers '*' as it is; refuses an entry that is neither '*' nor a project id, a
+      member-qualified entry ('projectId::alias') included, naming the member's record id as the
+      form to use; otherwise loads the persisted set and refuses a project id no record has. Answers
+      the record id to store.
+    calls:
+      - project_store.read
+    symbol: assertMintableNarrowingEntry
+  - name: stageFolder
+    narrative: []
+    intent: >-
+      Loads the persisted set, resolves each active record's root as existingRoot does (a member's
+      down its parent chain), and returns <data directory>/stages/<id>/ of the record whose resolved
+      root equals the given root; null when none does.
+    calls:
+      - project_store.read
+    symbol: recordStageFolder
+  - name: checkpointFolder
+    narrative: []
+    intent: >-
+      Loads the persisted set, resolves each active record's root as existingRoot does (a member's
+      down its parent chain), and returns <data directory>/checkpoints/<id>/ of the record whose
+      resolved root equals the given root; null when none does.
+    calls:
+      - project_store.read
+    symbol: recordCheckpointFolder
+status: complete
+createdAt: '2026-07-19T09:00:19.960Z'
+updatedAt: '2026-12-23T18:44:32.019Z'

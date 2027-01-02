@@ -5,7 +5,7 @@ description: >-
   A registered hosted project: maps a project id to its .wai/ root. This is the isolation unit for
   request scoping, permissions, audit, approval and git binding. Since stage 7 a family's members
   are records too: a member record carries parentProjectId and memberPath and is a project for every
-  hosted operation — its own audit, approval page, status, lock requests and data-plane binding.
+  hosted operation — its own audit, review page, approval settings, status and data-plane binding.
   Projects nest like organization units: a member's permission chain is its own project scope, then
   its parent's, up to its family root, then the family root's unit placements, then the instance —
   so access to a project reaches all its members transitively, and the most specific setting wins
@@ -103,4 +103,4 @@ methods:
     symbol: invalidProjectIdProblem
 sourcePath: src/server/types.ts
 createdAt: '2026-07-04T12:44:18.571Z'
-updatedAt: '2026-10-24T11:34:19.306Z'
+updatedAt: '2026-12-03T20:13:30.488Z'

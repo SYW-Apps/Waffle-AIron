@@ -1,0 +1,23 @@
+kind: value-object
+id: stage_version_bundle
+name: StageVersionBundle
+description: >-
+  One version as `wairon stage export` writes it to a file and `wairon stage import` reads it back:
+  the version's record and its design archive together, so a pruned version can be put back into its
+  stage folder.
+subsystem: sdd_core
+fields:
+  - name: version
+    type: StageVersion
+    description: The version's record
+    optional: false
+  - name: archive
+    type: bytes
+    description: >-
+      The version's design archive (.waitree bytes): specs, catalogue, project.yaml, lock record,
+      inputs.lock.yaml and pinned snapshots
+    optional: false
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:32:10.081Z'
+updatedAt: '2026-12-18T10:32:10.646Z'

@@ -84,9 +84,11 @@ Within the brief, three choices were made:
    is `read`, with the Supervisor registering each started Actor through a
    lifecycle call, the caller depending on that Registry and the Actor is
    supervised reach, and the Supervisor's calls pass `SUPERVISOR_WRITE_SHORTCUT`.
-   A standalone Registry still needs a Store to write to
-   (`REGISTRY_WITHOUT_STORE`, a warning) — give the handles a Store, or wrap both
-   in a Repository the Supervisor keeps through lifecycle calls.
+   Since 7.0 the Registry holds the handles itself and writes to no Store: one
+   that writes a Store is `REGISTRY_WRITE_PATH` (an error, kept or not — `wairon
+   doctor --fix` folds it into that Store), a Repository owning a kept Registry is
+   `REPOSITORY_CONTAINMENT`, and a standalone Registry no Supervisor keeps is
+   `REGISTRY_UNSUPERVISED` (a warning, recoded from `REGISTRY_WITHOUT_STORE`).
 2. **A component that spawns and owns Actors is typed Orchestrator but is a
    fused Supervisor and workflow.** It depends on the Actor with no Supervisor
    anywhere: `ACTOR_REACHED_WITHOUT_SUPERVISOR`, whose remedy says to give the

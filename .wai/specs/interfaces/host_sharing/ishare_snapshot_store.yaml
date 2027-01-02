@@ -1,0 +1,40 @@
+id: ishare_snapshot_store
+name: Share Snapshot Store Interface
+description: Private storage contract for the immutable captured payloads, keyed by snapshot id. Write-once.
+component: share_snapshot_store
+methods:
+  - name: write
+    description: >-
+      Persist a captured snapshot's payloads under its id via write-temp-then-rename. Write-once —
+      an existing id is never overwritten.
+    signature: 'write(snapshot: ShareSnapshot): void'
+    returns: void
+    params:
+      - name: snapshot
+        type: ShareSnapshot
+    guarantees:
+      - atomic
+  - name: read
+    description: Load a captured snapshot by id, or null when absent.
+    signature: 'read(snapshotId: string): ShareSnapshot?'
+    returns: ShareSnapshot?
+    params:
+      - name: snapshotId
+        type: string
+  - name: put
+    description: >-
+      Stamp a new snapshot id + capturedAt on the payload set, persist it write-once through the
+      store, and return the stored snapshot.
+    signature: 'put(snapshot: ShareSnapshot): ShareSnapshot'
+    returns: ShareSnapshot
+    params:
+      - name: snapshot
+        type: ShareSnapshot
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ishare_snapshot_registry.put
+status: complete
+createdAt: '2026-07-17T22:29:21.825Z'
+updatedAt: '2026-12-23T21:51:54.667Z'

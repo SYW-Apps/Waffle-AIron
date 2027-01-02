@@ -1,0 +1,70 @@
+id: policy_repository_impl
+name: Policy Repository Implementation
+description: >-
+  Facade over the owned policy store and registry. Pure 1:1 forwarding — reads (getPackPolicy,
+  listIdentityProviders, getExposurePolicy) go to the store, writes to the registry; no logic lives
+  here.
+contract: ipolicy_repository
+sourcePath: src/server/policy.ts
+injectedParams:
+  - dataDir
+methods:
+  - name: getPackPolicy
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy store
+        type: call
+        targetComponent: policy_store
+        targetMethod: load
+    symbol: getPackPolicyRecord
+  - name: putPackPolicy
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy registry
+        type: call
+        targetComponent: policy_store
+        targetMethod: putPackPolicy
+    symbol: setPackPolicyRecord
+  - name: listIdentityProviders
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy store
+        type: call
+        targetComponent: policy_store
+        targetMethod: loadIdentityProviders
+    symbol: listIdentityProviderRecords
+  - name: upsertIdentityProvider
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy registry
+        type: call
+        targetComponent: policy_store
+        targetMethod: upsertIdentityProvider
+    symbol: upsertIdentityProviderRecord
+  - name: removeIdentityProvider
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy registry
+        type: call
+        targetComponent: policy_store
+        targetMethod: removeIdentityProvider
+    symbol: removeIdentityProviderRecord
+  - name: getExposurePolicy
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy store
+        type: call
+        targetComponent: policy_store
+        targetMethod: loadExposure
+    symbol: getExposurePolicyRecord
+  - name: setExposurePolicy
+    narrative:
+      - stepNumber: 1
+        description: Forward to the policy registry
+        type: call
+        targetComponent: policy_store
+        targetMethod: setExposurePolicy
+    symbol: setExposurePolicyRecord
+status: complete
+createdAt: '2026-07-09T20:47:51.139Z'
+updatedAt: '2026-12-23T22:00:12.486Z'

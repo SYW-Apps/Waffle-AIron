@@ -5,15 +5,20 @@ import * as path from 'path';
 import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { logger } from '../utils/logger.js';
+import { recodedCodes } from './rules.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { AI_PATHS, aiPathsAt } from '../config/paths.js';
-import { LockRecordUnreadableError, ProjectNotInitializedError } from '../utils/errors.js';
+import { InvalidProjectConfigError, LockRecordUnreadableError, ProjectNotInitializedError, configRefusalText, refusedFieldsText, type RefusedField } from '../utils/errors.js';
 import {
   loadProjectConfig,
   projectConfigExists,
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
+  retireTechnologies,
+  retireNarrativeDetail,
+  foldWriteRegistries,
+  relocateAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
   // reading a stamp and refreshing the guides are sdd_core work, and doctor is
@@ -37,17 +42,20 @@ import {
   projectFamily,
   loadTypeSpecs,
   loadGroupSpecs,
+  loadComponentSpecs,
+  loadSubsystemSpecs,
   scanAllSpecs,
 } from './adapters/core.js';
 import { pathExists, readFileOrNull, fromProjectRoot, getProjectRoot, isOutsideRoot, runWithProjectRoot, renamePath, ensureDir, ignoreWriteLock } from '../utils/fs.js';
 import { misplacedGroupFiles } from '../models/specs.js';
+import { holdsOf, misplacedGroupMembers } from '../models/specs.js';
 import { checkSkillFreshness, exportSddSkills } from './adapters/skills.js';
 import { reportPluginSkills } from './skills.js';
 // A configuration's enabled targets are the project_config type's own behaviour.
-import { activeTargetTypes, pluginTargetTypes, isPart } from '../models/project.js';
+import { activeTargetTypes, pluginTargetTypes, isPart, type ProjectConfig } from '../models/project.js';
 import { detectPlugin } from './agent-plugins.js';
 import { isNewerVersion } from '../utils/version.js';
-import { computeGateStateId, validateFamily } from './validate.js';
+import { computeApprovalId, validateFamily, validateProject } from './validate.js';
 // The approver's own projection, taken from the models rather than from
 // sdd_core's lock store: rendering a name is the value object's behaviour, and
 // a command has no business reaching a Store to get it.
@@ -62,20 +70,36 @@ import {
 // namespace so each call site names the contract method it reaches.
 import * as migrations from './adapters/migrations.js';
 import type { RecoveredTransaction } from '../migrations/types.js';
-import type { TreeLockState } from '../core/index.js';
+import type { DetailRetirement, TreeLockState } from '../core/index.js';
 // Where the tree stands against the running major: a tree another major wrote is `wairon upgrade`'s.
 import { standing } from '../cli/adapters/upgrade.js';
+import type { TreeStanding } from '../upgrade/index.js';
 
-/** The bound project's enabled targets; none for a project without a configuration. */
-function enabledTargets(): string[] {
-  const config = loadProjectConfig();
-  return config ? activeTargetTypes(config) : [];
+/** The bound project's configuration, or why it cannot be read: each field its schema refuses, or the one reason it does not parse. */
+interface ConfigReading {
+  config: ProjectConfig | null;
+  refused: RefusedField[];
+  reason: string;
 }
 
-/** The enabled target types the wairon plugin serves (via: plugin); none for a project without a configuration. */
-function pluginTargets(): string[] {
-  const config = loadProjectConfig();
-  return config ? pluginTargetTypes(config) : [];
+/** Read the bound project's configuration without stopping on one that cannot be read. */
+function readConfiguration(): ConfigReading {
+  try {
+    const config = loadProjectConfig();
+    // A configuration gone since the caller's check reads null: the loader's own error says so.
+    if (!config) throw new ProjectNotInitializedError();
+    return { config, refused: [], reason: '' };
+  } catch (e) {
+    return { config: null, refused: e instanceof InvalidProjectConfigError ? e.fields : [], reason: configRefusalText(e) };
+  }
+}
+
+/** The project.yaml field `doctor --fix` moves by itself, when it holds the retired depth. */
+const RETIRED_DEPTH_FIELD = 'rules.designDepth';
+
+/** The refused fields a person corrects by hand: every one but the retired depth the retirement moves. */
+function toCorrectByHand(refused: RefusedField[], retirement: DetailRetirement | null): RefusedField[] {
+  return refused.filter((f) => !(f.path === RETIRED_DEPTH_FIELD && retirement?.rulesDepthNarratives));
 }
 
 /** Whether the plugin serves every enabled gemini-backend target (gemini, agy), and there is one. */
@@ -229,9 +253,9 @@ function launchedVersion(entry: { command?: string; args?: unknown[] }): string 
 /** doctor_options — the flags of `wairon doctor`. */
 export interface DoctorOptions {
   /**
-   * Apply the repairs before the report: finish unfinished transactions, rebuild the derived
-   * documents, skills and guides, repair foreign step fields, signatures and type spellings,
-   * register the MCP server. It never moves a tree another wairon major wrote (`wairon upgrade`).
+   * Apply the repairs before the report: finish unfinished transactions, retire the narrative
+   * detail and the `narratives` design depth, rebuild the derived documents, skills and guides,
+   * repair foreign step fields, signatures and type spellings, register the MCP server. It never moves a tree another wairon major wrote (`wairon upgrade`).
    */
   fix?: boolean;
   /** Answer the confirmation of a write outside the project root, together with `global`. */
@@ -261,23 +285,22 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
   }
   line(tally, 'ok', 'Initialized (.wai/ present)');
 
-  let targets: string[] = [];
-  let configOk = false;
-  try {
-    // A configuration gone since the check above reads null; report it as the loader's error did.
-    if (!loadProjectConfig()) throw new ProjectNotInitializedError();
-    configOk = true;
-    line(tally, 'ok', '.wai/project.yaml is valid');
-  } catch (e) {
-    line(tally, 'error', `.wai/project.yaml is invalid: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  if (configOk) {
-    try { targets = enabledTargets(); } catch { /* leave empty */ }
-  }
+  // Major, before the configuration, which only its own major can judge: where
+  // the tree stands against the running wairon. A tree another major wrote
+  // waits for `wairon upgrade`; a newer one for a newer release.
+  const where = reportMajor(tally);
 
-  // Major: where the tree stands against the running wairon. A tree another
-  // major wrote waits for `wairon upgrade`; a newer one for a newer release.
-  reportMajor(tally);
+  // Narrative detail, planned before the configuration is read: a rules depth
+  // of `narratives` is what makes it unreadable. Another major's is its
+  // upgrade's to move, so nothing is planned, or promised, for it.
+  const retirement = where?.state === 'current' ? planNarrativeDetail(tally) : null;
+
+  // The configuration, and its active targets. With none that reads, the
+  // checks below that need it are left out.
+  const config = reportConfiguration(tally, where, retirement);
+  const configOk = config !== null;
+  const targets = config ? activeTargetTypes(config) : [];
+  const served = config ? pluginTargetTypes(config) : [];
 
   // Transactions: each unfinished family migration under this root, as an
   // error pointing at --fix; silent when there is none.
@@ -296,23 +319,32 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
 
   logger.blank();
 
+  // ── Narrative detail ────────────────────────────────────────────────────────
+  if (retirement) reportNarrativeDetail(tally, retirement);
+
   // ── Spec tree conformance ───────────────────────────────────────────────────
-  if (hasSystemSpec && configOk) {
+  if (hasSystemSpec && config) {
     console.log(chalk.bold('Spec tree'));
     try {
-      const cfg = loadProjectConfig();
-      if (!cfg) throw new ProjectNotInitializedError();
       // The family gate: the bound project's own and every member's, so a clean
       // top never reads as a clean family.
-      const result = validateFamily({ rules: cfg.rules, projectType: cfg.projectType });
+      const result = validateFamily({ rules: config.rules, projectType: config.projectType });
       const counts = severityCounts(result.issues);
       const { errs, warns, notes } = counts;
+      // The lock's conformance bucket counts the bound project only, so a parent names its total as the family's.
+      const members = new Set<string>();
+      for (const issue of result.issues) if (issue.project) members.add(issue.project);
+      const memberCount = Object.keys((config as { members?: Record<string, unknown> }).members ?? {}).length;
+      const familySize = Math.max(memberCount, members.size);
+      const label = familySize > 0
+        ? `Conformance (family: this project + ${familySize} member${familySize === 1 ? '' : 's'})`
+        : 'Conformance';
       // Notices are counted and named, but alone they leave the check passing.
       const noted = notes > 0 ? `, ${notes} notice(s)` : '';
-      if (errs > 0) line(tally, 'error', `Conformance: ${errs} error(s), ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else if (warns > 0) line(tally, 'warn', `Conformance: ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else if (notes > 0) line(tally, 'ok', `Conformance: 0 errors, 0 warnings, ${notes} notice(s) — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else line(tally, 'ok', 'Conformance: 0 errors, 0 warnings');
+      if (errs > 0) line(tally, 'error', `${label}: ${errs} error(s), ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else if (warns > 0) line(tally, 'warn', `${label}: ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else if (notes > 0) line(tally, 'ok', `${label}: 0 errors, 0 warnings, ${notes} notice(s) — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else line(tally, 'ok', `${label}: 0 errors, 0 warnings`);
       // One line per project of the family with findings, the bound project's own counts included.
       const byProject = new Map<string, typeof result.issues>();
       for (const issue of result.issues) {
@@ -352,6 +384,38 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       }
     } catch (e) {
       line(tally, 'warn', `Could not plan the narrative-step repair: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    // ── Technologies ───────────────────────────────────────────────────────
+    // wairon 6's `technologies`, dry-run: each name an implementation still
+    // declares and what `doctor --fix` would do with it. Silent once none is.
+    try {
+      const retirement = retireTechnologies(false);
+      if (retirement.technologies.length > 0) {
+        console.log(chalk.bold('Technologies'));
+        for (const tech of retirement.technologies) line(tally, 'warn', `${tech.name} (${tech.implementations.join(', ')}): ${tech.message}`);
+        line(tally, 'warn', 'Run `wairon doctor --fix` to rewrite them into reaches and catalogue entries (a design change: the human re-locks).');
+        logger.blank();
+      }
+    } catch (e) {
+      line(tally, 'warn', `Could not plan the technologies retirement: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    // ── Write-path Registries ──────────────────────────────────────────────
+    // A Registry is no longer a write path to a Store (7.0), dry-run: each
+    // write-path Registry with the Store it would fold into, and each one the
+    // fold would refuse with why. Silent once the tree holds none.
+    try {
+      const fold = foldWriteRegistries(false);
+      if (fold.folded.length > 0 || fold.refused.length > 0) {
+        console.log(chalk.bold('Write-path Registries'));
+        for (const f of fold.folded) line(tally, 'warn', `${f.registry}: a write path, would fold into Store "${f.store}"${f.methods.length ? ` (${f.methods.join(', ')})` : ''}.`);
+        for (const r of fold.refused) line(tally, 'warn', `${r} — the fold leaves it; resolve it by hand.`);
+        if (fold.folded.length > 0) line(tally, 'warn', 'Run `wairon doctor --fix` to fold them into their Stores (a design change: the human re-locks).');
+        logger.blank();
+      }
+    } catch (e) {
+      line(tally, 'warn', `Could not plan the Registry fold: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // ── Signatures ─────────────────────────────────────────────────────────
@@ -411,16 +475,18 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       line(tally, 'warn', `Could not plan the type-spelling repair: ${e instanceof Error ? e.message : String(e)}`);
     }
 
-    // ── Members ────────────────────────────────────────────────────────────
-    // The repairs above plan this project's own specs only. Each member's,
-    // planned the same way bound to its root, in one line per member with
-    // something pending. Silent when no member has anything.
+  }
+
+  // ── Members ────────────────────────────────────────────────────────────────
+  // The repairs above plan this project's own specs only. Each member's,
+  // planned the same way bound to its root, in one line per member with
+  // something pending. Silent when no member has anything.
+  if (configOk) {
     try {
       reportMemberRepairs(tally);
     } catch (e) {
       line(tally, 'warn', `Could not plan the members' repairs: ${e instanceof Error ? e.message : String(e)}`);
     }
-
   }
 
   // ── Generated context files ─────────────────────────────────────────────────
@@ -466,7 +532,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
     for (const t of targets) {
       const f = checkSkillFreshness(t);
       if (!f.dir) continue; // target has no skills dir
-      if (pluginTargets().includes(t)) {
+      if (served.includes(t)) {
         if (f.duplicate.length > 0) {
           line(tally, 'warn', t + ': the wairon plugin provides the built-in skills, and ' + f.duplicate.length + ' still copied into the project (' + f.duplicate.join(', ') + ') - the agent sees them twice; run `wairon doctor --fix` to remove them');
         } else {
@@ -492,15 +558,10 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
   // action, which fails closed but tells you late. Silent for a project that was never locked.
   if (projectConfigExists()) {
     try {
-      const lock = readLockState(computeGateStateId());
+      const lock = readLockState(computeApprovalId());
       if (lock.state === 'locked') {
         console.log(chalk.bold('Lock'));
         line(tally, 'ok', `approved at ${approvalStamp(lock.record!)}`);
-        if (!lock.record!.specs) {
-          line(tally, 'warn', 'this lock predates per-spec approval — re-lock so `wairon status` can name what drifts');
-        } else if (lock.record!.specsReading !== 'design') {
-          line(tally, 'warn', 'this lock predates lock format 3 and still holds — `wairon upgrade` re-expresses it in the design reading without a review, after which adding or moving a sourcePath never drifts it');
-        }
         logger.blank();
       } else if (lock.state === 'stale') {
         // lock-check's own verdict, word for word: an approval a change of the
@@ -543,7 +604,7 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
   // ── Extension packs ─────────────────────────────────────────────────────────
   // The migration surface: which packs govern this project, and which govern it
   // only because nobody said otherwise.
-  if (projectConfigExists()) {
+  if (configOk) {
     const packs = diagnoseProjectPacks();
     if (packs.unresolved.length || packs.notApplied.length || packs.globalsApplied.length) {
       console.log(chalk.bold('Extension packs'));
@@ -582,9 +643,10 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
   }
 
   // ── MCP server ──────────────────────────────────────────────────────────────
-  console.log(chalk.bold('MCP server'));
-  const served = pluginTargets();
-  const wantClaude = (targets.includes('claude') || targets.length === 0) && !served.includes('claude');
+  // Which backends are active is the configuration's to say: with none that reads, only the legacy plugin is looked for.
+  const pluginDir = findLegacyPlugin();
+  if (configOk || pluginDir) console.log(chalk.bold('MCP server'));
+  const wantClaude = configOk && (targets.includes('claude') || targets.length === 0) && !served.includes('claude');
   const geminiByPlugin = geminiPluginServed(targets, served);
   const wantGemini = (targets.includes('gemini') || targets.includes('agy')) && !geminiByPlugin;
 
@@ -637,11 +699,10 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
 
   // ── Legacy global Antigravity plugin — should NOT exist (name collides with
   //    the wairon MCP server). Flag it for retirement if a stale copy is present.
-  const pluginDir = findLegacyPlugin();
   if (pluginDir) {
     line(tally, 'warn', `Legacy Antigravity plugin present (${pluginDir}) — it collides with the wairon MCP server. Move it aside with \`wairon doctor --fix --global\` (it is outside the project, so --fix asks first).`);
   }
-  logger.blank();
+  if (configOk || pluginDir) logger.blank();
 
   printSummary(tally);
   if (tally.error > 0) process.exit(1);
@@ -662,18 +723,9 @@ async function applyFixes(options: DoctorOptions, tally: Tally): Promise<void> {
   recoverTransactions(tally);
   if (!projectConfigExists()) return; // the report below will flag this
 
-  let targets: string[];
-  try {
-    if (!loadProjectConfig()) throw new ProjectNotInitializedError();
-    targets = enabledTargets();
-  } catch (e) {
-    logger.warn(`--fix skipped: .wai/project.yaml is invalid (${e instanceof Error ? e.message : String(e)}). Fix it first.`);
-    logger.blank();
-    return;
-  }
-
   // A tree another major wrote is not repaired here: the fixes below read the
-  // current major's forms, and `wairon upgrade` is what moves the tree.
+  // current major's forms, and `wairon upgrade` is what moves the tree. Told
+  // from the raw stamp, before anything reads the configuration.
   try {
     const where = standing(getProjectRoot());
     if (where.state !== 'current') {
@@ -686,6 +738,19 @@ async function applyFixes(options: DoctorOptions, tally: Tally): Promise<void> {
     logger.blank();
     return;
   }
+
+  // The narrative detail and the `narratives` depths, before the configuration
+  // is first read: that value in the rules is what makes it unreadable.
+  repairNarrativeDetail('');
+
+  // The fixes below need a configuration that is valid.
+  const { config, reason } = readConfiguration();
+  if (!config) {
+    logger.warn(`--fix skipped: .wai/project.yaml is invalid (${reason}). Correct it first.`);
+    logger.blank();
+    return;
+  }
+  const targets = activeTargetTypes(config);
 
   try {
     syncContextFiles();
@@ -706,8 +771,9 @@ async function applyFixes(options: DoctorOptions, tally: Tally): Promise<void> {
   // spellings.
   repairProjectSpecs('');
 
-  // The type groups: a group folder or a grouped type's file outside the folder
-  // its parent chain or group names is moved there (TYPE_GROUP_MISPLACED).
+  // The groups: a group folder, or a grouped type's, component's, contract's,
+  // implementation's or subsystem's file outside the folder its parent chain or
+  // group names is moved there (TYPE_GROUP_MISPLACED, GROUP_MISPLACED).
   repairGroupPlacement('');
 
   // The members: the repairs above wrote this project only. Cascade into each
@@ -749,6 +815,101 @@ function severityCounts(issues: { severity: string }[]): { errs: number; warns: 
 /** One enum proposal in a line: where, what is written, and the enum to define. */
 function describeEnumProposal(p: { kind: string; specId: string; path: string; written: string; enumId: string; values: string[]; optional: boolean }): string {
   return `${p.kind} ${p.specId} ${p.path}: "${p.written}" → enum ${p.enumId} (${p.values.join(', ')}), written as ${p.enumId}${p.optional ? '?' : ''} (proposed)`;
+}
+
+/**
+ * --fix, before the bound project's configuration is first read: retire the
+ * narrative `detail` dial and every design depth of `narratives`, a
+ * subsystem's or the project-wide rules.designDepth, which becomes
+ * `implementations`. Removing `detail` re-opens no approval (the approved
+ * digest reads only the keys the schema knows); a moved depth is a design
+ * change. Each method whose steps are now binding is for its author, never
+ * written here. Answers whether the rules depth moved, so that a configuration
+ * nothing could read reads now.
+ */
+function repairNarrativeDetail(who: string): boolean {
+  const at = whoPrefix(who);
+  try {
+    const retirement = retireNarrativeDetail(true);
+    const done: string[] = [];
+    if (retirement.rewritten.length > 0) done.push(`retired the narrative detail dial from ${retirement.rewritten.length} implementation(s)`);
+    if (retirement.depthsMoved.length > 0) done.push(`moved ${retirement.depthsMoved.length} subsystem(s) to designDepth implementations`);
+    if (retirement.rulesDepthNarratives) done.push(`moved ${RETIRED_DEPTH_FIELD} in project.yaml from narratives to implementations`);
+    if (done.length > 0) {
+      const said = `${done.join(', ')}; ${depthMoves(retirement) ? 'the approval re-opens and the human re-locks' : 'no approval re-opens for it'}`;
+      console.log(`  ${icon('ok')} ${at}${said.charAt(0).toUpperCase()}${said.slice(1)}`);
+      for (const id of retirement.rewritten) console.log(`      ${id}`);
+      for (const id of retirement.depthsMoved) console.log(`      subsystem ${id}: designDepth narratives -> implementations`);
+    }
+    for (const method of retirement.nowBinding) {
+      console.log(`  ${icon('warn')} ${at}${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
+    }
+    return retirement.rulesDepthNarratives;
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Narrative detail retirement failed: ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+}
+
+/** Whether a retirement moves a design depth, a subsystem's or the rules', which the approval covers. */
+function depthMoves(retirement: DetailRetirement): boolean {
+  return retirement.depthsMoved.length > 0 || retirement.rulesDepthNarratives;
+}
+
+/** Plain doctor: what `--fix` would retire of the narrative detail, or null when it could not be planned (said here). */
+function planNarrativeDetail(tally: Tally): DetailRetirement | null {
+  try {
+    return retireNarrativeDetail(false);
+  } catch (e) {
+    line(tally, 'warn', `Could not plan the narrative detail retirement: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/**
+ * Plain doctor: each implementation still declaring the retired "detail" dial,
+ * each design depth of "narratives" with what it would become, and each method
+ * whose written steps would become binding. Silent once the tree declares none.
+ */
+function reportNarrativeDetail(tally: Tally, retirement: DetailRetirement): void {
+  if (retirement.rewritten.length === 0 && !depthMoves(retirement)) return;
+  console.log(chalk.bold('Narrative detail'));
+  for (const id of retirement.rewritten) line(tally, 'warn', `${id}: still declares the retired "detail" dial.`);
+  for (const id of retirement.depthsMoved) line(tally, 'warn', `subsystem ${id}: designDepth "narratives" is retired and would become "implementations".`);
+  if (retirement.rulesDepthNarratives) line(tally, 'warn', `project.yaml: ${RETIRED_DEPTH_FIELD} "narratives" is retired and would become "implementations".`);
+  for (const method of retirement.nowBinding) line(tally, 'warn', `${method}: its written steps would become binding, the whole list of what it calls.`);
+  line(tally, 'warn', depthMoves(retirement)
+    ? 'Run `wairon doctor --fix` to retire them (a moved designDepth is a design change, so the approval re-opens and the human re-locks; removing "detail" re-opens none).'
+    : 'Run `wairon doctor --fix` to retire them (no approval re-opens for it).');
+  logger.blank();
+}
+
+/**
+ * Plain doctor: whether the configuration is valid, each refused field with its
+ * reason; the configuration itself, or null when none can be read. In a tree
+ * another major wrote, what this release refuses is the upgrade's to move or to
+ * name, never a value to write by hand. In a current one the retired depth is
+ * `--fix`'s to move, and anything else the person's to correct first.
+ */
+function reportConfiguration(tally: Tally, where: TreeStanding | null, retirement: DetailRetirement | null): ProjectConfig | null {
+  const { config, refused, reason } = readConfiguration();
+  if (config) {
+    line(tally, 'ok', '.wai/project.yaml is valid');
+    return config;
+  }
+  if (where !== null && where.state !== 'current' && refused.length > 0) {
+    const fields = refused.map((f) => f.path).join(', ');
+    line(tally, 'warn', where.state === 'older'
+      ? `.wai/project.yaml holds what wairon ${where.runningMajor} no longer reads (${fields}): \`wairon upgrade\` moves it, or names what to correct first`
+      : `.wai/project.yaml holds what wairon ${where.runningMajor} does not read (${fields}): the release that reads this tree judges it`);
+    return null;
+  }
+  const byHand = toCorrectByHand(refused, retirement);
+  let next = ' — run `wairon doctor --fix` to move it';
+  if (refused.length === 0) next = '. Correct it first: `wairon doctor --fix` repairs no spec until then';
+  else if (byHand.length > 0) next = `. Correct ${byHand.map((f) => f.path).join(', ')} in .wai/project.yaml first: \`wairon doctor --fix\` repairs no spec until then`;
+  line(tally, 'error', `.wai/project.yaml is invalid: ${reason}${next}`);
+  return null;
 }
 
 /**
@@ -821,11 +982,91 @@ function repairProjectSpecs(who: string): void {
   } catch (e) {
     console.log(`  ${icon('error')} ${at}Type-spelling repair failed: ${e instanceof Error ? e.message : String(e)}`);
   }
+
+  // Retire wairon 6's `technologies`: each implementation declaring them is
+  // re-saved without them, gaining a reach of the catalogue entry each moved
+  // technology becomes. Before the gate below, so its findings read the retired
+  // tree. Reaches are design: the approval of each implementation rewritten
+  // re-opens.
+  try {
+    const retirement = retireTechnologies(true);
+    if (retirement.technologies.length > 0) {
+      const n = retirement.technologies.length;
+      console.log(`  ${icon('ok')} ${at}Retired ${n} technolog${n === 1 ? 'y' : 'ies'} from ${retirement.rewritten.length} implementation(s); the approval of each re-opens:`);
+      for (const tech of retirement.technologies) {
+        console.log(`      ${tech.name}: ${tech.message}${tech.proposal ? ` Entry: ${JSON.stringify(tech.proposal)}` : ''}`);
+      }
+      if (retirement.technologies.some((t) => t.outcome === 'moved')) {
+        console.log(`  ${icon('warn')} ${at}Each proposed entry's kind is "library": confirm it (api, partner, tool or runtime) with sdd_set_external_system or in ${retirement.catalogueFolder}.`);
+      }
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Technologies retirement failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Fold each write-path Registry into its Store: a Registry is no longer a
+  // write path (7.0). Its methods move with their narratives and code linkage,
+  // every reference follows, its specs go. Before the gate below, so its
+  // findings read the folded tree. A design change: the approval of every spec
+  // it touches re-opens. A Registry it refuses is named with why, never touched.
+  try {
+    const fold = foldWriteRegistries(true);
+    if (fold.folded.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Folded ${fold.folded.length} write-path Registr${fold.folded.length === 1 ? 'y' : 'ies'} into ${fold.folded.length === 1 ? 'its Store' : 'their Stores'}; the approval of each spec touched re-opens:`);
+      for (const f of fold.folded) {
+        console.log(`      ${f.registry} -> ${f.store}: ${f.methods.length} method(s)${f.methods.length ? ` (${f.methods.join(', ')})` : ''}, ${f.retargeted.length} spec(s) retargeted${f.joined.length ? `, dependencies joined: ${f.joined.join(', ')}` : ''}; deleted ${f.deleted.join(', ')}`);
+        if (f.mentions.length > 0) console.log(`        prose still naming "${f.registry}" (reword it): ${f.mentions.join(', ')}`);
+      }
+    }
+    for (const r of fold.refused) console.log(`  ${icon('warn')} ${at}Registry not folded — ${r}`);
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Registry fold failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Move the component allows of UNUSED_METHOD onto the contract methods the
+  // project's own gate reports it at (wairon 6.0.0 moved the code there and
+  // nothing moved the allows), and retarget the allows whose code was recoded
+  // (RuleCode.recodedFrom) to the code that fires at their site now. An allow
+  // none of whose methods fires is left.
+  try {
+    const recoded = recodedCodes();
+    // Nothing to move or retarget: skip the gate run, which is the slow part on a large tree.
+    if (relocateAllows([], false, recoded).length === 0) return;
+    const config = loadProjectConfig();
+    const gate = validateProject({ rules: config?.rules, projectType: config?.projectType }, config?.projectType);
+    const wanted = new Set(['UNUSED_METHOD', 'UNUSED_COMPONENT', ...recoded.map((rc) => rc.code)]);
+    const relocations = relocateAllows(gate.issues.filter((i) => wanted.has(i.code)), true, recoded);
+    const moved = relocations.filter((r) => !r.left && r.recodedTo === undefined);
+    if (moved.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Moved ${moved.length} UNUSED_METHOD allow(s) from a component onto its contract methods:`);
+      for (const r of moved) {
+        for (const [contract, methods] of Object.entries(r.moves)) console.log(`      ${r.component}: UNUSED_METHOD allow → ${contract} at ${methods.join(', ')}`);
+      }
+    }
+    const retargeted = relocations.filter((r) => r.recodedTo !== undefined);
+    if (retargeted.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Retargeted ${retargeted.length} allow(s) or severity setting(s) whose code was recoded, keeping each reason:`);
+      for (const r of retargeted) {
+        console.log(r.severity !== undefined
+          ? `      ${r.component}: ${r.code} severity ${r.severity} → ${r.recodedTo}`
+          : `      ${r.component}: ${r.code} allow at ${r.at} → ${r.recodedTo}`);
+      }
+    }
+    for (const r of relocations.filter((x) => x.left)) {
+      const left = `${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place`;
+      console.log(r.unreached
+        ? `  ${icon('warn')} ${at}${left} — ${r.component} is itself unreached (UNUSED_COMPONENT reports it once and never its methods): model its caller, or retarget the allow to UNUSED_COMPONENT with its reason; keep the decision.`
+        : `  ${icon('warn')} ${at}${left} — no method of its contracts fires; the allow can go.`);
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}UNUSED_METHOD allow relocation failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /**
- * Move every type group folder and grouped type file that sits outside the
- * folder its parent chain or group names (TYPE_GROUP_MISPLACED) to that folder.
+ * Move every group folder and grouped type, component, contract,
+ * implementation or subsystem file that sits outside the folder its parent
+ * chain or group names (TYPE_GROUP_MISPLACED, GROUP_MISPLACED) to that folder.
  * Shallowest groups first, so moving a parent carries its children along; a
  * group whose chain is broken, or whose destination is taken, is left for a
  * hand. Only file locations change: nothing resolves through a folder, so no
@@ -834,12 +1075,42 @@ function repairProjectSpecs(who: string): void {
 function repairGroupPlacement(who: string): void {
   const at = whoPrefix(who);
   try {
+    const moves = placeGroupFiles();
+    if (moves.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} group and grouped file(s) to the folder their group chain names:`);
+      for (const move of moves) console.log(`      ${move}`);
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** The group placement repair's moves, made and described. */
+function placeGroupFiles(): string[] {
+  {
     const own = <T extends { id: string }>(spec: T): boolean => !spec.id.includes('::');
     const groups = loadGroupSpecs().filter(own);
-    if (groups.length === 0) return;
-    const paths = scanAllSpecs().paths;
-    const misplaced = misplacedGroupFiles(groups, paths.group, paths.type, loadTypeSpecs().filter(own));
-    if (misplaced.length === 0) return;
+    if (groups.length === 0) return [];
+    const scan = scanAllSpecs();
+    const paths = scan.paths;
+    const typeGroups = groups.filter((g) => holdsOf(g) === 'types');
+    const components = loadComponentSpecs().filter(own);
+    const misplaced: Array<{ kind: string; id: string; file: string; expectedDir?: string; folder: boolean }> = [
+      ...misplacedGroupFiles(typeGroups, paths.group, paths.type, loadTypeSpecs().filter(own)).map((m) => ({ ...m, folder: m.kind === 'group' })),
+      ...misplacedGroupMembers({
+        groups,
+        groupFiles: paths.group,
+        subsystems: loadSubsystemSpecs().filter(own),
+        components,
+        interfaces: scan.interfaces.filter(own),
+        implementations: scan.implementations.filter(own),
+        subsystemFiles: paths.subsystem,
+        componentFiles: paths.component,
+        interfaceFiles: paths.interface,
+        implementationFiles: paths.implementation,
+      }),
+    ];
+    if (misplaced.length === 0) return [];
     // Folders already renamed: a later path under one is remapped to where it went.
     const renamed: Array<[string, string]> = [];
     const remap = (p: string): string => {
@@ -853,34 +1124,44 @@ function repairGroupPlacement(who: string): void {
       for (let g = groups.find((x) => x.id === id); g?.parent !== undefined && n < groups.length; g = groups.find((x) => x.id === g!.parent)) n++;
       return n;
     };
-    const ordered = [...misplaced].sort((a, b) => (a.kind === b.kind ? (a.kind === 'group' ? depth(a.id) - depth(b.id) : 0) : (a.kind === 'group' ? -1 : 1)));
+    // Groups first (shallowest first), then the folders of subsystems and components, then single files.
+    const rank = (m: { kind: string; folder: boolean }): number => (m.kind === 'group' ? 0 : m.folder ? 1 : 2);
+    const ordered = [...misplaced].sort((a, b) => (rank(a) !== rank(b) ? rank(a) - rank(b) : a.kind === 'group' ? depth(a.id) - depth(b.id) : 0));
     const moves: string[] = [];
     for (const m of ordered) {
       if (m.expectedDir === undefined) continue;
       // The folder it belongs in was computed from where its group or parent sat; if that moved first, so did this.
       const expected = remap(path.normalize(m.expectedDir));
-      if (m.kind === 'group') {
+      if (m.folder) {
+        // A group, a nested subsystem or a nested component: the whole folder moves (a component's contract and implementation travel in it).
         const from = path.dirname(remap(path.normalize(m.file)));
         if (from === expected || pathExists(expected)) continue;
         ensureDir(path.dirname(expected));
         renamePath(from, expected);
         renamed.push([from, expected]);
-        moves.push(`group ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), expected)}`);
+        moves.push(`${m.kind} ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), expected)}`);
       } else {
         const from = remap(path.normalize(m.file));
         const to = path.join(expected, path.basename(from));
         if (path.dirname(from) === expected || pathExists(to)) continue;
         ensureDir(expected);
         renamePath(from, to);
-        moves.push(`type ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), to)}`);
+        moves.push(`${m.kind} ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), to)}`);
+        // A flat pattern takes the owned members that sat beside it along (their place is beside it).
+        if (m.kind === 'component') {
+          for (const memberId of components.find((c) => c.id === m.id)?.owns ?? []) {
+            const memberFile = paths.component[memberId];
+            if (memberFile === undefined || memberId === m.id || path.basename(memberFile) === '.index.yaml') continue;
+            const mFrom = remap(path.normalize(memberFile));
+            const mTo = path.join(expected, path.basename(mFrom));
+            if (path.dirname(mFrom) !== path.dirname(from) || pathExists(mTo)) continue;
+            renamePath(mFrom, mTo);
+            moves.push(`component ${memberId}: ${path.relative(getProjectRoot(), mFrom)} → ${path.relative(getProjectRoot(), mTo)}`);
+          }
+        }
       }
     }
-    if (moves.length > 0) {
-      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} type group file(s) to the folder their parent chain names:`);
-      for (const move of moves) console.log(`      ${move}`);
-    }
-  } catch (e) {
-    console.log(`  ${icon('error')} ${at}Type-group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
+    return moves;
   }
 }
 
@@ -923,35 +1204,74 @@ function repairPartIgnores(): void {
   }
 }
 
-/**
- * --fix's cascade: each member inside the bound root gets the per-project
- * repairs, bound to its own root — the packs it no longer applies pinned, then
- * its spec repairs — each line marked with the member. A member outside the
- * root (a sibling checkout) is not written from here: it is named with the
- * command to run in its own directory.
- */
-function repairMembers(): void {
-  let members: MemberProject[];
+/** The member projects not yet handled, as the family lists them now; a family that cannot be read is said here and gives none. */
+function unhandledMembers(handled: Set<string>): MemberProject[] {
   try {
-    members = memberProjects();
+    return memberProjects().filter((m) => !handled.has(m.directory));
   } catch (e) {
     console.log(`  ${icon('error')} Could not read the family's members: ${e instanceof Error ? e.message : String(e)}`);
-    return;
+    return [];
   }
-  for (const member of members) {
-    if (!member.inside) {
-      console.log(`  ${icon('warn')} [${member.alias}] lies outside this project (${member.directory}): run \`wairon doctor --fix\` there to upgrade it.`);
-      continue;
+}
+
+/**
+ * --fix's cascade: each member inside the bound root gets the per-project
+ * repairs, bound to its own root, each line marked with the member. One that
+ * cannot be repaired from here is named with the command for its own directory.
+ * A member whose rules depth moved reads again, and the members it declares,
+ * which the family could not list before, join the loop.
+ */
+function repairMembers(): void {
+  const handled = new Set<string>();
+  const waiting = unhandledMembers(handled);
+  while (waiting.length > 0) {
+    const member = waiting.shift()!;
+    handled.add(member.directory);
+    let readsNow = false;
+    try {
+      readsNow = runWithProjectRoot(member.directory, () => repairMember(member));
+    } catch (e) {
+      console.log(`  ${icon('error')} [${member.alias}] Could not be repaired: ${e instanceof Error ? e.message : String(e)}`);
     }
-    runWithProjectRoot(member.directory, () => {
-      if (!projectConfigExists()) return;
-      // A part's write lock lives in its own .wai: ignored like the root's, or it is committed.
-      if (ignoreWriteLock(AI_PATHS.root())) console.log(`  ${icon('ok')} [${member.alias}] .wai/.gitignore now ignores the spec write lock`);
-      repairProjectSpecs(member.alias);
-      repairGroupPlacement(member.alias);
-      repairMemberSurfaces(member.alias);
-    });
+    if (!readsNow) continue;
+    for (const found of unhandledMembers(handled)) if (!waiting.some((m) => m.directory === found.directory)) waiting.push(found);
   }
+}
+
+/** The command a member that is not repaired from here takes, by where its tree stands; null for a current one. */
+function memberUpgrade(member: MemberProject, where: TreeStanding): string | null {
+  if (where.state === 'current') return null;
+  const written = `written by wairon ${where.writtenMajor}, the running major is ${where.runningMajor}`;
+  if (where.state === 'older') return `${written}: run \`wairon upgrade\` in ${member.directory}`;
+  return `${written} (${member.directory}): ${where.advice ?? 'install the release that can read it'}`;
+}
+
+/** One member's repairs, bound to its root. Answers whether its rules depth moved, so that the members it declares read now. */
+function repairMember(member: MemberProject): boolean {
+  if (!projectConfigExists()) return false;
+  // Another major's member is its upgrade's, as the bound project is, wherever it lies.
+  const upgrade = memberUpgrade(member, standing(member.directory));
+  if (upgrade !== null) {
+    console.log(`  ${icon('warn')} [${member.alias}] ${upgrade}.`);
+    return false;
+  }
+  if (!member.inside) {
+    console.log(`  ${icon('warn')} [${member.alias}] lies outside this project (${member.directory}): run \`wairon doctor --fix\` there to repair it.`);
+    return false;
+  }
+  // A part's write lock lives in its own .wai: ignored like the root's, or it is committed.
+  if (ignoreWriteLock(AI_PATHS.root())) console.log(`  ${icon('ok')} [${member.alias}] .wai/.gitignore now ignores the spec write lock`);
+  // First, as for the bound project: its configuration may not read before.
+  const moved = repairNarrativeDetail(member.alias);
+  const { config, reason } = readConfiguration();
+  if (!config) {
+    console.log(`  ${icon('warn')} [${member.alias}] its .wai/project.yaml is invalid (${reason}): correct it first, its other repairs wait until then.`);
+    return moved;
+  }
+  repairProjectSpecs(member.alias);
+  repairGroupPlacement(member.alias);
+  repairMemberSurfaces(member.alias);
+  return moved;
 }
 
 /**
@@ -1010,36 +1330,75 @@ function memberSurfaceProblems(): string[] {
   return problems;
 }
 
-/** Plain doctor: one line per member with repairs pending, planned bound to its root; silent when none has any. */
+/** The repairs one member with a configuration that reads has pending, bound to its root: each kind with how many. */
+function memberRepairs(retirement: DetailRetirement | null): string[] {
+  const spellings = repairTypeSpellings(false);
+  const stepFields = repairForeignStepFields(false).length;
+  const signatures = repairSignatures(false).length;
+  const respell = spellings.reduce((n, r) => n + r.rewritten.length, 0);
+  const proposals = spellings.reduce((n, r) => n + r.proposals.length + r.enumProposals.length, 0);
+  const authorNeeded = spellings.reduce((n, r) => n + r.authorNeeded.length, 0);
+  const technologies = retireTechnologies(false).technologies.length;
+  const registries = foldWriteRegistries(false).folded.length;
+  const detail = retirement ? retirement.rewritten.length + retirement.depthsMoved.length : 0;
+  const surfaces = memberSurfaceProblems();
+  return [
+    stepFields ? `${stepFields} step(s) with foreign fields` : '',
+    signatures ? `${signatures} spec(s) with stale signatures` : '',
+    respell ? `${respell} type position(s) to respell` : '',
+    proposals ? `${proposals} proposal(s)` : '',
+    authorNeeded ? `${authorNeeded} position(s) needing an author` : '',
+    technologies ? `${technologies} technolog${technologies === 1 ? 'y' : 'ies'} to retire` : '',
+    detail ? `${detail} spec(s) declaring the retired narrative detail or design depth` : '',
+    registries ? `${registries} write-path Registr${registries === 1 ? 'y' : 'ies'} to fold` : '',
+    surfaces.length ? `agent surfaces: ${surfaces.join(', ')}` : '',
+  ].filter(Boolean);
+}
+
+/**
+ * What plain doctor says of one member, bound to its root: nothing, or one
+ * line for each thing pending. Its narrative detail is planned first, since a
+ * rules depth of `narratives` leaves its configuration unreadable, and what
+ * reads that configuration is planned only once it reads.
+ */
+function memberPending(member: MemberProject): string[] {
+  if (!projectConfigExists()) return [];
+  const upgrade = memberUpgrade(member, standing(member.directory));
+  if (upgrade !== null) return [upgrade];
+  const fix = member.inside
+    ? '`wairon doctor --fix` here cascades into it'
+    : `run \`wairon doctor --fix\` in ${member.directory}`;
+  const pending: string[] = [];
+  let retirement: DetailRetirement | null = null;
+  try {
+    retirement = retireNarrativeDetail(false);
+  } catch (e) {
+    pending.push(`could not plan its narrative detail retirement: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (retirement?.rulesDepthNarratives) {
+    pending.push(`${RETIRED_DEPTH_FIELD} "narratives" is retired and would become "implementations" — ${fix}; its other repairs are planned once its configuration reads`);
+  }
+  const { config, refused, reason } = readConfiguration();
+  if (config) {
+    const repairs = memberRepairs(retirement);
+    return repairs.length > 0 ? [...pending, `${repairs.join(', ')} — ${fix}`] : pending;
+  }
+  const byHand = toCorrectByHand(refused, retirement);
+  if (refused.length === 0 || byHand.length > 0) {
+    pending.push(`its .wai/project.yaml is invalid (${byHand.length > 0 ? refusedFieldsText(byHand) : reason}): correct it in ${member.directory} first, no spec of it is repaired until then`);
+  }
+  return pending;
+}
+
+/** Plain doctor: what each member has pending, planned bound to its root; silent when none has anything. No member keeps the others from being planned. */
 function reportMemberRepairs(tally: Tally): void {
   const pending: string[] = [];
   for (const member of memberProjects()) {
-    const counts = runWithProjectRoot(member.directory, () => {
-      if (!projectConfigExists()) return null;
-      const spellings = repairTypeSpellings(false);
-      return {
-        surfaces: memberSurfaceProblems(),
-        stepFields: repairForeignStepFields(false).length,
-        signatures: repairSignatures(false).length,
-        respell: spellings.reduce((n, r) => n + r.rewritten.length, 0),
-        proposals: spellings.reduce((n, r) => n + r.proposals.length + r.enumProposals.length, 0),
-        authorNeeded: spellings.reduce((n, r) => n + r.authorNeeded.length, 0),
-      };
-    });
-    if (!counts) continue;
-    const parts = [
-      counts.stepFields ? `${counts.stepFields} step(s) with foreign fields` : '',
-      counts.signatures ? `${counts.signatures} spec(s) with stale signatures` : '',
-      counts.respell ? `${counts.respell} type position(s) to respell` : '',
-      counts.proposals ? `${counts.proposals} proposal(s)` : '',
-      counts.authorNeeded ? `${counts.authorNeeded} position(s) needing an author` : '',
-      counts.surfaces.length ? `agent surfaces: ${counts.surfaces.join(', ')}` : '',
-    ].filter(Boolean);
-    if (parts.length === 0) continue;
-    const where = member.inside
-      ? '`wairon doctor --fix` here cascades into it'
-      : `run \`wairon doctor --fix\` in ${member.directory}`;
-    pending.push(`member ${member.alias}: ${parts.join(', ')} — ${where}`);
+    try {
+      for (const text of runWithProjectRoot(member.directory, () => memberPending(member))) pending.push(`member ${member.alias}: ${text}`);
+    } catch (e) {
+      pending.push(`member ${member.alias}: could not be planned: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   if (pending.length === 0) return;
   console.log(chalk.bold('Members'));
@@ -1172,7 +1531,7 @@ async function confirmOutsideWrites(options: DoctorOptions): Promise<boolean> {
   return confirmed;
 }
 
-// ── the chaining migration ──────────────────────────────────────────────────
+// ── transaction recovery ────────────────────────────────────────────────────
 
 /** doctor --fix, first: roll back (or clean up) every family migration a crash left unfinished under this root. */
 function recoverTransactions(tally: Tally): void {
@@ -1195,22 +1554,28 @@ function recoverTransactions(tally: Tally): void {
   }
 }
 
-/** Plain doctor: where the tree stands against the running wairon major. */
-function reportMajor(tally: Tally): void {
-  let where;
+/** Plain doctor: where the tree stands against the running wairon major, or null when it cannot be told. */
+function reportMajor(tally: Tally): TreeStanding | null {
+  let where: TreeStanding;
   try {
     where = standing(getProjectRoot());
   } catch (e) {
     line(tally, 'warn', `Could not read where the tree stands: ${e instanceof Error ? e.message : String(e)}`);
-    return;
+    return null;
   }
   if (where.state === 'current') {
     line(tally, 'ok', `Major: written by wairon ${where.writtenMajor}, the running major`);
   } else if (where.state === 'older') {
-    line(tally, 'error', `Major: written by wairon ${where.writtenMajor}${where.stamped ? '' : ' (unstamped)'}, the running major is ${where.runningMajor} — run \`wairon upgrade\`; the fixes and the commands wait for it`);
+    // An unstamped tree carries no major: it predates the stamp, so it was
+    // written by wairon 6.0 or by wairon 5, which `wairon upgrade` tells apart.
+    const written = where.stamped
+      ? `written by wairon ${where.writtenMajor}`
+      : `unstamped, written by wairon ${where.writtenMajor}.0 or earlier`;
+    line(tally, 'error', `Major: ${written}, the running major is ${where.runningMajor} — run \`wairon upgrade\`; the fixes and the commands wait for it${where.stamped ? '' : ' (a wairon 5 tree is refused there with the way forward)'}`);
   } else {
     line(tally, 'error', `Major: written by wairon ${where.writtenMajor}, the running major is ${where.runningMajor} (${where.state === 'newer' ? 'newer' : 'out of the upgrade window'}) — ${where.advice ?? 'install the release that can read it'}`);
   }
+  return where;
 }
 
 /** Plain doctor: each unfinished family migration under this root, as an error pointing at --fix. */

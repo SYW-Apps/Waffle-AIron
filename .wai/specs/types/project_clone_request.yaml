@@ -1,0 +1,35 @@
+kind: value-object
+id: project_clone_request
+name: ProjectCloneRequest
+description: >-
+  A hosted clone request (sdd_host_clone_project): the source record, the new project's id and
+  required owner unit, and how deep and in which language the clone is made. It names no filesystem
+  path, and it is the payload a pending project:clone approval carries.
+subsystem: sdd_host
+fields:
+  - name: sourceProjectId
+    type: string
+    description: The hosted record cloned; the caller needs project:read over it
+    optional: false
+  - name: id
+    type: string
+    description: The new project's id (the project-id grammar), unused on the instance
+    optional: false
+  - name: ownerUnitId
+    type: string
+    description: >-
+      The organization unit the new project is placed in; project:create over it decides whether the
+      clone runs, waits on an approval or is refused
+    optional: false
+  - name: depth
+    type: clone_depth
+    description: How much of the design the clone keeps; omitted, implementations
+    optional: true
+  - name: language
+    type: string
+    description: The language the clone is realized in; omitted, the source's
+    optional: true
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T07:02:22.384Z'
+updatedAt: '2026-12-14T07:02:22.738Z'

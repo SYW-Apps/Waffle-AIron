@@ -19,8 +19,18 @@ export function DevBanner() {
   }, [reload]);
 
   const problems = status.data?.devMode ? status.data.problems : [];
-  if (problems.length === 0) return null;
+  const stale = status.data?.devMode === true && status.data.staleBuild === true;
+  if (problems.length === 0 && !stale) return null;
   return (
+    <>
+      {stale && (
+        <div className="syw-alert syw-alert--warning lock-banner dev-banner" role="alert">
+          <strong>This dev server runs an older wairon build</strong> than the one now on disk
+          {status.data?.version ? <span className="dim"> (it started as {status.data.version})</span> : null}. Its answers
+          (validation, review, approval) come from the old build: restart <code>wairon dev</code> to pick up the new one.
+        </div>
+      )}
+      {problems.length > 0 && (
     <div className="syw-alert syw-alert--warning lock-banner dev-banner" role="alert">
       <strong>
         {problems.length === 1 ? '1 member of this project could not be loaded' : problems.length + ' members of this project could not be loaded'}
@@ -35,5 +45,7 @@ export function DevBanner() {
         ))}
       </ul>
     </div>
+      )}
+    </>
   );
 }

@@ -1,0 +1,145 @@
+id: itransfer_link_orchestrator
+name: Transfer Link Orchestrator Interface
+description: >-
+  Issue and redeem the single-use links that move a hosted project's spec tree, or one of its stage
+  versions, outside a tool call. Issuing authenticates the presented credential; redeeming presents
+  none, and evaluates the recorded subject's permissions again.
+component: transfer_link_orchestrator
+methods:
+  - name: deliverTree
+    description: >-
+      Export the project's spec tree (admin_orchestrator.exportProjectTree, which requires
+      project:read) and deliver it: inline as base64 when asked, or when unset and the base64
+      archive is at most 32 KiB (well below the tool-result size an agent was measured to refuse);
+      otherwise keep the archive and answer a download link to it. The answer names the delivery and
+      why. A link is refused for a credential with no subject behind it (the bootstrap master
+      credential); inline delivery is not.
+    signature: >-
+      deliverTree(credential: string, project: string, allowPartial?: bool, delivery?:
+      tree_delivery_kind): tree_delivery
+    returns: tree_delivery
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: allowPartial
+        type: bool
+        description: Build the archive even when some members cannot be packed
+        optional: true
+      - name: delivery
+        type: tree_delivery_kind
+        description: inline or link; unset chooses by size
+        optional: true
+    effect: lifecycle
+  - name: openUpload
+    description: >-
+      Hand out an upload link whose PUT imports the archive it carries into the project. Requires
+      project:admin over the project now and again at redemption; the replace choice is fixed here.
+      Refused for a credential with no subject behind it (the bootstrap master credential).
+    signature: 'openUpload(credential: string, project: string, replaceExisting?: bool): transfer_link'
+    returns: transfer_link
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: replaceExisting
+        type: bool
+        description: Replace an authored tree already present (backed up first)
+        optional: true
+    effect: lifecycle
+  - name: redeemDownload
+    description: >-
+      Redeem a download link: take it (gone afterwards, whatever follows), bind the project for the
+      recorded subject, evaluate its project:read over the project now, and answer the kept file (a
+      tree archive or a stage version bundle) with its file name and media type. Refused as not
+      found for an unknown, used or expired token, or a project that no longer binds; refused as
+      forbidden when the recorded subject is no longer active or lacks the permission now.
+    signature: 'redeemDownload(token: string): transfer_download'
+    returns: transfer_download
+    params:
+      - name: token
+        type: string
+    effect: write
+  - name: redeemUpload
+    description: >-
+      Redeem an upload link: take it (gone afterwards, whatever follows), bind the project for the
+      recorded subject, evaluate its project:admin over the project now, and import the archive
+      through admin_orchestrator.executeApprovedImport with the replace choice fixed at issue and
+      approval records kept only when the subject's approval:decide over the project is yes now.
+      Answers the import result (paths relative to the project root, the record's id adopted) or
+      raises its CommitFailure. Refused as not found or forbidden as redeemDownload is.
+    signature: 'redeemUpload(token: string, archive: bytes): result<TreeImportResult, commit_failure>'
+    returns: result<TreeImportResult, commit_failure>
+    params:
+      - name: token
+        type: string
+      - name: archive
+        type: bytes
+    effect: write
+  - name: deliverStageVersion
+    description: >-
+      Export one version of a stage of the project (hosted_promotion.packVersion; project:read over
+      the project resolved yes) and deliver its bundle file: inline as base64 when asked, or when
+      unset and the base64 bundle is at most 32 KiB; otherwise keep the file and answer a download
+      link to it (the same download route as a tree, answering application/yaml). The answer names
+      the version, its release key, the delivery and why. A link is refused for a credential with no
+      subject behind it (the bootstrap master credential); inline delivery is not.
+    signature: >-
+      deliverStageVersion(credential: string, project: string, stage: string, number: int,
+      delivery?: tree_delivery_kind): stage_version_delivery
+    returns: stage_version_delivery
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+      - name: stage
+        type: string
+        description: The stage whose folder holds the version
+      - name: number
+        type: int
+        description: The version's number
+      - name: delivery
+        type: tree_delivery_kind
+        description: inline or link; unset chooses by size
+        optional: true
+    effect: lifecycle
+  - name: openStageUpload
+    description: >-
+      Hand out an upload link whose PUT puts the stage version bundle it carries back into the
+      project's stage store. Requires stage:promote over the project resolved yes now (`approval`
+      refuses: an import runs no approval request) and again at redemption. Refused for a credential
+      with no subject behind it (the bootstrap master credential).
+    signature: 'openStageUpload(credential: string, project: string): transfer_link'
+    returns: transfer_link
+    params:
+      - name: credential
+        type: string
+      - name: project
+        type: string
+    effect: lifecycle
+  - name: redeemStageUpload
+    description: >-
+      Redeem a stage upload link: take it (gone afterwards, whatever follows), bind the project for
+      the recorded subject, evaluate its stage:promote over the project now (yes only), and put the
+      bundle back into the project's stage store (hosted_promotion.unpackVersion), held by no stage.
+      Answers the version's record. Refused as not found for an unknown, used or expired token (a
+      tree upload link included), or a project that no longer binds; refused as forbidden when the
+      recorded subject is no longer active or lacks the permission now; the import's own refusals
+      (no bundle, another project's, a version the stage's history does not record with that number,
+      release key, archive digest and record digest, a number held with another release key)
+      answered as they are.
+    signature: 'redeemStageUpload(token: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: token
+        type: string
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes, the upload's raw body
+    effect: write
+status: complete
+createdAt: '2026-12-14T18:36:18.393Z'
+updatedAt: '2026-12-23T22:04:20.367Z'

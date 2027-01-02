@@ -1,0 +1,17 @@
+schemaVersion: 1.0.0
+kind: value-object
+id: dispatch_date
+name: DispatchDate
+description: The calendar day a shop wants a parcel picked up, sent on the wire as YYYY-MM-DD in the carrier's time zone.
+subsystem: dispatch
+holds: date
+fields: []
+wire:
+  as: string
+  grammar: YYYY-MM-DD
+  regex: '^\d{4}-\d{2}-\d{2}$'
+  timeZone: Europe/Amsterdam
+  example: '2026-12-14'
+sourcePath: src/dispatch/types.ts
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

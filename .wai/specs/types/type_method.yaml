@@ -12,8 +12,9 @@ fields:
     type: string
     description: >-
       Method name, unique within the type (DUPLICATE_MEMBER_NAME): an identifier
-      (identifier.problemAs method), never reserved for a method in the target language
-      (identifier.reservedIn)
+      (identifier.problemAs method), never reserved for a method in the target language, judged as
+      that language's code spells it (identifier.reservedIn over
+      naming_rule_config.methodCodeName(name, none, language))
     optional: false
     key: primary
   - name: signature
@@ -64,4 +65,4 @@ methods:
     symbol: methodTypeRefs
 sourcePath: src/models/specs.ts
 createdAt: '2026-10-03T19:31:10.963Z'
-updatedAt: '2026-10-07T21:43:44.229Z'
+updatedAt: '2026-12-13T00:05:05.414Z'

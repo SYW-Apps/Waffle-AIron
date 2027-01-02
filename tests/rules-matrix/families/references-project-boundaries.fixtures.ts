@@ -5,7 +5,7 @@
  *
  * Rules pinned here:
  *  - project-boundaries (src/core/rules/doctrine/project-boundaries.ts):
- *    EXTERNAL_UNDECLARED, EXTERNAL_NOT_EXPORTED, TRUSTED_LINK_CROSSES_PROJECT.
+ *    EXTERNAL_UNDECLARED, EXTERNAL_NOT_EXPORTED, EXTERNAL_UNPINNED, TRUSTED_LINK_CROSSES_PROJECT.
  *  - external-declarations (src/core/rules/integrity/external-declarations.ts):
  *    EXTERNAL_UNRESOLVED.
  *  - export-tables (EXPORT_WIDENS_AUDIENCE): an L0 re-export of a member's
@@ -37,6 +37,9 @@ const TS = '2026-01-01T00:00:00.000Z';
 function dump(spec: Record<string, unknown>): string {
   return yaml.dump({ schemaVersion: '1.0.0', createdAt: TS, updatedAt: TS, ...spec }, { noRefs: true, lineWidth: 200 });
 }
+
+/** Billing as a git external — the form of external a pin judges. */
+const BILLING_GIT = { source: 'https://example.invalid/billing.git' };
 
 /** A project.yaml with the identity, externals and members a scenario sets. */
 function projectYaml(identity: { id?: string; name: string }, externals?: Record<string, unknown>, members?: Record<string, unknown>): string {
@@ -112,7 +115,7 @@ function dispatchFiles(o: FleetOptions): Record<string, string> {
       dependsOn: [o.plannerDependsOn ?? 'billing::invoicing'],
     }),
     ...(o.dispatchPin ? {
-      [`${base}/externals.lock.yaml`]: yaml.dump({ externals: { billing: { project: 'billing', snapshot: '.wai/externals/billing.yaml', digest: 'sha256:pinned', used: {} } } }),
+      [`${base}/inputs.lock.yaml`]: yaml.dump({ externals: { billing: { project: 'billing', snapshot: '.wai/externals/billing.yaml', digest: 'sha256:pinned', used: {} } } }),
       [`${base}/externals/billing.yaml`]: yaml.dump({
         projectName: 'BillingService', projectId: 'billing', origin: 'generated', generatedAt: TS, types: [],
         interfaces: [{
@@ -174,8 +177,8 @@ export default [
     code: 'EXTERNAL_UNDECLARED',
     expectFire: false,
     reason: 'Dispatch declares billing under `externals`, so the sibling reference is a declared dependency (judged against its pin).',
-    scenario: 'The dispatch member declares `externals: { billing: {} }`, pins it, and its route planner depends on billing\'s exported invoicing portal.',
-    tree: fleet({ billingExports: BILLING_EXPORTS, dispatchExternals: { billing: {} }, plannerDependsOn: 'billing::invoicing', fromDispatch: true, dispatchPin: true }),
+    scenario: 'The dispatch member declares billing as a git external, pins it, and its route planner depends on billing\'s exported invoicing portal.',
+    tree: fleet({ billingExports: BILLING_EXPORTS, dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoicing', fromDispatch: true, dispatchPin: true }),
   }),
 
   // -------------------------------------------------------------------------
@@ -195,7 +198,7 @@ export default [
     anchoredTo: 'route-planner',
     expectFire: true,
     scenario: 'Judged by its own gate against its pin of billing, the dispatch route planner depends on `billing::invoice-portal`, a name the pinned billing contract does not export.',
-    tree: fleet({ dispatchExternals: { billing: {} }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true, dispatchPin: true }),
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true, dispatchPin: true }),
   }),
   defineRuleFixture({
     code: 'EXTERNAL_NOT_EXPORTED',
@@ -203,6 +206,25 @@ export default [
     reason: 'Billing\'s L0 exports the invoice portal as "invoicing" at audience project, which covers the whole family.',
     scenario: 'Billing re-exports its invoice portal from its L0 as "invoicing" at audience project, and the operations console depends on `billing::invoicing`.',
     tree: fleet({ billingExports: BILLING_EXPORTS, consoleDependsOn: ['billing::invoicing'] }),
+  }),
+
+  // -------------------------------------------------------------------------
+  // EXTERNAL_UNPINNED
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'EXTERNAL_UNPINNED',
+    severity: 'error',
+    anchoredTo: null,
+    expectFire: true,
+    scenario: 'Judged by its own gate, the dispatch route planner depends on `billing::invoice-portal`, but dispatch declares billing as a git external it never pinned — nothing records what its design is judged against, said once for the alias.',
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true }),
+  }),
+  defineRuleFixture({
+    code: 'EXTERNAL_UNPINNED',
+    expectFire: false,
+    reason: 'Dispatch holds a pin of billing (a lock entry with the snapshot it names), so the reference is judged against the pin instead.',
+    scenario: 'Dispatch declares billing as a git external and has pinned it; its route planner depends on `billing::invoice-portal`.',
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true, dispatchPin: true }),
   }),
 
   // -------------------------------------------------------------------------
@@ -247,8 +269,8 @@ export default [
     code: 'EXTERNAL_UNRESOLVED',
     expectFire: false,
     reason: 'Dispatch holds a pin for its declared external billing, which is what its own gate judges against: nothing is climbed to find the producer.',
-    scenario: 'Judged by its own gate, the dispatch member declares `externals: { billing: {} }` and holds billing\'s pin.',
-    tree: fleet({ dispatchExternals: { billing: {} }, fromDispatch: true, dispatchPin: true }),
+    scenario: 'Judged by its own gate, the dispatch member declares billing as a git external and holds billing\'s pin.',
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, fromDispatch: true, dispatchPin: true }),
   }),
 
   // -------------------------------------------------------------------------

@@ -1,0 +1,465 @@
+id: shared_wairon_supervisor_impl
+name: Shared Wairon Supervisor Implementation
+description: >-
+  One per shared process: a map of project threads by their root (compared as the platform's file
+  system compares folders, so two spellings of one folder share a thread), each with the numbers of
+  its open sessions and its linger timer, one idle timer, the token it issued and the log file of
+  its start. It is constructed with the router of shared_endpoint_portal (handleConnection), which
+  the hosting portal that builds it hands it, so this file never imports the Portal that calls it.
+  The listener is Node's net server on the endpoint's address; each connection it accepts goes to
+  that router, which parses its newline-delimited frames: the first as
+  shared_endpoint_portal.challenge, the second as shared_endpoint_portal.openSession, the connection
+  keeping both nonces in between. This thread runs no tool, reads no spec and looks at no session's
+  folder.
+contract: ishared_wairon_supervisor
+sourcePath: src/mcp/shared/supervisor.ts
+settingBindings:
+  idlePeriod: WAIRON_SHARED_IDLE
+  threadLinger: WAIRON_SHARED_THREAD_LINGER
+methods:
+  - name: serveShared
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the endpoint of this build and environment: the same one the relay that started this
+          process computed, and the build stamp its threads stand for
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: endpoint
+      - stepNumber: 2
+        description: >-
+          Keep the start attempt its starter set in its environment (WAIRON_SHARED_ATTEMPT), before
+          it is removed
+        type: local
+      - stepNumber: 3
+        description: >-
+          Remove every deny-listed variable from this process's environment, so no session's value
+          of one reaches a thread or anything a thread starts
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: forgetSessionVariables
+      - stepNumber: 4
+        description: >-
+          Make the run folder this process's working folder, so no session's folder is the process's
+          own; every session reads its folder from its scope
+        type: local
+      - stepNumber: 5
+        description: >-
+          Send this process's stderr, its threads' included, to a new log of this start, and keep
+          its path for the admissions
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: redirectLog
+      - stepNumber: 6
+        description: >-
+          On POSIX, clear a crashed shared wairon's leftover socket before the bind: the path is
+          unlinked only when a connect to it answers ECONNREFUSED; a path that accepts, or answers
+          anything else, is never removed, since a shared wairon that is up but busy accepts before
+          it answers
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearStaleSocket
+      - stepNumber: 7
+        description: >-
+          Listen on the endpoint's address: on Windows a pipe name another process already holds
+          fails the listen with EADDRINUSE, so the shared wairon never shares a pipe. Two shared
+          processes may still race past the advisory start lock: the bind settles which one serves,
+          and each one removes only what it owns. Each connection the listener accepts goes to
+          shared_endpoint_portal's router, the one this supervisor was constructed with: challenge
+          first, then openSession. The listener serves that Portal as a host serves a Portal
+          (described, not modelled: nothing here calls a Portal)
+        type: local
+      - stepNumber: 8
+        description: Could the listener bind?
+        type: branch
+        condition: the listener is bound
+        onFalseStep: 14
+      - stepNumber: 9
+        description: >-
+          Keep the identity (device and inode) of the socket this process bound, which every later
+          check compares the path with (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 10
+        description: >-
+          Issue the connection token now that this process holds the endpoint, and keep it for the
+          proofs: kept synchronously right after the socket's identity, before any connection is
+          served, so a challenge never waits for it. A process that lost a race past the advisory
+          start lock may still write its token last; the process that serves the path writes its own
+          again on the next challenge (prove), so such a token is repaired before any proof is
+          checked against it
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 11
+        description: End on a termination signal (SIGTERM, SIGINT, SIGHUP)
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: stop
+      - stepNumber: 12
+        description: 'Start the idle countdown now: no session has arrived yet'
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 13
+        description: The listener keeps the process running until idleExpired or stop ends it
+        type: return
+        outcome: serving
+      - stepNumber: 14
+        label: unbound
+        description: Was the address in use?
+        type: branch
+        condition: the bind failed because the address is in use
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Another shared wairon already listens on this endpoint (a start race lost): log it and end
+          this process quietly, leaving that one's token file alone
+        type: return
+        outcome: already served
+      - stepNumber: 16
+        label: failed
+        description: >-
+          Record the bind error under this process's start attempt for the relays waiting on it, so
+          they serve their sessions themselves at once
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: recordStartFailure
+      - stepNumber: 17
+        description: Log the error and end this process
+        type: return
+        outcome: bind failed
+  - name: prove
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the token this process keeps: serveShared kept it before any connection was served,
+          so none is ever missing here
+        type: local
+      - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
+        description: >-
+          Does the path still hold the socket this process bound? When no identity was kept (always
+          on Windows, and on POSIX when the look right after the bind failed), the endpoint is
+          treated as this process's own. Once this process was displaced, always no
+        type: branch
+        condition: the socket path holds the identity this process bound
+        onFalseStep: 8
+      - stepNumber: 4
+        description: 'Read the token file: does it still hold this process''s token?'
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: readToken
+      - stepNumber: 5
+        description: >-
+          When it no longer does (another start overwrote it), write a fresh one and keep it, so the
+          relays always read the token of the process at the path; a relay caught between its
+          challenge and its admission by that rewrite fails its proof once, then retries or falls
+          back. A token file that still holds this process's token is left as it is
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: writeToken
+      - stepNumber: 6
+        description: Prove the token over the relay's nonce, with a nonce of this endpoint's
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: answerChallenge
+      - stepNumber: 7
+        description: Answer the challenge
+        type: return
+        outcome: the challenge
+      - stepNumber: 8
+        label: displaced
+        description: >-
+          The path no longer holds this process's socket (another shared wairon won a race past the
+          start lock and holds it, or nothing lies there any more): refuse this new connection by
+          closing it unanswered, which the relay reads as unreachable, and admit no new connection
+          from then on; the sessions this process admitted before keep running until they close, and
+          idleExpired then ends the process without closing its server
+        type: throw
+        error: the socket path holds another shared wairon
+  - name: admit
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Does this process run on? Once stop has begun no session is taken: a thread started now
+          would be one stop does not know of
+        type: branch
+        condition: stop has not begun
+        onTrueStep: 2
+        onFalseStep: 18
+      - stepNumber: 2
+        description: Is the relay's proof right over the two nonces this connection exchanged?
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: checkProof
+      - stepNumber: 3
+        description: Admit it?
+        type: branch
+        condition: the proof is right
+        onFalseStep: 15
+      - stepNumber: 4
+        description: >-
+          Number the connection and hear of when it closes, under the project folder the hello says
+          the session binds, before anything is waited for: a relay that leaves at any moment from
+          here on is never missed, and one that left before its session was counted changes nothing
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: sessionClosed
+      - stepNumber: 5
+        description: Does the project's thread run, one that is not ending?
+        type: branch
+        condition: a thread is held for the root
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Use it
+        type: jump
+        toStep: 10
+      - stepNumber: 7
+        label: fresh
+        title: Never start a thread from another build
+        description: >-
+          Has the build on disk changed since this process started? A thread started now would load
+          the changed build, not this process's own
+        type: call
+        targetComponent: mcp_build_adapter
+        targetMethod: isBuildStale
+      - stepNumber: 8
+        description: Is the build on disk still this process's own?
+        type: branch
+        condition: the build is not stale
+        onFalseStep: 16
+      - stepNumber: 9
+        description: Hold a new project thread for the root, to hear of when its worker ends
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: threadEnded
+      - stepNumber: 10
+        label: open
+        description: Count the session under its root, which stops the thread's linger and the idle countdown
+        type: local
+      - stepNumber: 11
+        description: Open the session on the project's thread, its server not connected
+        type: call
+        targetComponent: project_thread
+        targetMethod: openSession
+        catches:
+          - error: the session could not be opened on the project's thread
+            step: 17
+      - stepNumber: 12
+        title: The admission is the first frame
+        description: >-
+          Write the accepted admission on the connection (the session's binding announcement, this
+          process's id and the log file of its start), before any frame of the session's server
+        type: local
+      - stepNumber: 13
+        description: >-
+          Only now connect the session and carry its bytes; its rescope runs once the relay forwards
+          frames
+        type: call
+        targetComponent: project_thread
+        targetMethod: connectSession
+      - stepNumber: 14
+        description: 'Answer accepted: the admission already written'
+        type: return
+        outcome: admitted
+      - stepNumber: 15
+        label: refuse
+        description: >-
+          Log the refusal (never the token) and answer refused, the reason being that the proof
+          failed; the connection is closed after the answer
+        type: return
+        outcome: refused
+      - stepNumber: 16
+        label: stale
+        description: >-
+          Answer refused, the reason being that the build on disk changed since this shared wairon
+          started, so the relay serves the session itself
+        type: return
+        outcome: refused
+      - stepNumber: 17
+        label: unopened
+        description: Answer refused with the thread's reason; the closing connection uncounts the session
+        type: return
+        outcome: refused
+      - stepNumber: 18
+        label: ending
+        description: >-
+          Close the connection unanswered, which its relay reads as unreachable: it reaches again,
+          and another shared wairon is started
+        type: throw
+        error: the shared wairon is ending
+  - name: sessionClosed
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Stop counting the session under its root; one not counted yet, or a root no thread is held
+          for any more, changes nothing
+        type: local
+      - stepNumber: 2
+        description: Was it the thread's last session?
+        type: branch
+        condition: the thread holds no session
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Start the thread's linger
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: lingerExpired
+        settings:
+          - threadLinger
+      - stepNumber: 4
+        label: done
+        description: Done
+        type: return
+        outcome: closed
+  - name: lingerExpired
+    narrative:
+      - stepNumber: 1
+        description: Has the thread still no session?
+        type: branch
+        condition: the thread holds no session
+        onFalseStep: 5
+      - stepNumber: 2
+        description: Let go of the thread first, so a session that arrives while it ends gets a fresh one
+        type: local
+      - stepNumber: 3
+        description: End the thread; threadEnded hears of it
+        type: call
+        targetComponent: project_thread
+        targetMethod: end
+      - stepNumber: 4
+        description: Done
+        type: return
+        outcome: ended
+      - stepNumber: 5
+        label: kept
+        description: 'A session arrived meanwhile: keep the thread'
+        type: return
+        outcome: kept
+  - name: threadEnded
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Is the thread held for this root the one that ended? Forget it when it is, and stop its
+          linger; a fresh one held there runs on
+        type: call
+        targetComponent: project_thread
+        targetMethod: isGone
+      - stepNumber: 2
+        title: An ended thread's memory goes back to the system
+        description: >-
+          Give its memory back 30 seconds from now: a worker's pages reach the process's pool only
+          after its exit was told, and V8 lets go only of pages that lay there for a while
+          (reclaimMemory)
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: reclaimMemory
+      - stepNumber: 3
+        description: Is any thread left?
+        type: branch
+        condition: no thread is held and none is ending
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Start the idle countdown
+        type: register
+        targetComponent: shared_wairon_supervisor
+        targetMethod: idleExpired
+        settings:
+          - idlePeriod
+      - stepNumber: 5
+        label: done
+        description: Done
+        type: return
+        outcome: forgotten
+  - name: reclaimMemory
+    narrative: []
+    intent: >-
+      Collect the main thread's garbage once, a few milliseconds on its small heap: the collection
+      makes V8 hand back the pool's pages. Measured on Node 26.12.1: two ended threads left 350 to
+      424 MB with the process; a collection right at the exit, or 10 to 11 seconds after it, freed
+      nothing, and every one from 12 seconds on freed all of it. The 30 seconds are that bound with
+      a margin. The collector is reached without a start flag: v8.setFlagsFromString('--expose-gc')
+      and the gc function of a fresh vm context, taken once. Where it cannot be reached, nothing
+      happens and the memory is used again by the next thread.
+  - name: idleExpired
+    narrative:
+      - stepNumber: 1
+        description: Does still no thread run?
+        type: branch
+        condition: no thread is held and none is ending
+        onFalseStep: 7
+      - stepNumber: 2
+        description: Read the identity the socket path holds now (none on Windows)
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 3
+        description: >-
+          Stop listening, so no relay connects to a process that is ending. On POSIX close this
+          process's own server only while the path still holds the identity it bound (libuv unlinks
+          the path by name on close); when it holds another, end without closing the server, so
+          another process's socket is never removed. Every other exit of the process (a signal, a
+          fatal error, a lost race) reads the identity through socketIdentity and makes the same
+          check. A Windows pipe is closed always
+        type: local
+      - stepNumber: 4
+        description: Remove the token file, only while it still holds the token this process wrote
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearEndpoint
+      - stepNumber: 5
+        description: End the process; the next relay starts a fresh shared wairon
+        type: local
+      - stepNumber: 6
+        description: Done
+        type: return
+        outcome: ended
+      - stepNumber: 7
+        label: stay
+        description: 'A session arrived meanwhile: keep running'
+        type: return
+        outcome: kept
+  - name: stop
+    narrative:
+      - stepNumber: 1
+        description: Read the identity the socket path holds now
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: socketIdentity
+      - stepNumber: 2
+        description: >-
+          Stop listening, closing this process's own server only while the path still holds the
+          identity it bound, as idleExpired does; a second signal from here on ends the process at
+          once
+        type: local
+      - stepNumber: 3
+        description: Remove the token file, only while it still holds the token this process wrote
+        type: call
+        targetComponent: shared_server_adapter
+        targetMethod: clearEndpoint
+      - stepNumber: 4
+        description: >-
+          Ask every project thread to end, all at once and waiting at most 10 seconds for them
+          together: a thread reads the request when the call that runs on its JS thread is over, and
+          ends once the child runs and the validations its calls wait for have settled
+        type: call
+        targetComponent: project_thread
+        targetMethod: end
+      - stepNumber: 5
+        description: Exit with code 0
+        type: local
+      - stepNumber: 6
+        description: The process has ended
+        type: return
+        outcome: ended
+status: complete
+createdAt: '2027-01-01T13:47:05.023Z'
+updatedAt: '2027-01-01T23:44:38.196Z'

@@ -1,0 +1,15 @@
+kind: signature
+id: windowed_work
+name: WindowedWork
+description: >-
+  Work done inside a read window (files_adapter.withReadWindow): one synchronous computation, never
+  a promise. It hands its answer to its caller itself (a variable it sets).
+status: complete
+subsystem: sdd_io
+fields: []
+methods: []
+sourcePath: src/io/files.ts
+symbol: WindowedWork
+returns: void
+createdAt: '2027-01-01T13:43:26.050Z'
+updatedAt: '2027-01-01T13:53:59.651Z'

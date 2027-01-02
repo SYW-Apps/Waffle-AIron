@@ -1,0 +1,24 @@
+kind: value-object
+id: socket_identity
+name: SocketIdentity
+description: >-
+  Which socket file a POSIX socket path holds now: its device and inode, as a stat of the path
+  reports them. The shared wairon keeps the identity of the socket it bound and compares it with the
+  path's identity before admitting a connection and before closing its server, so it never acts on a
+  socket another shared wairon bound at the same path.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: dev
+    type: int
+    description: The device the socket file is on
+    optional: false
+  - name: ino
+    type: int
+    description: The socket file's inode on that device
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: SocketIdentity
+createdAt: '2026-12-26T00:39:33.334Z'
+updatedAt: '2026-12-26T00:39:34.165Z'

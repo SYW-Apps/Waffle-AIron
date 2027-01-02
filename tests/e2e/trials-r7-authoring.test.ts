@@ -46,7 +46,7 @@ function linkTree(): FixtureTree {
       ] },
     ],
     implementations: [
-      { id: 'link_repository_impl', contract: 'ilink_repository', technologies: ['postgres', 'redis'], methods: [{ name: 'find', narrative: [] }] },
+      { id: 'link_repository_impl', contract: 'ilink_repository', methods: [{ name: 'find', narrative: [] }] },
     ],
     types: [{ id: 'hit_stats', kind: 'value-object', subsystem: 'analytics', fields: [{ name: 'hits', type: 'int' }] }],
   };
@@ -179,8 +179,8 @@ describe('journey: list edits say what they did, and a dry run is refused exactl
     expect(r.text).not.toMatch(/globalRequirements set/);
   });
 
-  it('an object in the technologies list is refused by the dry run as by the write', async () => {
-    const delta = { technologies: [{ name: 'redis', role: 'store', version: '7' }] };
+  it('an object in the reaches list is refused by the dry run as by the write', async () => {
+    const delta = { reaches: [{ name: 'redis', role: 'store', version: '7' }] };
     const dry = await callTool(client, 'sdd_update_spec', { kind: 'implementation', id: 'link_repository_impl', delta, dryRun: true });
     const write = await callTool(client, 'sdd_update_spec', { kind: 'implementation', id: 'link_repository_impl', delta });
     expect(dry.ok).toBe(false);

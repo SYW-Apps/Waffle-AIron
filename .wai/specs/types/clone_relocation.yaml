@@ -1,0 +1,39 @@
+kind: value-object
+id: clone_relocation
+name: CloneRelocation
+description: >-
+  One location in the source's project.yaml rewritten for the clone. The copy carries only each
+  root's .wai, never the root folder, so a relative location the configuration resolves against the
+  project root (a sibling project member's source, an external path source, a legacy pack path
+  entry, the catalogue folder) is kept as written only when it lands inside a .wai the copy carries,
+  outside its machine-local and derived folders (.local/, transactions/, generated/, docs/); any
+  other — `catalogue: catalogue` at the project root, a legacy pack `./packs/x`, a path external
+  `./libs/foo` — is rewritten relative to the destination so it still names the source's folder.
+  Also: a directly declared contained project member the clone leaves out of its copy, which becomes
+  a referenced member pointing at the source's member folder, or, for a hosted clone, at
+  `hosted:<its member record id>` (the same producer; its own lock and any pin are untouched); and a
+  non-contained part brought into the copy, whose entry becomes the contained path `<alias>`. A
+  relative path, or a `hosted:` location for a hosted clone's left-out member: a location that
+  cannot be expressed relative to the destination (another drive) is refused, never written
+  absolute, and a hosted clone refuses every relocation to a path. globalTemplatesDir (resolved
+  against the working directory, not the project root) and targets[].outputDir (generated inside the
+  clone) are never relocated.
+fields:
+  - name: alias
+    type: string
+    description: The member's or the external's alias; for a legacy pack path entry, the entry as written
+    optional: false
+  - name: from
+    type: string
+    description: The relative location as the source declares it
+    optional: false
+  - name: to
+    type: string
+    description: >-
+      The same folder, relative to the destination; for a hosted clone's left-out member,
+      `hosted:<its member record id>`
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:11:10.342Z'
+updatedAt: '2026-12-14T07:19:26.023Z'

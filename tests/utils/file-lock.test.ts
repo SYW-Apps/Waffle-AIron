@@ -11,7 +11,7 @@ import {
   withFileLock,
   type FileLockOptions,
 } from '../../src/utils/file-lock.js';
-import { holderIsLocal, ownPidNamespace, parseHolder, pidAlive, serializeHolder, type LockHolder } from '../../src/utils/lock-holder.js';
+import { currentHolder, holderIsLocal, ownPidNamespace, parseHolder, pidAlive, serializeHolder, useLiveThreads, type LockHolder } from '../../src/utils/lock-holder.js';
 import { readJsonForUpdate, replaceFile } from '../../src/utils/fs.js';
 
 // ---------------------------------------------------------------------------
@@ -311,6 +311,30 @@ describe('judging a live generation', () => {
   });
 });
 
+describe('judging a holder in another thread of this process', () => {
+  const here: LockHolder = { ...currentHolder(), thread: 5 };
+  afterEach(() => useLiveThreads(null));
+
+  it('is gone once the table of live threads no longer lists it, and judged by age where there is no table', () => {
+    const target = path.join(folder(), 'data.json');
+    plant(target, 1, record(process.pid, 'thread=6\n'));
+    expect(inspectFileLock(target, { here })).toMatchObject({ state: 'live', breaks: false, holder: { thread: 6 } });
+    useLiveThreads(Int32Array.from([5, 6, 0, 0]));
+    expect(inspectFileLock(target, { here })).toMatchObject({ state: 'live', breaks: false });
+    useLiveThreads(Int32Array.from([5, 0, 0, 0]));
+    expect(inspectFileLock(target, { here })).toMatchObject({ state: 'gone', breaks: true });
+  });
+
+  it('a record of the main thread lives as long as the process does, and is never this thread\'s own leftover', () => {
+    const target = path.join(folder(), 'data.json');
+    plant(target, 1, record(process.pid));
+    useLiveThreads(Int32Array.from([5, 0, 0, 0]));
+    expect(inspectFileLock(target, { here, ownLeftover: () => true })).toMatchObject({ state: 'live', breaks: false });
+    // The same record judged by the main thread, which counts no hold of it, is a leftover.
+    expect(inspectFileLock(target, { ownLeftover: () => true })).toMatchObject({ state: 'gone', breaks: true });
+  });
+});
+
 describe('the legacy single-file lock and the cleanup', () => {
   it('a legacy F.lock is ignored on acquire and removed once older than the stale age', () => {
     const target = path.join(folder(), 'data.json');
@@ -368,6 +392,15 @@ describe('lock_holder', () => {
     expect(parseHolder('1\n2\n')).toEqual({ pid: 1, takenAt: 2 });
     expect(parseHolder('')).toBeNull();
     expect(parseHolder('x\n2\n')).toBeNull();
+  });
+
+  it('names the worker thread in a trailing line of its own, after the namespace', () => {
+    const text = serializeHolder({ ...a, thread: 7 }, 'abc');
+    expect(text).toBe('1\n2\nh\nabc\npidns=pid:[1]\nthread=7\n');
+    expect(parseHolder(text)).toEqual({ ...a, thread: 7 });
+    expect(serializeHolder({ pid: 1, takenAt: 2, host: 'h', thread: 7 }, 'abc')).toBe('1\n2\nh\nabc\nthread=7\n');
+    // This process's main thread names none.
+    expect(currentHolder().thread).toBeUndefined();
   });
 });
 

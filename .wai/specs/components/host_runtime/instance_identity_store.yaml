@@ -1,0 +1,17 @@
+id: instance_identity_store
+name: Instance Identity Store
+description: >-
+  Authoritative in-memory copy of the singleton InstanceIdentity record, loaded from instance.json
+  under the hosted data root. Administrative instance state, not part of any project's SDD subsystem
+  tree.
+subsystem: sdd_host
+group: host_runtime
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-16T00:23:52.450Z'
+updatedAt: '2026-12-22T01:35:41.733Z'

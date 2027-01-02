@@ -13,12 +13,15 @@ fields:
   - name: rules
     type: RulesConfig
     description: >-
-      The rule severities and thresholds to judge with. Omitted, the project's own configuration is
-      read.
+      The rule severities and thresholds to judge with. Omitted, the defaults apply: the project's
+      own `rules` are not read, so a caller that judges a project as it configured itself hands them
+      here, as `wairon validate` does.
     optional: true
   - name: projectType
     type: string
-    description: The project type whose doctrine applies; defaults to backend.
+    description: >-
+      The project type whose doctrine applies. Omitted, `backend`: the project's own is not read
+      either, the caller hands it.
     optional: true
   - name: scopeSubsystem
     type: string
@@ -27,9 +30,10 @@ fields:
   - name: extensions
     type: LoadedExtensions
     description: >-
-      Pre-loaded extension packs, for the programmatic-wrapper path. Omitted, the packs the project
-      declares are loaded, which is how CLI and MCP callers get pack rules, profiles and languages
-      without passing anything.
+      Pre-loaded extension packs: a programmatic wrapper's own, or, in an authoring rehearsal, the
+      packs loaded at the project's real root. Omitted, the packs the project declares are loaded,
+      which is how CLI and MCP callers get pack rules, profiles and languages without passing
+      anything.
     optional: true
   - name: treatAllAsComplete
     type: bool
@@ -69,6 +73,13 @@ fields:
       there — and never judges a member's specs. The CLI's --no-recursive and the MCP tools'
       `recursive: false` are 0 at the edge.
     optional: true
+  - name: rehearsal
+    type: bool
+    description: >-
+      The bound root is a private copy discarded after the run (a rehearsed write's, a family
+      migration's, the upgrade plan's), so the result is remembered neither in memory nor on disk:
+      no later run has that root. It changes nothing in the verdict.
+    optional: true
 methods:
   - name: selectsFamily
     signature: 'selectsFamily(declaresMembers: boolean, declaresExternals: boolean): boolean'
@@ -79,12 +90,12 @@ methods:
       project that declares externals but no members therefore takes the family run on a plain
       `validate`, as one that declares members does: a producer inside the run's reach (a git
       commit, a project under its own root) is composed as part of its gate, so
-      EXTERNAL_INCOMPATIBLE, EXTERNAL_UNPINNED and EXTERNAL_CHECK_UNAVAILABLE gate it, while a
-      producer outside its root (a `../` sibling) keeps the advisory live comparison, the pin
-      gating; `--no-recursive` / `recursive: false` (memberDepth 0) still asks for the owner's gate
-      alone. The one reading of the flags every caller (CLI validate, the MCP validate tool, doctor)
-      shares, so the choice cannot drift between them.
+      EXTERNAL_INCOMPATIBLE and EXTERNAL_CHECK_UNAVAILABLE gate it, while a producer outside its
+      root (a `../` sibling) keeps the advisory live comparison, the pin gating; EXTERNAL_UNPINNED
+      is the owner's gate's either way. `--no-recursive` / `recursive: false` (memberDepth 0) still
+      asks for the owner's gate alone. The one reading of the flags every caller (CLI validate, the
+      MCP validate tool, doctor) shares, so the choice cannot drift between them.
     sourcePath: src/models/validation-options.ts
 sourcePath: src/core/validation.ts
 createdAt: '2026-09-20T14:26:35.723Z'
-updatedAt: '2026-10-30T17:43:09.086Z'
+updatedAt: '2026-12-26T15:15:47.794Z'

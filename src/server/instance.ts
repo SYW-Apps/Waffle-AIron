@@ -91,7 +91,7 @@ class InstanceIdentityStore {
   }
 }
 
-// ── Registry (create-once write path) ────────────────────────────────────────
+// ── store writes (create-once write path, folded into the store in 7.0) ────────────────────────────────────────
 
 class InstanceIdentityRegistry {
   constructor(private readonly store: InstanceIdentityStore) {}
@@ -132,7 +132,7 @@ class InstanceIdentityRepository {
     this.store = new InstanceIdentityStore(dataDir);
   }
 
-  /** Seed-or-load through the registry (create-once, idempotent). */
+  /** Seed-or-load through the store (create-once, idempotent). */
   ensureSeeded(now: string): InstanceIdentity {
     return new InstanceIdentityRegistry(this.store).seed(now);
   }

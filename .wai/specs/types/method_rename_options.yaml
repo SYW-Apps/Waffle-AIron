@@ -16,9 +16,10 @@ fields:
     type: bool
     description: >-
       --no-pin-symbol sets it false: an implementation that declares no symbol is not pinned to the
-      old name (code not written yet)
+      old name as the spec stored it (code not written yet), which a lookup accepts as written and
+      rendered in the file's language (naming_rule_config.methodCodeNames)
     optional: true
 methods: []
 sourcePath: src/commands/method.ts
 createdAt: '2026-10-07T18:41:49.665Z'
-updatedAt: '2026-10-07T18:41:50.333Z'
+updatedAt: '2026-12-13T00:17:31.224Z'

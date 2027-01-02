@@ -1,0 +1,46 @@
+kind: value-object
+id: series_state
+name: SeriesState
+description: >-
+  The review series as a reader needs it: how far it got, what the next round reads, the specs a
+  delta round reads, whether it stopped converging, and the ledger. Carried on the lock readiness,
+  so sdd_get_status, sdd_await_review, the dev page and the CLI show one answer.
+subsystem: sdd_core
+fields:
+  - name: rounds
+    type: int
+    description: How many rounds the series holds
+    optional: false
+  - name: cap
+    type: int
+    description: The review round cap in force (ApprovalSettings.reviewRounds)
+    optional: false
+  - name: next
+    type: ReviewRoundKind
+    description: >-
+      The round owed (ReviewSeries.next): absent when no round is owed, because the agent review of
+      the design as it stands counts (the lock needs no further review) or the series stopped (the
+      human decides). A stop wins over a sweep: a stopped series owes none
+    optional: true
+  - name: changedSinceRound
+    type: list<string>
+    description: >-
+      The spec files added, changed or removed since the latest round, by approval key, each
+      prefixed `+ `, `~ ` or `- `: a delta round's work list beside the ledger. Empty when the
+      series has no round
+    optional: false
+  - name: stopped
+    type: string
+    description: >-
+      Why the series stopped converging (ReviewSeries.stopped): the agent brings the ledger to the
+      human, who decides how to go on, instead of starting another reviewer. Absent while it
+      converges
+    optional: true
+  - name: ledger
+    type: list<LedgerEntry>
+    description: Every finding of the series (ReviewSeries.ledger)
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+createdAt: '2026-12-21T21:18:50.616Z'
+updatedAt: '2026-12-21T21:37:37.072Z'

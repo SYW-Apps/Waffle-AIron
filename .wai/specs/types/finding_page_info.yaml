@@ -1,0 +1,26 @@
+kind: value-object
+id: finding_page_info
+name: FindingPageInfo
+description: Where a page of findings sits in the run's matching findings.
+subsystem: sdd_mcp
+fields:
+  - name: matched
+    type: int
+    description: How many findings matched the filters
+    optional: false
+  - name: offset
+    type: int
+    description: The position of this page's first finding among them
+    optional: false
+  - name: returned
+    type: int
+    description: How many this page holds
+    optional: false
+  - name: nextCursor
+    type: string
+    description: Pass as cursor for the next page; absent on the last page and under all
+    optional: true
+methods: []
+sourcePath: src/mcp/validation-page.ts
+createdAt: '2026-12-14T18:38:13.665Z'
+updatedAt: '2026-12-14T18:38:14.006Z'

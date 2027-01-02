@@ -9,10 +9,12 @@ values:
   - name: entity
     description: Data with identity, owned by a subsystem
   - name: value-object
-    description: Data without identity, or a named scalar that holds one primitive
+    description: >-
+      Data without identity, a named scalar that holds one primitive, or an open value that holds
+      any value of a wire format
   - name: signature
     description: 'A named function type: params and returns, nothing else'
   - name: enum
     description: A closed, ordered set of named values
 createdAt: '2026-10-04T23:12:18.274Z'
-updatedAt: '2026-10-04T23:12:18.650Z'
+updatedAt: '2026-12-22T23:02:24.274Z'

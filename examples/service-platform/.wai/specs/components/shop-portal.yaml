@@ -1,0 +1,17 @@
+schemaVersion: 1.0.0
+id: shop-portal
+name: Shop Portal
+description: HTTP entry where a shop asks for a parcel to be dispatched on a given day.
+subsystem: dispatch
+componentType: Portal
+transport: HTTP
+invokedBy:
+  kind: entry
+  caller: A web shop's backend, asking for a parcel's pickup.
+auth:
+  scheme: apiKey
+  in: header
+  name: X-Api-Key
+dependsOn: [dispatch-orchestrator]
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

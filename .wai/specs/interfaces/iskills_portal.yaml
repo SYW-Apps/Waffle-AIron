@@ -31,9 +31,15 @@ methods:
     description: >-
       Compose the MCP initialize instructions for the bound project, for the MCP server to return on
       the handshake.
-    signature: 'buildServerInstructions(): string'
+    signature: 'buildServerInstructions(full?: bool): string'
     returns: string
-    params: []
+    params:
+      - name: full
+        type: bool
+        description: >-
+          Compose everything with no budget (the text the wairon-briefing://full resource serves).
+          Absent = the session briefing, held to the host budget.
+        optional: true
   - name: listSkillNames
     description: 'Published read: the names of the built-in SDD skills.'
     signature: 'listSkillNames(): list<string>'
@@ -50,4 +56,4 @@ methods:
         type: string
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-10-04T10:19:34.735Z'
+updatedAt: '2026-12-24T19:41:43.639Z'

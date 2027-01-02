@@ -1,0 +1,27 @@
+kind: value-object
+id: agent_promotion_result
+name: AgentPromotionResult
+description: >-
+  What sdd_promote_stage answers: whether the promotion was written, whether it only answered its
+  dry run (asked, or because the approval setting makes an agent's promotion a dry run), and what
+  `wairon promote` printed.
+subsystem: sdd_mcp
+fields:
+  - name: promoted
+    type: bool
+    description: True when the stage store was written
+    optional: false
+  - name: dryRun
+    type: bool
+    description: True when only the dry run was answered
+    optional: false
+  - name: output
+    type: string
+    description: >-
+      What the promotion printed (the version, the impact note, or the refusal with its fix), colour
+      codes removed
+    optional: false
+methods: []
+sourcePath: src/mcp/agent-promote.ts
+createdAt: '2026-12-18T10:48:04.038Z'
+updatedAt: '2026-12-18T10:48:04.635Z'

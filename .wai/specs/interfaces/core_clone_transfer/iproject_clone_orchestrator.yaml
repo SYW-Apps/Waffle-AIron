@@ -1,0 +1,103 @@
+id: iproject_clone_orchestrator
+name: Project Clone Orchestrator Interface
+description: Clone the bound project's design into a new project in another folder.
+component: project_clone_orchestrator
+methods:
+  - name: copyInto
+    description: >-
+      Make a new project at destination from the bound project's design, realized in the language
+      the request names when it names one. The plan is prepared from the source first; under dryRun
+      it is answered and nothing is written in the source or the destination (reading the source, as
+      every command does, may fill the shared git cache), and it refuses exactly what a real run
+      refuses. Otherwise: export the tree without derived outputs or machine-local state (contained
+      parts included), stage it inside the destination without its lock, leave the contained project
+      members (and every root beneath one) out of what is committed, copy each non-contained part
+      into the staged copy at `<alias>/`, apply the plan to the staged copy, write the clone's
+      origin record (.wai/origin.json: the source's location — relative to the destination, or
+      `hosted:<sourceId>` when the request carries hosted records — every copied spec's design
+      digest as copied and as the clone wrote it, both read from the staged copy, and the
+      implementations to review) into the staged copy, and commit it. A request carrying hosted
+      records (a hosted clone) records no path: a left-out contained project member is declared by
+      its hosted record, and a location a local clone would rewrite as a path refuses the clone. The
+      clone carries no lock and no review records, and never the source's own origin record. Before
+      the commit the only things written are the staging directory inside the destination and the
+      destination folder itself when it did not exist (its parent must exist: the clone never
+      creates any other folder). Any failure the process sees, the commit included, leaves the
+      destination as it was: the commit is all or nothing within the process and undoes its own
+      moves, the staged copy is discarded, and a destination folder the clone created is removed
+      too, with everything left inside it. Every cleanup action is best effort and never replaces
+      the original failure, which is always what is raised, naming only what remains: nothing inside
+      a created destination folder that was removed; otherwise that folder when it could not be
+      removed and anything an earlier cleanup left (a tree left in the backup, a staging directory).
+      A process killed mid-clone is not covered. Refuses, writing nothing in the destination: no
+      project or no L0 at the bound root, a destination whose parent folder does not exist or that
+      is the source root, lies inside the source's folder or contains it, a root of the copy whose
+      destination holds authored design, a tree the export would refuse or leave out (a skipped
+      mount, a root without a .wai, a specsDir outside .wai), a clone id the plan refuses (outside
+      the grammar, or the source's own), a blank language or a language change asked with
+      keepLinkage, a part the clone cannot copy (a git part not fetched locally, an absent sibling
+      folder, a folder holding no .wai, a specs folder outside its .wai) or whose `<alias>` path is
+      taken, a location that cannot be expressed relative to the destination, and, for a hosted
+      clone, a location it would rewrite as a path or a directly declared left-out member with no
+      hosted record. Answers the plan applied, the roots carried, the roots whose lock was left out
+      and the backup path when the import set an unauthored tree aside; the caller validates the
+      destination for the findings.
+    signature: 'copyInto(destination: string, request: clone_request): clone_report'
+    returns: clone_report
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in, absolute or relative to the working directory
+      - name: request
+        type: clone_request
+        description: >-
+          The clone's id, depth, linkage choice, dryRun and the codes of the rules that judge code
+          (codeFindingCodes), whose allows go with the linkage
+  - name: prepare
+    description: >-
+      Prepare a clone's plan from the bound source alone, writing nothing in the source or the
+      destination (reading the source's parts, as every command does, may fill the shared git
+      cache): refuse when the bound root holds no project or no L0 (nothing to export, as
+      exportSpecTree refuses); record whether the destination folder exists; read the source's
+      chained-roots inspection and which inspected roots hold no .wai, its parts as the scan read
+      them with which non-contained ones hold no .wai and where each part's specs folder is; refuse
+      — reading the destination only, per root — when the destination of any root the stage will
+      judge or the commit restore ('.', every inspected root and contained part, each copied-in
+      part's `<alias>`) holds authored design; then gather its own L1s, the loaded profiles' design
+      depths, the implementation ids it owns with the catalogue entries each reaches, the ids of its
+      catalogue's libraries, its L0 language and its content state, and derive the plan, which
+      refuses whatever the export would refuse or leave out (a skipped mount, a root without a .wai,
+      a specsDir outside .wai), an id, a language, a part or a location it cannot take.
+    signature: 'prepare(destination: string, request: clone_request): clone_plan'
+    returns: clone_plan
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in
+      - name: request
+        type: clone_request
+        description: What the caller asked of the clone
+  - name: rewriteStaged
+    description: >-
+      Apply a clone plan to the staged copy the project binding currently names, touching only the
+      bound root's own keys: make the staged project.yaml the clone's with one write first, remove
+      each copied-in part's partOf (it is now contained, and a contained part declares none), then
+      read the staged copy's own specs as they were copied, by approval key with their design
+      digests — its locations are the clone's by then, so a copied-in part's specs are keyed
+      `members/<alias>/` as the source keys them, and no spec has changed yet — then delete the
+      implementations the plan leaves out and write back every kept spec that changes in ONE
+      in-place rewrite under one scan of the tree (spec_loader.rewriteInPlace) — each L1 in
+      plan.subsystemDepths given that designDepth (the shallower of its source depth and
+      interfaces), and, when the plan drops linkage, every spec without its code linkage, its
+      allows' evidence and every allow whose code plan.droppedAllowCodes names (status kept).
+      Answers the specs as copied: the source side of the clone's origin record. Writes only inside
+      the staged copy; a failure leaves the rest to the caller, which discards it.
+    signature: 'rewriteStaged(plan: clone_plan): map<string, spec_digest>'
+    returns: map<string, spec_digest>
+    params:
+      - name: plan
+        type: clone_plan
+        description: The plan prepared from the source
+status: complete
+createdAt: '2026-12-12T01:14:45.083Z'
+updatedAt: '2026-12-14T07:19:01.235Z'

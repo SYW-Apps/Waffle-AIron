@@ -70,7 +70,7 @@ class ShareLinkStore {
   }
 }
 
-// ── registry (write path — no authorization here) ────────────────────────────
+// ── store writes (write path — no authorization here, folded into the store in 7.0) ────────────────────────────
 
 class ShareLinkRegistry {
   constructor(private readonly store: ShareLinkStore) {}

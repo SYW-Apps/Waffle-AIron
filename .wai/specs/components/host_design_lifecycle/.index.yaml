@@ -1,0 +1,17 @@
+kind: group
+id: host_design_lifecycle
+name: Design lifecycle
+description: >-
+  A hosted design's way from review to release: the approval settings, the review notices, the lock,
+  promotion, dev history and producer targets.
+holds: components
+intent: >-
+  Review, approval, lock, promotion and history are one sequence a design goes through; seeing them
+  together shows the path a change takes from a waiting review to a released stage.
+responsibility: >-
+  Carrying a hosted design from review to release: the lifecycle front, the approval settings,
+  review notices, the lock, stage promotion, dev history and the producer targets a design is
+  published to.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:34:39.372Z'
+updatedAt: '2026-12-22T02:01:55.321Z'

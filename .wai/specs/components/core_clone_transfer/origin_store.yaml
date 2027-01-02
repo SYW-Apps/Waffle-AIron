@@ -1,0 +1,17 @@
+id: origin_store
+name: Origin Store
+description: >-
+  A clone's origin record (.wai/origin.json): read it, or write it once when the clone is made. A
+  standalone read-through Store like lock_store — the file is the persistence medium and every read
+  hits it. The record is committed with the project and never approved: no approval digest covers
+  it, so writing it never re-opens one.
+subsystem: sdd_core
+group: core_clone_transfer
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-13T22:17:12.600Z'
+updatedAt: '2026-12-22T01:40:48.354Z'

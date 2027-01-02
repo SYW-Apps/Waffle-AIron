@@ -2,12 +2,14 @@ kind: value-object
 id: enum_value
 name: EnumValue
 description: >-
-  One value of an enum type: its name, which is also the value as data carries it, and an optional
-  description. An enum's values are ordered (the order is part of the design: a narrowest-first
-  track list means something) and unique by reference_resolution.nameKey, because every language
-  derives one identifier from `foo-bar` and `foo_bar` alike. No ordinal and no separate wire value:
-  numeric enum values are not shared across mainstream languages, and the name already settles the
-  serialised form.
+  One value of an enum type: its name, which is also the value as data carries it unless a wire
+  spelling is stated, and an optional description. An enum's values are ordered (the order is part
+  of the design: a narrowest-first track list means something) and unique by
+  reference_resolution.nameKey, because every language derives one identifier from `foo-bar` and
+  `foo_bar` alike. No ordinal: numeric enum values are not shared across mainstream languages. The
+  name settles the serialised form, except where this project's wire spells the value differently
+  from its name: then `wire` states that spelling, the enum-values rule compares the code's literals
+  with it, and the OpenAPI export lists it.
 fields:
   - name: name
     type: string
@@ -17,7 +19,15 @@ fields:
     type: string
     description: What the value means
     optional: true
+  - name: wire
+    type: string
+    description: >-
+      The value's spelling on this project's wire (its Portals) when it differs from its name
+      (`SCAN-OK` for scan_ok). Two values of one enum whose wire spellings (a value's wire, else its
+      name) are equal is WIRE_FORMAT_INVALID: a reader could not tell them apart. Design, inside the
+      approval; it joins the enum's shape digest on a published surface.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-10-03T22:02:30.864Z'
-updatedAt: '2026-10-03T22:21:55.767Z'
+updatedAt: '2026-12-14T22:19:01.001Z'

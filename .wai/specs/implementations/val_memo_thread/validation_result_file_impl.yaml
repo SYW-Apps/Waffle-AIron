@@ -1,0 +1,51 @@
+id: validation_result_file_impl
+name: Validation Result File Implementation
+description: >-
+  src/core/validation-memo.ts: one JSON file per project root (named by the sha256 of the resolved
+  root) in the user's cache folder, holding up to eight entries, newest first, each with the build
+  that wrote it: the wairon release and the modification time and size of the module file the
+  running build loaded this code from, so two local builds that report one release never answer each
+  other's runs.
+contract: ivalidation_result_file
+sourcePath: src/core/validation-memo.ts
+simPath: tests/core/validation-memo.test.ts
+methods:
+  - name: get
+    narrative: []
+    intent: >-
+      Read the root's file and answer the entry whose build (release and module stamp) is this
+      wairon's and whose options key and both fingerprints equal the ones asked for; a missing,
+      unreadable or malformed file, or no such entry, answers none.
+    calls:
+      - files_adapter.readText
+    symbol: fileGet
+  - name: put
+    narrative: []
+    intent: >-
+      Read the root's file (none is an empty list), drop entries of another build and any entry with
+      the same options key and fingerprints, put the new entry first, keep eight, and write the file
+      (its folder created). When that write succeeded and is this process's first, list the results
+      folder and remove, in the background, each file whose name is a result file's (32 hexadecimal
+      digits and `.json`) and whose modification time lies more than 30 days back; any other name,
+      and any folder, is left. Any failure is ignored: the next process validates, or removes what
+      this one did not.
+    calls:
+      - files_adapter.readText
+      - files_adapter.ensureDir
+      - files_adapter.writeText
+      - files_adapter.list
+      - files_adapter.statOrNull
+      - files_adapter.removeFileLater
+    symbol: filePut
+  - name: renew
+    narrative: []
+    intent: >-
+      Stat the root's file; when it exists and its modification time lies more than a day back, read
+      its text and write the same text back. Any failure is ignored.
+    calls:
+      - files_adapter.statOrNull
+      - files_adapter.readText
+      - files_adapter.writeText
+status: complete
+createdAt: '2026-11-10T19:03:38.593Z'
+updatedAt: '2026-12-26T14:08:44.371Z'

@@ -1,0 +1,65 @@
+kind: value-object
+id: relay_journal
+name: RelayJournal
+description: >-
+  What a relay keeps of its session across connections, so that a restarted shared wairon, or this
+  process after losing it, takes the session over as the client believes it stands. Held by the
+  relay's one serve call and handed to each pump, which answers it updated.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: sessionId
+    type: string
+    description: The session id the relay minted at its start
+    optional: false
+  - name: practices
+    type: list<string>
+    description: >-
+      The session's practice entries, from the `session` field of its last successful
+      sdd_use_practices answer
+    optional: false
+  - name: initializeRequest
+    type: bytes?
+    description: The session's initialize request as the client sent it; none before it was sent
+    optional: false
+  - name: initializeAnswered
+    type: bool
+    description: Whether the client has had the answer to its initialize
+    optional: false
+  - name: initializedNotification
+    type: bytes?
+    description: The session's initialized notification as the client sent it; none before it was sent
+    optional: false
+  - name: inFlight
+    type: list<string>
+    description: >-
+      The ids of the client's requests sent and neither answered nor cancelled by the client yet,
+      the initialize excluded
+    optional: false
+  - name: pendingClientBytes
+    type: bytes
+    description: >-
+      The bytes of a client frame read from stdin but not complete when the connection dropped: the
+      pump forwards whole frames only, so these are sent on the next connection after the replay and
+      before any new frame; empty when none
+    optional: false
+  - name: unansweredDrops
+    type: int
+    description: How many connections dropped while the session's initialize was unanswered
+    optional: false
+  - name: binding
+    type: session_binding
+    description: Where the session works, as the client's last answer to a roots/list request left it
+    optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The client's workspace roots as it named them last; empty before it named any. Named the same
+      again, they are not looked at again: a session keeps its project over a reconnection as it
+      does in a process of its own
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayJournal
+createdAt: '2026-12-25T20:03:11.459Z'
+updatedAt: '2027-01-01T15:12:48.207Z'

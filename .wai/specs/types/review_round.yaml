@@ -1,0 +1,43 @@
+kind: value-object
+id: review_round
+name: ReviewRound
+description: >-
+  One agent review round of a review series, as the series keeps it: its number and kind, the
+  identity it reviewed, who recorded it and when, how many of its findings blocked under the gate in
+  force when it was recorded, and its findings with their series ids.
+subsystem: sdd_core
+fields:
+  - name: round
+    type: int
+    description: Its 1-based number in the series
+    optional: false
+  - name: kind
+    type: ReviewRoundKind
+    description: 'What the round was asked to read: full, delta or sweep'
+    optional: false
+  - name: stateId
+    type: string
+    description: The approval identity it reviewed
+    optional: false
+  - name: reviewer
+    type: string
+    description: The reviewer's label
+    optional: false
+  - name: at
+    type: string
+    description: ISO-8601 time it was recorded; equal to the recorded agent review's
+    optional: false
+  - name: blocking
+    type: int
+    description: >-
+      How many of its findings blocked under the review gate in force when it was recorded: what the
+      stop rule compares round to round
+    optional: false
+  - name: findings
+    type: list<ReviewFinding>
+    description: Its findings as recorded, each with its series id, in stored order
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+createdAt: '2026-12-21T21:18:32.028Z'
+updatedAt: '2026-12-21T21:18:32.818Z'

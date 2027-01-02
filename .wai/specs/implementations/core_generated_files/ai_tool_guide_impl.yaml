@@ -1,0 +1,285 @@
+id: ai_tool_guide_impl
+name: AI Tool Guide Implementation
+description: >-
+  src/utils/ai-guide.ts. Both guide bodies are literals in this file rather than templates, because
+  what they say is a decision about how agents should behave and belongs somewhere a reviewer sees
+  it change. The injected text always says `wairon` literally and never a development path: the
+  guide is documentation for whoever reads it next, not a command line for this machine.
+contract: iai_tool_guide
+sourcePath: src/utils/ai-guide.ts
+methods:
+  - name: globalPath
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Answer the tool's machine-wide configuration file, preferring the environment override the
+          tool sets for account aliases over the default directory — the same override the MCP
+          installer honours, so the two never disagree about where a tool lives. An unknown tool
+          answers nothing rather than guessing a path
+        type: return
+        outcome: path or nothing
+    symbol: globalGuideFilePath
+  - name: localPath
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Answer the tool's configuration file inside this project. An unknown tool answers nothing
+          rather than guessing a path
+        type: return
+        outcome: path or nothing
+    symbol: localGuideFilePath
+  - name: inject
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Choose which guide this is: the machine-wide one, which must stay inert in projects that
+          have no spec tree, or the in-project one, which addresses an agent already operating
+          inside one
+        type: local
+      - stepNumber: 2
+        description: Ask for the stamp that says which build wrote this
+        type: call
+        targetComponent: version_stamp
+        targetMethod: render
+      - stepNumber: 3
+        description: Ask whether the guide file exists yet
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
+        description: >-
+          Read whatever is in the file today, treating an absent file as empty rather than as a
+          failure
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: Remove any section already there
+        type: call
+        targetComponent: ai_tool_guide
+        targetMethod: strip
+      - stepNumber: 6
+        description: Create the file's directories when this is the first write
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 7
+        description: >-
+          Append the marked section to what is left, creating the directories if this is the first
+          write, and keep the file's line endings (the shared file helper: CRLF stays CRLF, a new
+          file follows the convention around it). Stripping before appending is what makes this
+          idempotent — running it twice leaves one section, not two
+        type: local
+      - stepNumber: 8
+        description: Done
+        type: return
+        outcome: injected
+    symbol: injectGuide
+  - name: strip
+    narrative:
+      - stepNumber: 1
+        description: Find the opening and closing markers
+        type: local
+      - stepNumber: 2
+        description: Decide whether there is a section to remove
+        type: branch
+        condition: both markers are present
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer everything before the opening marker joined to everything after the closing one, so
+          whatever a person wrote around the section survives exactly
+        type: return
+        outcome: stripped
+      - stepNumber: 4
+        description: >-
+          Answer the content unchanged. A file with no markers is one we have never written to, not
+          a broken one
+        type: return
+        outcome: unchanged
+    symbol: stripGuideSection
+  - name: writeDelegator
+    narrative:
+      - stepNumber: 1
+        label: block
+        description: >-
+          Pick the target's root file and compose wairon's block for it, wrapped in the root-pointer
+          markers (`<!-- wairon-root-start -->` … `<!-- wairon-root-end -->`): for claude CLAUDE.md,
+          the `@.claude/CLAUDE.md` import and the short pointer text; for gemini and agy GEMINI.md,
+          the stamped guide inlined (those tools do not expand imports); .cursorrules,
+          .github/copilot-instructions.md and .codexrules a pointer at the target's own folder. A
+          target that has no root file writes nothing
+        type: local
+      - stepNumber: 2
+        description: Ask whether the root file exists, an absent file reading as empty
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read the root file as it stands, an absent file read as empty
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
+        label: marked
+        description: Does the file already hold wairon's marked block?
+        type: branch
+        condition: both root-pointer markers are present
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Replace exactly the marked block, markers included, with the new one; every byte before
+          and after it is kept as it is
+        type: local
+      - stepNumber: 6
+        description: Write it
+        type: jump
+        toStep: 11
+      - stepNumber: 7
+        label: legacy
+        description: >-
+          Does the file open with the unmarked pointer an earlier release wrote — recognised by its
+          exact text, line endings and trailing blank lines aside (for GEMINI.md: the `# Wairon SDD
+          Project` heading over a guide section)?
+        type: branch
+        condition: the file starts with an earlier release's unmarked pointer
+        onFalseStep: 10
+      - stepNumber: 8
+        description: >-
+          Migrate it: replace that legacy text with the marked block and keep whatever the user
+          wrote after it byte for byte
+        type: local
+      - stepNumber: 9
+        description: Write it
+        type: jump
+        toStep: 11
+      - stepNumber: 10
+        label: append
+        description: >-
+          The user's own file (or none): keep its content exactly and add the marked block after it,
+          separated by a blank line. For claude the block leaves the import line out when the user's
+          own text already imports @.claude/CLAUDE.md, so the guide is never loaded twice
+        type: local
+      - stepNumber: 11
+        label: write
+        description: >-
+          Write the file only when its content changed, keeping its line endings as every wairon
+          writer does (CRLF stays CRLF)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 12
+        description: Done
+        type: return
+        outcome: written
+    symbol: writeRootGuideDelegator
+  - name: refreshLocal
+    narrative:
+      - stepNumber: 1
+        description: >-
+          For each target asked for, skip any name that is not a tool we inject into — an unknown
+          target is ignored rather than refused, because callers pass whatever the project has
+          configured
+        type: local
+      - stepNumber: 2
+        description: Find where that tool's in-project configuration lives
+        type: call
+        targetComponent: ai_tool_guide
+        targetMethod: localPath
+      - stepNumber: 3
+        description: >-
+          Write the in-project guide there. Note this INSTALLS where none existed rather than only
+          refreshing what is already present: a known target that a project has configured is one we
+          write for, and the marker fence is what makes doing so safe
+        type: call
+        targetComponent: ai_tool_guide
+        targetMethod: inject
+      - stepNumber: 4
+        description: >-
+          Write the repository-root pointer for that target as well, so the root file and the real
+          guide can never drift apart — refreshing one without the other is how a root ends up
+          pointing at something that no longer says what it claims
+        type: call
+        targetComponent: ai_tool_guide
+        targetMethod: writeDelegator
+      - stepNumber: 5
+        description: >-
+          Answer the guide paths actually written, without repeats, so a caller reports exactly what
+          it touched instead of claiming to have refreshed everything asked for
+        type: return
+        outcome: refreshed
+    symbol: reinjectLocalGuides
+  - name: body
+    narrative:
+      - stepNumber: 1
+        description: Is this the global scope?
+        type: branch
+        condition: scope is global
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Return the global guide body unchanged. It must stay inert in projects that have no spec
+          tree, so it never carries a pack's guidance
+        type: return
+        outcome: the global guide body
+      - stepNumber: 3
+        description: >-
+          Read the bound project's configuration for its governing profile (projectType) and its
+          practice selection; an unreadable configuration governs no profile and selects no
+          practices
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 4
+        description: >-
+          Load the governing packs' instruction blocks and practices; a load that fails leaves the
+          guide without pack guidance rather than failing the write
+        type: call
+        targetComponent: extension_orchestrator
+        targetMethod: loadProjectExtensions
+      - stepNumber: 5
+        description: >-
+          Return the local guide body followed by each block that reaches the guide channel under
+          that profile (loaded_instruction_block.reaches), each under an attributed '## From pack
+          "<name>"' heading in pack load order, so a pack's delta stays legible as a delta; then the
+          guidance of each practice in force for the whole project (practice_selection.resolve with
+          no subsystem, component, role or session) under '## Practice "<id>" (pack "<name>")',
+          skipping an id no loaded pack declares
+        type: return
+        outcome: the guide body
+    symbol: guideBody
+  - name: registerServer
+    narrative:
+      - stepNumber: 1
+        description: Ask whether .mcp.json exists in the project root
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Read <projectRoot>/.mcp.json when it exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 3
+        description: Is it unparsable, or does its mcpServers already hold a wairon entry?
+        type: branch
+        condition: the file cannot be parsed, or mcpServers.wairon is set
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Leave it exactly as it is: nothing written'
+        type: return
+        outcome: none
+      - stepNumber: 5
+        description: >-
+          Set mcpServers.wairon to the portable entry { command: wairon, args: [mcp, serve] }, every
+          other key kept, and write the file
+        type: local
+      - stepNumber: 6
+        description: Answer the path written
+        type: return
+        outcome: the .mcp.json path
+    symbol: registerProjectServer
+status: complete
+createdAt: '2026-09-23T00:11:34.495Z'
+updatedAt: '2026-12-07T07:09:17.342Z'

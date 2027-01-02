@@ -1,0 +1,22 @@
+kind: value-object
+id: checkpoint_taken
+name: CheckpointTaken
+description: >-
+  The answer to taking a checkpoint: the checkpoint written, and the unkept checkpoints the cap
+  removed to make room.
+subsystem: sdd_core
+fields:
+  - name: checkpoint
+    type: Checkpoint
+    description: The checkpoint taken
+    optional: false
+  - name: dropped
+    type: list<string>
+    description: >-
+      The names of the unkept checkpoints removed because more than history.checkpoints were kept,
+      oldest first; empty when none
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:51.339Z'
+updatedAt: '2026-12-19T23:51:51.927Z'

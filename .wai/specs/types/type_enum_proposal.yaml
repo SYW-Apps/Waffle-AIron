@@ -9,7 +9,7 @@ description: >-
 fields:
   - name: specId
     type: string
-    description: The interface or type holding the position
+    description: The interface, type or component holding the position
     optional: false
   - name: kind
     type: TypedSpecKind
@@ -42,4 +42,4 @@ fields:
 methods: []
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-10-05T06:47:32.704Z'
-updatedAt: '2026-10-05T06:47:33.276Z'
+updatedAt: '2026-12-15T02:04:15.264Z'

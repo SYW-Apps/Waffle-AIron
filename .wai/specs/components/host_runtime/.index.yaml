@@ -1,0 +1,20 @@
+kind: group
+id: host_runtime
+name: Instance runtime
+description: >-
+  The hosted instance's own lifecycle and shared footing: supervision, first boot, the instance
+  identity, the major upgrade of its data directory, and the file write lock the whole-file stores
+  share.
+holds: components
+intent: >-
+  Starting, seeding and upgrading the instance happen once per process or per major, before any
+  request; the identity they seed and the file lock the whole-file stores take are the footing the
+  request-serving workflows stand on, not workflows of their own.
+responsibility: >-
+  Bringing the hosted instance up and keeping its data directory at the running major (supervision,
+  boot seeding, upgrade migrations), and the shared footing it lays: the persisted instance identity
+  other components read, and the cross-process write lock every hosted store that reads its whole
+  file, changes it and writes it back takes.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:34:33.977Z'
+updatedAt: '2026-12-22T02:07:30.066Z'

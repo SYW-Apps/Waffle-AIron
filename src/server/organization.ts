@@ -21,7 +21,7 @@ import type {
 //                            loaded from disk (missing file -> two empty
 //                            collections; corrupt -> storage error naming the
 //                            path). replaceAll swaps both in one assignment.
-//   - OrganizationRegistry : the write path — unit lifecycle (createUnit
+//   - OrganizationRegistry : the store's writes (the write path folded into the store in 7.0) — unit lifecycle (createUnit
 //                            computes the QUALIFIED DOT-PATH id from the parent
 //                            path plus slug and rejects collisions; updateUnit
 //                            applies metadata only; reparentUnit moves a whole
@@ -38,7 +38,7 @@ import type {
 //                            deleteUnit / placeProject / deletePlacement /
 //                            listOrganizationUnits / listProjectPlacements /
 //                            getOrganizationUnit functions; pure 1:1 forwarding
-//                            (writes -> registry, reads -> index).
+//                            (writes -> store, reads -> index).
 //
 // A lost placement must never silently detach a project from its organization
 // unit and a lost unit must never silently orphan its children, so the store
@@ -211,7 +211,7 @@ class OrganizationStore {
   }
 }
 
-// ── registry: write path ─────────────────────────────────────────────────────
+// ── store writes (write path, folded into the store in 7.0) ─────────────────────────────────────────────────────
 
 class OrganizationRegistry {
   constructor(private readonly store: OrganizationStore) {}
@@ -512,11 +512,11 @@ class OrganizationIndex {
 //
 // Pure 1:1 forwarding. Each call materializes the authoritative state from disk
 // (mirroring the rest of the server's read-fresh-per-call storage style), wires
-// the store/registry/index over it, and forwards. Writes go to the registry,
+// the store/index over it, and forwards. Writes go to the store,
 // reads to the index.
 
 /** Create one organization unit through the repository facade (atomic) — the
- *  registry computes the qualified dot-path id and rejects collisions. */
+ *  store computes the qualified dot-path id and rejects collisions. */
 export function createUnit(dataDir: string, unit: OrganizationUnitRecord): OrganizationUnitRecord {
   return new OrganizationRegistry(new OrganizationStore(dataDir)).createUnit(unit);
 }

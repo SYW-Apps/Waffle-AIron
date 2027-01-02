@@ -29,12 +29,10 @@ fields:
   - name: projectPath
     type: string
     description: >-
-      DEPRECATED (stage 3): the legacy L1 mount form. A subsystem carrying it is not a subsystem at
-      all but a member declaration of its project, read by the scan in the v5 reading `wairon
-      upgrade` binds, never loaded as a subsystem and never given content; `wairon upgrade` moves it
-      to project.yaml `members`. MUST be a relative path that resolves strictly within the owning
-      project's root; absolute paths and ../-escaping paths are rejected so a member is always
-      contained by the project declaring it.
+      DEPRECATED (stage 3): the legacy L1 mount form, a wairon 5 form the loader refuses; a member
+      is declared in project.yaml `members`. MUST be a relative path that resolves strictly within
+      the owning project's root; absolute paths and ../-escaping paths are rejected so a member is
+      always contained by the project declaring it.
     optional: true
   - name: publicInterfaces
     type: list<PublicInterface>
@@ -85,7 +83,20 @@ fields:
     optional: true
   - name: designDepth
     type: DesignDepth
-    description: Per-subsystem design-depth override. When unset the project's rules.designDepth applies.
+    description: >-
+      Per-subsystem design-depth override. When unset, the effective depth is the project's
+      rules.designDepth, else this subsystem's profile's depth, else the project type's profile
+      depth, else implementations (the loader's order; a project-level rules.designDepth therefore
+      outranks a subsystem's profile).
+    optional: true
+  - name: group
+    type: string
+    description: >-
+      The group (group_spec) this subsystem sits in; absent for a subsystem in no group. The group
+      holds subsystems and is homed at the system (GROUP_HOLDS_MISMATCH otherwise); it must exist
+      (GROUP_UNKNOWN). The subsystem's whole folder lives in the group's folder (GROUP_MISPLACED).
+      No reference resolves through it, and changing it moves the whole folder in one write. Zero
+      functional effect: the id, publicInterfaces and trustedLinks are unchanged.
     optional: true
 methods:
   - name: isDraft
@@ -99,9 +110,20 @@ methods:
     returns: SubsystemSpec
     description: >-
       This subsystem as the approval sees it: its status (authoring readiness, never what the design
-      says) and createdAt/updatedAt left out; every other field stays. Pure: over the spec's own
-      fields, and a stored (raw) file reads as readily as a loaded spec.
+      says), createdAt/updatedAt and each lint allow's evidence (read through lint_allow.designView)
+      left out; every other field stays. Pure: over the spec's own fields, and a stored (raw) file
+      reads as readily as a loaded spec.
     symbol: subsystemDesignView
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): SubsystemSpec'
+    params: []
+    returns: SubsystemSpec
+    description: >-
+      This subsystem with its code linkage left out and everything else kept: each lint allow's
+      evidence (lint_allow.withoutLinkage) is removed, the only linkage a subsystem carries besides
+      createdAt and updatedAt, which are left to the store that writes the copy. Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: subsystemWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-10-18T19:09:09.944Z'
+updatedAt: '2026-12-12T02:45:58.626Z'

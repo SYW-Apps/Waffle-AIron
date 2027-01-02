@@ -1,0 +1,80 @@
+id: web_session_store_impl
+name: Web Session Store Implementation
+description: >-
+  Read-through file I/O over the browser-session set at web-sessions.json under the server data
+  root: load parses the file fresh; update holds the file's write lock across a fresh read and the
+  replacement.
+contract: iweb_session_store
+sourcePath: src/server/websessions.ts
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Read web-sessions.json fresh (no in-memory copy), returning the sessions. A missing file
+      yields an empty set (first boot is not an error); an unreadable file or structurally invalid
+      JSON fails with a storage error naming the offending path so the operator can repair or remove
+      it - the store never silently discards persisted sessions.
+  - name: update
+    narrative: []
+    intent: >-
+      Under web-sessions.json's write lock (file_write_lock.run), read the set fresh - absent is
+      empty, a file that exists but cannot be read or parsed throws and nothing is written - apply
+      the change, replace the file atomically via write-temp-then-rename and release the lock, also
+      when the change throws. Answers the set written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+  - name: create
+    narrative: []
+    intent: >-
+      In one store update: stamp the new session's id (when absent), createdAt, expiresAt, and
+      initial lastSeenAt, and insert it into the session set read under the lock; return the stored
+      session. When persistence fails, nothing changes and the storage error propagates.
+    calls:
+      - web_session_store.update
+  - name: touch
+    narrative: []
+    intent: >-
+      In one store update: locate the session by id in the set read under the lock - a missing id is
+      a silent no-op - and update only its lastSeenAt to the supplied timestamp while preserving
+      every other field.
+    calls:
+      - web_session_store.update
+  - name: remove
+    narrative: []
+    intent: >-
+      In one store update: drop the session with the given id from the set read under the lock - a
+      missing id is a silent no-op. Used on sign-out and for correlated revocation.
+    calls:
+      - web_session_store.update
+  - name: pruneExpired
+    narrative: []
+    intent: >-
+      In one store update: remove every session in the set read under the lock whose expiresAt is at
+      or before the supplied instant, or that is idle-expired at it (7 days after its lastSeenAt,
+      else its createdAt, for an SSO session; 12 hours for the built-in super-admin's password
+      session; never for the local-developer session), and return the number removed. A no-op
+      returns zero.
+    calls:
+      - web_session_store.update
+  - name: removeAllForSubject
+    narrative: []
+    intent: >-
+      In one store update: remove every session in the set read under the lock whose subject user id
+      matches the given userId - correlated revocation used when a user is deactivated so no live
+      browser session outlives the deactivation - and return the number removed. A user with no
+      sessions is a no-op returning zero.
+    calls:
+      - web_session_store.update
+  - name: renew
+    narrative: []
+    intent: >-
+      In one store update: locate the session by id in the set read under the lock - a missing id is
+      a silent no-op, so a session signed out during its renewal stays gone - and set its renewAt
+      and subject from the renewal, and its providerRefreshToken when the renewal carries one,
+      preserving every other field.
+    calls:
+      - web_session_store.update
+status: complete
+createdAt: '2026-07-11T11:34:49.983Z'
+updatedAt: '2026-12-23T20:47:14.103Z'

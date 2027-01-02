@@ -1,0 +1,38 @@
+kind: value-object
+id: first_parent_history
+name: FirstParentHistory
+description: >-
+  One branch's first-parent history (git_history_adapter.firstParents), newest first, and the
+  branch-rule arithmetic the stage gate and the promotion gate both take of it: its own history
+  against the lower branches' histories. One home for both gates, so the fast-forward guard, the
+  versions listing and the held tests count a branch's own commits the same way.
+subsystem: sdd_validator
+fields:
+  - name: commits
+    type: list<string>
+    description: The commit ids of the first-parent history, newest first
+    optional: false
+methods:
+  - name: own
+    signature: 'own(lower: list<FirstParentHistory>): list<string>'
+    params:
+      - name: lower
+        type: list<FirstParentHistory>
+        description: The first-parent histories of the branches below it
+    returns: list<string>
+    description: >-
+      The branch's OWN history: its commits on none of the lower histories, newest first (the
+      creation point, a lower branch's commit, is never its own)
+    symbol: ownOf
+sourcePath: src/validator/committed-files.ts
+lint:
+  allow:
+    - code: UNUSED_TYPE
+      reason: >-
+        Pure branch-rule arithmetic the stage gate's and the promotion gate's own code share (their
+        narratives name FirstParentHistory.own): no contract carries a first-parent history across a
+        component boundary, since the git history adapter answers commit ids and each gate computes
+        own histories inside itself, so no signature or field names this type; it is the one home
+        the two gates' duplicate helpers move to (wave 2d item 15)
+createdAt: '2026-12-19T21:43:09.858Z'
+updatedAt: '2026-12-19T21:44:40.290Z'

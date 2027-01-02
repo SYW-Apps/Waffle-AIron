@@ -195,7 +195,7 @@ export function siblingSourceImport(o: { importLine: string; call: string; bindi
     implementations: [{
       id: 'reminder_adapter_impl', contract: 'ireminder_adapter', sourcePath: 'src/reminder.ts',
       ...(o.binding ? { bindings: ['src/producer-binding.ts'] } : {}),
-      methods: [{ name: 'remind', detail: 'intent', intent: 'Sends the reminder email for one habit; a failed send surfaces as a thrown error.' }],
+      methods: [{ name: 'remind', intent: 'Sends the reminder email for one habit; a failed send surfaces as a thrown error.' }],
     }],
     files: {
       '.wai/project.yaml': projectYaml('reminders', o.member ? { members: { habitly: o.member } } : {}),

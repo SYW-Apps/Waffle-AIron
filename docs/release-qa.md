@@ -25,8 +25,9 @@ verdict" job unless a passing verdict covers the code being merged (stage 5).
      and unfinished design notes are not), the **fresh-install smoke** (`--version`, `init`,
      `validate --ci`, `mcp install`, an MCP `initialize` over stdio, in a fresh home), and the
      **upgrade test** (below).
-   - The **v5.1.0 upgrade test** (`tests/e2e/upgrade-from-v5.1.0.test.ts`) replays the CHANGELOG's
-     upgrade steps on a project the published v5.1.0 wrote and locked, with no LLM. It also runs in CI
+   - The **upgrade journeys test** (`tests/e2e/upgrade-journeys.test.ts`) replays the CHANGELOG's
+     upgrade steps with no LLM: a wairon 6 project upgraded to wairon 7 with its approval carried,
+     and a wairon 5 tree refused with the way forward. It also runs in CI
      on every pull request, so a CHANGELOG step that stops working is found when the code changes,
      not at release time. The checklist runs it against the packed RC, which is what users get.
 3. **The QA panel run.** The fixed seats below, in parallel, each in a new folder.
@@ -130,12 +131,14 @@ requests into main only) fails unless some verdict in `qa/verdicts/` has all of:
 2. the release it names ships its notes: `release-notes/<version>.md` exists and holds at least one
    highlight (a `- ` line), which `wairon whatsnew` and the first command after an update show;
 3. its `rc` commit is an ancestor of the pull request head;
-4. no change under `src/`, `web/`, `sdk/`, `schemas/`, a `templates` folder, `package.json` or
-   `package-lock.json` between `rc` and the head.
+4. no change under `src/`, `web/`, `sdk/`, `schemas/`, a `templates` folder, `packs/`,
+   `plugins/wairon/`, `.claude-plugin/`, `package.json` or `package-lock.json` between `rc` and the head.
 
 Lock records, docs, the CHANGELOG, the release notes, `qa/` and regenerated `.wai/` context may change after the RC, and
 so may the release bot's version stamp (`chore: release v…` commits that change only
-`src/config/defaults.ts`), which every merge into dev produces. Anything else means the QA has to run again on a new RC. To make the job a hard gate, add it to the
+`src/config/defaults.ts`), which every merge into dev produces, and the plugin manifests' version
+stamp (`scripts/plugin/stamp-version.mjs`): a manifest whose only change is its version fields and
+CLI pin set to one version does not count. Anything else means the QA has to run again on a new RC. To make the job a hard gate, add it to the
 required checks of the main branch protection (a repository setting, not something this repository can
 change for itself).
 

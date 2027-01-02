@@ -23,10 +23,10 @@ methods:
   - name: validateFamily
     narrative:
       - stepNumber: 1
-        description: Call validateFamily on the validator portal
+        description: Call validateFamilyAsync on the validator portal
         type: call
         targetComponent: validator_portal
-        targetMethod: validateFamily
+        targetMethod: validateFamilyAsync
   - name: measurePackImpact
     narrative:
       - stepNumber: 1
@@ -37,7 +37,7 @@ methods:
   - name: familyApprovals
     narrative:
       - stepNumber: 1
-        description: Forward to the validator portal's pin tree
+        description: Forward to the validator portal's approvals
         type: call
         targetComponent: validator_portal
         targetMethod: familyApprovals
@@ -79,6 +79,35 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: listRules
+  - name: computeApprovalId
+    sourcePath: src/mcp/adapters/validator.ts
+    narrative:
+      - stepNumber: 1
+        description: Call computeApprovalId on the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: computeApprovalId
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stageVersions
+  - name: stageProducerVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal, with `offline`
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stageProducerVersions
+  - name: settleBackground
+    narrative:
+      - stepNumber: 1
+        description: Call settleBackground on the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: settleBackground
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-11T23:27:16.042Z'
+updatedAt: '2027-01-01T16:37:37.486Z'

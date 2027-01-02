@@ -1,0 +1,17 @@
+schemaVersion: 1.0.0
+kind: enum
+id: dispatch_state
+name: DispatchState
+description: Where a dispatch stands; the wire spells each state with one letter.
+subsystem: dispatch
+fields: []
+values:
+  - name: recorded
+    wire: R
+  - name: booked
+    wire: B
+  - name: failed
+    wire: F
+sourcePath: src/dispatch/types.ts
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

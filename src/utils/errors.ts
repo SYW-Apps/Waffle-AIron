@@ -10,6 +10,17 @@ export class WaironError extends Error {
 }
 
 /**
+ * The extension packs could not be loaded at all, so nothing can be said about
+ * which apply: whoever records them keeps the recorded ones.
+ */
+export class PacksNotLoaded extends WaironError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PacksNotLoaded';
+  }
+}
+
+/**
  * Thrown when a YAML file does not parse (a duplicated key, a bad indent):
  * one line naming the file, the line and — when the error is about one — the
  * key, e.g. `.wai/project.yaml:33: duplicated mapping key "rules"`. A
@@ -31,6 +42,35 @@ export class YamlSyntaxError extends WaironError {
   }
 }
 
+/** One field of a configuration its schema refused: the dotted path, and what it takes. */
+export interface RefusedField {
+  path: string;
+  reason: string;
+}
+
+/** Refused fields as one line, `<path>: <reason>` each: never the schema's own issue list. */
+export function refusedFieldsText(fields: RefusedField[]): string {
+  return fields.map((f) => `${f.path}: ${f.reason}`).join('; ');
+}
+
+/**
+ * Thrown when a .wai/project.yaml parses but its schema refuses it: the
+ * project root and each refused field with the reason, in the message and by
+ * itself, so whoever reports it knows what to change.
+ */
+export class InvalidProjectConfigError extends WaironError {
+  constructor(readonly fields: RefusedField[], readonly root: string) {
+    super(`Invalid .wai/project.yaml: ${refusedFieldsText(fields)}\n(project root: ${root})`);
+    this.name = 'InvalidProjectConfigError';
+  }
+}
+
+/** Why a configuration could not be read, for a line that already names whose it is: each refused field, or the failure's own words. */
+export function configRefusalText(failure: unknown): string {
+  if (failure instanceof InvalidProjectConfigError) return refusedFieldsText(failure.fields);
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
 /**
  * Thrown when a lock record EXISTS but cannot be read as one: it does not
  * parse, it is empty, it is JSON that is not a lock record, or it names a
@@ -39,8 +79,7 @@ export class YamlSyntaxError extends WaironError {
  * gated" — so every reader fails closed on it, with one line naming the file,
  * what is wrong, and the two ways out. A WaironError: every command prints it
  * as one `✖` line and exits non-zero. A record an older major wrote (format 1
- * or 2) is read only in the v5 reading `wairon upgrade` binds; anywhere else it
- * is refused with `remedy` naming the upgrade instead of the two ways out.
+ * or 2) is refused with `remedy` naming the upgrade instead of the two ways out.
  */
 export class LockRecordUnreadableError extends WaironError {
   constructor(readonly file: string, readonly reason: string, remedy?: string) {
@@ -48,6 +87,19 @@ export class LockRecordUnreadableError extends WaironError {
       + (remedy ?? `Restore it from version control (\`git checkout -- ${file}\`), or — to approve the design afresh — delete it and run \`wairon lock\`; `
         + 'wairon never overwrites a record it cannot read.'));
     this.name = 'LockRecordUnreadableError';
+  }
+}
+
+/**
+ * Thrown when a clone's .wai/origin.json exists but cannot be read as an
+ * origin record (origin_store.read): a broken record is never read as no
+ * record, so the origin diff fails closed, naming the file and what is wrong.
+ */
+export class OriginRecordUnreadableError extends WaironError {
+  constructor(readonly file: string, readonly reason: string) {
+    super(`${file} cannot be read as a clone's origin record: ${reason}. Restore it from version control (\`git checkout -- ${file}\`); `
+      + 'wairon never reads a broken origin record as no record.');
+    this.name = 'OriginRecordUnreadableError';
   }
 }
 
@@ -102,18 +154,6 @@ export class NetworkOptionsError extends WaironError {
   constructor(detail: string) {
     super(`wairon network: ${detail}`);
     this.name = 'NetworkOptionsError';
-  }
-}
-
-/**
- * Thrown when the chaining migration refuses to apply a plan, before its first
- * write: the family was only partly in reach, or a project the plan writes has
- * no configuration. `reasons` names each blocking finding.
- */
-export class ChainingMigrationRefusedError extends WaironError {
-  constructor(readonly reasons: string[]) {
-    super(`The chaining migration was not applied; nothing was written:\n${reasons.map((r) => `  - ${r}`).join('\n')}`);
-    this.name = 'ChainingMigrationRefusedError';
   }
 }
 

@@ -17,8 +17,8 @@
  *    transitively, exact grade) must reach at least one of the component's
  *    own source modules (its implementation's sourcePath or a method's) and
  *    at least one source module of each direct dependency;
- *    technology-boundary dependencies are exempt — their contract-faithful
- *    fakes are sanctioned.
+ *    dependencies whose implementations declare reaches are exempt — their
+ *    contract-faithful fakes stand in for the external system and are sanctioned.
  *  - SIM_PATH_UNCOVERED (warning): once a harness carries sim:<component-id>.
  *    anchors, the component claims path coverage: the happy path of every
  *    narrated method and every LABELED throw step need a
@@ -94,6 +94,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { priceCart } from \'./cart-pricing-engine.js\';',
           '',
@@ -182,6 +183,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { priceCart } from \'./cart-pricing-engine.js\';',
           '',
@@ -277,6 +279,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { priceCart } from \'./cart-pricing-engine.js\';',
           '',
@@ -337,6 +340,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): void {',
           '  // validate and persist the order',
@@ -385,6 +389,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): void {',
           '  // validate and persist the order',
@@ -469,6 +474,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { priceCart } from \'./cart-pricing-engine.js\';',
           '',
@@ -559,6 +565,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { priceCart } from \'./cart-pricing-engine.js\';',
           '',
@@ -590,9 +597,9 @@ export default [
     code: 'UNWIRED_INTEGRATION_SIM',
     expectFire: false,
     reason:
-      'The only unreached dependency is a technology boundary (its implementation declares technologies), and the documented exemption sanctions its contract-faithful fake in the harness.',
+      'The only unreached dependency reaches an external system (its implementation declares reaches), and the documented exemption sanctions its contract-faithful fake in the harness.',
     scenario:
-      'The checkout orchestrator\'s harness wires the real orchestrator but fakes the Stripe-bound payment gateway adapter, which the technology-boundary exemption sanctions.',
+      'The checkout orchestrator\'s harness wires the real orchestrator but fakes the Stripe-bound payment gateway adapter, which the external-system exemption sanctions.',
     tree: {
       subsystems: [{ id: 'checkout', description: 'Cart pricing and order placement.' }],
       components: [
@@ -639,7 +646,7 @@ export default [
           id: 'payment_gateway_adapter_impl',
           contract: 'ipayment_gateway_adapter',
           sourcePath: 'src/checkout/payment-gateway-adapter.ts',
-          technologies: ['stripe'],
+          reaches: ['stripe'],
           methods: [
             {
               name: 'chargeCard',
@@ -649,6 +656,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): void {',
           '  // validate and persist the order, then request the charge',
@@ -737,6 +745,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): string {',
           '  if (!authorizePayment(cartId)) {',
@@ -820,6 +829,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): string {',
           '  if (!authorizePayment(cartId)) {',
@@ -908,6 +918,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'export function placeOrder(cartId: string): string {',
           '  if (!authorizePayment(cartId)) {',
@@ -1098,6 +1109,7 @@ export default [
         },
       ],
       files: {
+        '.wai/catalogue/stripe.yaml': 'id: stripe\nname: Stripe\nkind: api\n',
         'src/checkout/checkout-orchestrator.ts': [
           'import { chargeCard } from \'../../packages/billing/src/portal.js\';',
           '',

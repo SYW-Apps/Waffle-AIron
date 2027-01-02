@@ -1,0 +1,40 @@
+id: host_surfaces_adapter_impl
+name: Host Surfaces Adapter Implementation
+description: >-
+  Bound-project surface generation, externals pinning and pack recording forwarded to the surface
+  portal.
+contract: ihost_surfaces_adapter
+sourcePath: src/server/adapters/surfaces.ts
+methods:
+  - name: exportSurface
+    narrative:
+      - stepNumber: 1
+        description: Forward exportSurface to the surface portal against the currently bound project root
+        type: call
+        targetComponent: surface_portal
+        targetMethod: exportSurface
+  - name: externalsStatus
+    narrative:
+      - stepNumber: 1
+        description: Forward getExternalsStatus to the surface portal against the currently bound project root
+        type: call
+        targetComponent: surface_portal
+        targetMethod: getExternalsStatus
+    symbol: getExternalsStatus
+  - name: pinExternals
+    narrative:
+      - stepNumber: 1
+        description: Forward pinExternals to the surface portal against the currently bound project root
+        type: call
+        targetComponent: surface_portal
+        targetMethod: pinExternals
+  - name: recordPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward recordPacks to the surface portal against the currently bound project root
+        type: call
+        targetComponent: surface_portal
+        targetMethod: recordPacks
+status: complete
+createdAt: '2026-07-11T09:48:59.060Z'
+updatedAt: '2026-11-20T00:28:53.642Z'

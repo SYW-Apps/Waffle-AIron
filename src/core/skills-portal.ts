@@ -32,6 +32,6 @@ export function readResource(resourceId: string): string {
   return skillsOrchestrator.readResource(resourceId);
 }
 
-export function buildServerInstructions(): string {
-  return skillsOrchestrator.buildServerInstructions();
+export function buildServerInstructions(full = false): string {
+  return skillsOrchestrator.buildServerInstructions(full);
 }

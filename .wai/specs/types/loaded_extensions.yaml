@@ -37,7 +37,9 @@ fields:
     optional: false
   - name: errors
     type: list<string>
-    description: Pack load failures, surfaced as EXTENSION_LOAD_ERROR.
+    description: >-
+      The load's error sentences, surfaced as EXTENSION_LOAD_ERROR: a pack that did not load, and a
+      practice id a later pack repeats, which fails no pack.
     optional: false
   - name: guarantees
     type: list<string>
@@ -68,19 +70,43 @@ fields:
       carries its own severity: every code is an error except PACK_STORE_DRIFT, a warning under
       which the pack still applies.
     optional: false
-  - name: technologyPackages
+  - name: externalSystemPackages
     type: map<string, list<string>>
     description: >-
-      Merged pack-contributed package names per technology name (lower-cased, deduped across packs)
-      — the extension half of the table technology.packages reads
+      Merged pack-contributed package names per catalogue entry id (lower-cased, deduped across
+      packs) — the extension half of the table external_system.packages reads
     optional: false
+    previousNames:
+      - technologyPackages
   - name: practices
     type: list<LoadedPractice>
     description: >-
       Every practice the loaded packs declare, each tagged with its pack, in pack load order. A
       practice id declared again by a later pack is left out and reported among the load errors.
     optional: false
+  - name: contributions
+    type: map<string, PackContribution>
+    description: >-
+      Each loaded pack's own contribution, keyed by pack name, kept beside the merged lists so a
+      pack's content can be digested on its own.
+    optional: false
+  - name: entries
+    type: list<PackEntryLoad>
+    description: >-
+      Every entry of the configuration's extensions.packs in declared order, a selection, a path or
+      a module alike, with the pack it loaded or why it loaded none. A built-in or a machine-wide
+      pack is loaded for no entry and is not here. Two entries that give one pack are both here, and
+      the later one stands for it, as its content wins in the merge. pack_entry_load names who reads
+      this, and who goes by the written name instead.
+    optional: false
+  - name: failures
+    type: list<PackLoadFailure>
+    description: >-
+      Every pack that did not load, a machine-wide and a built-in one included: the one place to
+      read which did not and why. A pack that loaded is never here, one that repeats a practice id
+      included.
+    optional: false
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-11-06T21:43:49.206Z'
+updatedAt: '2026-12-26T18:58:06.346Z'

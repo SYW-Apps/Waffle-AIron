@@ -11,6 +11,7 @@ dependsOn:
   - spec_tree_portal
   - approval_portal
   - project_config_portal
+  - inputs_portal
 status: complete
 createdAt: '2026-07-10T23:12:29.792Z'
-updatedAt: '2026-10-31T23:30:34.775Z'
+updatedAt: '2026-12-17T21:34:56.225Z'

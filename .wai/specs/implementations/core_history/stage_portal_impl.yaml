@@ -1,0 +1,109 @@
+id: stage_portal_impl
+name: Stage Portal Implementation
+description: >-
+  Forwards each verb 1:1 to the Stage Recorder; realized beside core's other portals in
+  src/core/index.ts.
+contract: istage_portal
+sourcePath: src/core/index.ts
+methods:
+  - name: promote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: promote
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: promotion
+  - name: prune
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: prune
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: removed
+  - name: exportVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: exportVersion
+  - name: importVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: importVersion
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: version
+  - name: holding
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: holding
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: record
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: versions
+      - stepNumber: 2
+        description: Answer them
+        type: return
+        outcome: versions
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: packVersion
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: unpackVersion
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: version
+  - name: restore
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: restore
+  - name: held
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: held
+      - stepNumber: 2
+        description: Answer them
+        type: return
+        outcome: list<string>
+status: complete
+createdAt: '2026-12-18T10:37:14.486Z'
+updatedAt: '2026-12-19T13:09:11.008Z'

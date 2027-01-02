@@ -1,0 +1,30 @@
+kind: value-object
+id: checked_claim
+name: CheckedClaim
+description: >-
+  One claim an agent reviewer checked and found true: the known-true list of a review. It names what
+  it was checked against, so a later round can repeat the check; if the claim turns out false, that
+  is a finding against the checking.
+subsystem: sdd_core
+fields:
+  - name: ref
+    type: string
+    description: >-
+      Where the claim is: a spec reference (`<subsystem>/<component>`, `<implementation>.<method>
+      step <n>`) or, for code, a file and line
+    optional: false
+  - name: claim
+    type: string
+    description: The claim checked, in a few words
+    optional: false
+  - name: evidence
+    type: string
+    description: >-
+      What it was checked against: a file and line, or a search and its result. A spec sentence or a
+      code comment is never evidence
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: CheckedClaim
+createdAt: '2026-12-11T17:39:49.173Z'
+updatedAt: '2026-12-11T17:53:49.471Z'

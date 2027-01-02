@@ -1,0 +1,29 @@
+kind: value-object
+id: pack_load_failure
+name: PackLoadFailure
+description: >-
+  One pack the loader could not load, configured, machine-wide or built into wairon, with why. When
+  the load failed as a whole, before any pack was tried, the one failure that names no pack.
+status: design
+fields:
+  - name: pack
+    type: string
+    description: >-
+      The pack as it was asked for: a selection's name, a path or module as the configuration writes
+      it, a machine-wide or a built-in pack's path. Absent when the load failed as a whole, and only
+      then
+    optional: true
+  - name: scope
+    type: PackScope
+    description: >-
+      Which layer asked for it: the project's own configuration, or the machine. Absent for a
+      built-in pack, which no layer asks for, and when the load failed as a whole
+    optional: true
+  - name: reason
+    type: string
+    description: Why it did not load, in the words the load error or the selection failure reports
+    optional: false
+methods: []
+sourcePath: src/core/extensions.ts
+createdAt: '2026-12-26T18:31:27.189Z'
+updatedAt: '2026-12-26T18:58:05.283Z'

@@ -66,7 +66,7 @@ function defaultProviderFromEnv(issuer: string, clientSecretRef: string | undefi
     id: DEFAULT_PROVIDER_ID,
     issuerUrl: issuer,
     enabled: true,
-    updatedAt: '', // stamped server-side by the policy registry
+    updatedAt: '', // stamped server-side by the policy store
   };
   // Login-button label: "Sign in with <displayName>", defaulting to the provider id.
   const displayName = envTrim('WAIRON_OIDC_DISPLAY_NAME');

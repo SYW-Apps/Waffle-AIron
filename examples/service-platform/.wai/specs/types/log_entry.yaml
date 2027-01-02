@@ -1,0 +1,16 @@
+schemaVersion: 1.0.0
+kind: value-object
+id: log_entry
+name: LogEntry
+description: One structured log entry.
+subsystem: platform
+fields:
+  - name: level
+    type: log_level
+  - name: message
+    type: string
+  - name: fields
+    type: map<string, string>
+sourcePath: src/platform/log.ts
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

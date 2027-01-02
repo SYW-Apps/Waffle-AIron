@@ -1,0 +1,432 @@
+id: hosted_promotion_impl
+name: Hosted Promotion Implementation
+description: >-
+  src/server/hosted-promotion.ts: the hosted promotion, stage listing and prune, each with the
+  project's own root bound; pre-authorized throughout.
+contract: ihosted_promotion
+sourcePath: src/server/hosted-promotion.ts
+injectedParams:
+  - cfg
+methods:
+  - name: promote
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root (a member record's
+          derived from its parent's root and memberPath); the hosting server's stage placement
+          places its stage store in its own stage folder (<data directory>/stages/<record id>/). A
+          binding that carries no stage placement (no hosting server set one) refuses before
+          anything is locked: the consumer impact would read no hosted record
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root on the server's disk within that scope; a record that has
+          none refuses ("Unknown project") before anything is locked
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Read every hosted record, for the consumers the impact reads
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 4
+        description: A member record?
+        type: branch
+        condition: 'the record is a member record: another record is its parent'
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse before anything is locked, naming the parent record: a contained member promotes
+          only with its root
+        type: throw
+        error: a contained member promotes only with its root
+      - stepNumber: 6
+        description: >-
+          Bind the record listing to the request: the root of each active record (this one's too;
+          the consumer listing never reads the bound root as a consumer of itself), so the consumer
+          listing reads each as a project root (never a folder a caller names)
+        type: local
+      - stepNumber: 7
+        description: >-
+          Order the records to lock: this project's and each authorized member's (every project of
+          its family subtree), by record id, so two family actions never deadlock; and set the run's
+          members to the authorized members' project ids, so the gate refuses a family that differs
+          from what was authorized and locked
+        type: local
+      - stepNumber: 8
+        description: >-
+          Take the tree write locks of the records to lock, in record-id order (all or none: a
+          failure there releases what it took and refuses), the project's own root bound again
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: hold
+        catches: []
+      - stepNumber: 9
+        description: 'Everything holding the locks runs guarded: a failure releases every lock'
+        type: try
+        endStep: 13
+        catches:
+          - error: any failure
+            step: 17
+      - stepNumber: 10
+        description: Read the project's family subtree again, holding the locks
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 11
+        description: Did the family change since it was authorized?
+        type: branch
+        condition: the members read now differ from the authorized ones
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          Refuse: the family changed since the promotion was authorized, so a member nobody
+          authorized could move; ask again
+        type: throw
+        error: the family changed since the promotion was authorized
+      - stepNumber: 13
+        description: >-
+          Carry out the gated promotion with the run as given (its search left empty: the consumers
+          are the listed records): the root with its members, matched by release key, every project
+          written or none
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stagePromote
+      - stepNumber: 14
+        description: Release every tree write lock taken, the last first (each in a binding of its own)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 15
+        description: >-
+          Name each consumer impact, the root's and each member's, by `hosted:<record id>` of the
+          listed record whose root it was read from, leaving out the folder
+        type: local
+      - stepNumber: 16
+        description: Answer the PromotionOutcome
+        type: return
+        outcome: PromotionOutcome
+      - stepNumber: 17
+        label: release
+        description: >-
+          On a failure, release every tree write lock held, the last first (each in a binding of its
+          own)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 18
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the promotion raised
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project")
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Read every stage with what its stage store holds and all its versions (full)
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 4
+        description: Answer the stages in ladder order
+        type: return
+        outcome: StageHolding[]
+  - name: prune
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project") before anything is locked
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Take the bound project's tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 4
+        description: The prune runs holding it; a failure releases it too
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 5
+        description: >-
+          Remove the versions the stage does not hold now (a held one refuses the prune, removing
+          nothing)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: pruneStage
+      - stepNumber: 6
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 7
+        description: Answer the numbers removed
+        type: return
+        outcome: list<int>
+      - stepNumber: 8
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 9
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the prune raised
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project")
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Pack the version from its stage store (a version its folder does not hold refuses)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: packVersion
+      - stepNumber: 4
+        description: Answer the bundle bytes
+        type: return
+        outcome: bytes
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: >-
+          Resolve the project's own root within that scope; a record that has none refuses ("Unknown
+          project") before anything is locked
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 3
+        description: Take the bound project's tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 4
+        description: The import runs holding it; a failure releases it too
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 5
+        description: Put the version back into the stage store, held by no stage (its refusals stand)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unpackVersion
+      - stepNumber: 6
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 7
+        description: Answer the version's record
+        type: return
+        outcome: StageVersion
+      - stepNumber: 8
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 9
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the import raised
+  - name: members
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the project's hosted family: its record first, then every member record below it at
+          every depth
+        type: call
+        targetComponent: project_repository
+        targetMethod: family
+      - stepNumber: 2
+        description: >-
+          For each project of the subtree, the project first: each member record below it, and each
+          record a `hosted:` member of any of them names (that record's own subtree followed alike)
+        type: loop
+        loopKind: forEach
+        over: the projects of the subtree, the project first
+        endStep: 8
+      - stepNumber: 3
+        description: Resolve the project's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 4
+        description: >-
+          Resolve its own root within that scope (also how a `hosted:` member's named record is
+          checked to exist); a record with none is skipped
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Read its configuration: its `members`, for each member's alias and project id, and the
+          records its `hosted:` members name
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 6
+        description: A git-source or `../` member?
+        type: branch
+        condition: its configuration declares a member by a git source or a `../` path
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse before anything is authorized or locked: a hosting server neither reads nor moves a
+          git-source or `../` member (a hosted family reaches another root only by a `hosted:`
+          source), so the family cannot be promoted here: declare it as a hosted record
+          (`hosted:<record id>`) or promote it where it lives. A member the promoted project
+          declares is named by its alias; one deeper in the subtree is not (the caller may not read
+          its parent), the refusal saying only that a project of its family declares one
+        type: throw
+        error: the family holds a member a hosting server cannot read or move
+      - stepNumber: 8
+        description: >-
+          Read the hosted family of each record its `hosted:` members name, adding them and every
+          member record below them to the subtree
+        type: call
+        targetComponent: project_repository
+        targetMethod: family
+      - stepNumber: 9
+        description: >-
+          No rebind is made: each project's configuration was read in a binding of its own, so the
+          caller's binding is as it was
+        type: local
+      - stepNumber: 10
+        description: >-
+          Answer every project member of the subtree below the project, at every depth, each with
+          its alias in its parent's `members`, its project id, its record and its parent's record
+          (the project whose configuration declares it; absent for a direct member), in record-id
+          order (parts have no record)
+        type: return
+        outcome: list<HostedStageMember>
+  - name: release
+    narrative:
+      - stepNumber: 1
+        description: For each record named, the last taken first
+        type: loop
+        loopKind: forEach
+        over: the records named, in reverse
+        endStep: 4
+      - stepNumber: 2
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 3
+        description: Resolve the record's own root within that scope (a record that has none is skipped)
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: Release its tree write lock (a lock this process does not hold is skipped)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 5
+        description: >-
+          No rebind is made: each release ran in a binding of its own, so the caller's binding (the
+          promoted project's root) is as it was
+        type: local
+  - name: hold
+    narrative:
+      - stepNumber: 1
+        description: 'Every lock is taken guarded: a failure releases the ones taken'
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure
+            step: 8
+      - stepNumber: 2
+        description: For each record named, in the order given
+        type: loop
+        loopKind: forEach
+        over: the records named, in order
+        endStep: 5
+      - stepNumber: 3
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 4
+        description: >-
+          Resolve the record's own root within that scope (a record that has none refuses), the root
+          bound for its lock
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Take its tree write lock (a lock, a promotion, a prune, a checkpoint, a reset or a spec
+          write of it waits until released), counted as taken
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 6
+        description: Bind the acted-on project's own root again
+        type: local
+      - stepNumber: 7
+        description: Every lock is held
+        type: return
+        outcome: held
+      - stepNumber: 8
+        label: release
+        description: On a failure, release the locks taken so far, the last first
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 9
+        description: 'Re-raise the failure as it was: the caller holds nothing'
+        type: throw
+        error: the failure the locking raised
+status: complete
+createdAt: '2026-12-19T02:56:01.654Z'
+updatedAt: '2026-12-20T00:26:46.877Z'

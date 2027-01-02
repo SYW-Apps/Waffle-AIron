@@ -91,7 +91,8 @@ methods:
     description: >-
       Enumerate entries (adapter), parse + version-check the wairon-tree.yaml envelope (tree codec),
       and return a TreeArchiveInfo WITHOUT extracting anything — so a caller can show, or refuse,
-      what an archive holds before a byte is decompressed.
+      what an archive holds before a byte is decompressed. The info names which of the manifest's
+      roots the entry listing carries .wai files for (rootsWithFiles).
     signature: 'inspectTreeArchive(archive: bytes): TreeArchiveInfo'
     returns: TreeArchiveInfo
     params:
@@ -139,4 +140,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-21T18:13:51.375Z'
-updatedAt: '2026-11-07T14:23:30.609Z'
+updatedAt: '2026-12-12T14:19:05.791Z'

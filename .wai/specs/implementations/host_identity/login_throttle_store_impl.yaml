@@ -1,0 +1,45 @@
+id: login_throttle_store_impl
+name: Login Throttle Store Implementation
+description: >-
+  A module-level map from username to its failure count and lockout end, in
+  src/server/login-throttle.ts. Five consecutive failures lock the username out for five minutes. A
+  test hook clears the map.
+contract: ilogin_throttle_store
+sourcePath: src/server/login-throttle.ts
+methods:
+  - name: lockedOut
+    narrative:
+      - stepNumber: 1
+        description: Look up the username's entry
+        type: local
+      - stepNumber: 2
+        description: Is a lockout active?
+        type: branch
+        condition: the entry's lockout ends after now
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer locked out
+        type: return
+        outcome: 'true'
+      - stepNumber: 4
+        description: Drop an entry whose lockout has lapsed, so the count starts afresh
+        type: local
+      - stepNumber: 5
+        description: Answer not locked out
+        type: return
+        outcome: 'false'
+  - name: recordFailure
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Count one more failure for the username; at five, set the lockout to end five minutes from
+          now
+        type: local
+  - name: clear
+    narrative:
+      - stepNumber: 1
+        description: Drop the username's entry
+        type: local
+status: complete
+createdAt: '2026-12-10T21:44:05.899Z'
+updatedAt: '2026-12-10T21:44:06.662Z'

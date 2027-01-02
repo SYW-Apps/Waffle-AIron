@@ -7,8 +7,8 @@ description: >-
 fields:
   - name: id
     type: string
-    description: Skill id within the pack; present for a new skill, absent when extending.
-    optional: true
+    description: Skill id within the pack.
+    optional: false
   - name: source
     type: string
     description: Path to the SKILL.md file, relative to the pack directory.
@@ -17,10 +17,6 @@ fields:
     type: list<string>
     description: AI client targets this skill installs into.
     optional: false
-  - name: extends
-    type: string
-    description: The builtin skill this section is appended to; absent for a new skill.
-    optional: true
   - name: pack
     type: string
     description: 'Provenance: the name of the pack that ships this skill.'
@@ -36,4 +32,4 @@ fields:
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-10-03T17:04:17.241Z'
-updatedAt: '2026-10-04T10:20:23.986Z'
+updatedAt: '2026-12-06T13:12:58.567Z'

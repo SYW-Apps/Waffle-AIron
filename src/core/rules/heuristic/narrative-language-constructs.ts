@@ -11,7 +11,7 @@ import type { ImplementationSpec, MethodImplementation, NarrativeStep } from '..
  */
 const UNSUPPORTED_FLOW: Record<string, Record<string, string>> = {
   rust: {
-    try: 'Rust models errors as values (Result + ?) — specify the guarded logic as explicit error branches, or note the Result mapping in the step description',
+    try: 'Rust models errors as values (Result + ?) — specify the guarded logic as explicit error branches, move it into a method of its own that the caller calls with a call step that catches, or note the Result mapping in the step description',
     throw: 'Rust has no exceptions — model the failure as a return step whose outcome names the Err variant',
     doWhile: 'Rust has no do-while — prefer loopKind: while, or state the emulation (loop + break) in the description',
   },
@@ -76,7 +76,7 @@ export const narrativeLanguageConstructsRule: SddRule = {
   description:
     'Narratives must describe flows the declared target language can express: steps using constructs the language lacks (e.g. exceptions in Rust/Go, do-while in Python) are flagged with the idiomatic alternative. Set targetLanguage on the system (L0) or override per subsystem (L1).',
   codes: [
-    { code: 'LANGUAGE_FOREIGN_FLOW', defaultSeverity: 'warning', summary: 'Narrative flow step uses a construct the target language does not have' },
+    { code: 'LANGUAGE_FOREIGN_FLOW', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Narrative flow step uses a construct the target language does not have' },
   ],
   check(ctx) {
     // Effective per-language gaps: built-ins merged with extension-pack

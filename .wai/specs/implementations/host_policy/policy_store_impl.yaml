@@ -1,0 +1,116 @@
+id: policy_store_impl
+name: Policy Store Implementation
+description: >-
+  Read-through file I/O over hosted instance policy: the single active pack/profile policy record
+  (pack-policy.json), the identity-provider (SSO) configuration collection (identity-providers.json)
+  and the instance exposure policy (exposure-policy.json), all under the server data root. Reads
+  parse fresh; each update holds ITS file's write lock across a fresh read and the replacement.
+contract: ipolicy_store
+sourcePath: src/server/policy.ts
+injectedParams:
+  - dataDir
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Read pack-policy.json fresh (no in-memory copy), returning the pack policy. A missing file
+      yields null - signalling that no policy has ever been configured, which the orchestrator
+      resolves to the documented permissive default. An unreadable file or structurally invalid JSON
+      fails with a storage error naming the path; the store never silently drops a persisted policy,
+      because losing it would silently relax enforcement for every subsequent operation.
+    symbol: storeLoadPackPolicy
+  - name: updatePackPolicy
+    narrative: []
+    intent: >-
+      Under pack-policy.json's write lock (file_write_lock.run), read the record fresh (null when
+      absent; a file that exists but cannot be read or parsed throws and nothing is written), apply
+      the change, replace the file atomically via write-temp-then-rename and release the lock, also
+      when the change throws. Answers the policy written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+  - name: updateIdentityProviders
+    narrative: []
+    intent: >-
+      Under identity-providers.json's write lock (file_write_lock.run), read the collection fresh
+      (empty when absent; unreadable or malformed throws and nothing is written), apply the change,
+      replace the file atomically and release the lock, also when the change throws. Answers the
+      collection written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+  - name: updateExposurePolicy
+    narrative: []
+    intent: >-
+      Under exposure-policy.json's write lock (file_write_lock.run), read the record fresh (null
+      when absent; unreadable or malformed throws and nothing is written), apply the change, replace
+      the file atomically and release the lock, also when the change throws. Answers the policy
+      written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+  - name: loadIdentityProviders
+    narrative: []
+    intent: >-
+      Read identity-providers.json fresh (no in-memory copy) and parse it, dropping from each record
+      the fields its type no longer defines (a legacy providerType). A missing file (ENOENT) yields
+      an empty collection; any other read failure fails with a storage error naming the path, and
+      malformed JSON with one naming the path too.
+    calls:
+      - files_adapter.readText
+    symbol: storeLoadIdentityProviders
+  - name: loadExposure
+    narrative: []
+    intent: >-
+      Read exposure-policy.json fresh (no in-memory copy) and parse it. A missing file (ENOENT)
+      yields null; any other read failure, malformed JSON, or an adminApiMode other than enabled or
+      disabled fails with a storage error naming the path (and, for the mode, the value).
+    calls:
+      - files_adapter.readText
+    symbol: storeLoadExposurePolicy
+  - name: putPackPolicy
+    narrative: []
+    intent: >-
+      Stamp updatedAt to the current server time on the supplied policy - preserving the
+      orchestrator-supplied updatedBy and the caller's pack/profile lists and enforcement posture
+      verbatim - then, in one store update of pack-policy.json, persist it as the single active
+      record, and return the stored policy. A failure leaves the previous record intact and surfaces
+      as a storage error. Authorization is enforced by the orchestrator, not here; the registry owns
+      only server-side stamping and durable replacement of the one active record.
+    calls:
+      - policy_store.updatePackPolicy
+    symbol: storePutPackPolicy
+  - name: upsertIdentityProvider
+    narrative: []
+    intent: >-
+      Stamp updatedAt to the current server time on the supplied identity-provider config -
+      preserving its id, provider metadata, and clientSecretRef verbatim - then, in one store update
+      of identity-providers.json, insert or replace it by id within the collection read under the
+      lock; return the stored config. The config carries only a clientSecretRef into the host secret
+      mechanism; the registry writes the reference and never a raw client secret. A failure leaves
+      the previous collection intact and surfaces as a storage error.
+    calls:
+      - policy_store.updateIdentityProviders
+    symbol: storeUpsertIdentityProvider
+  - name: removeIdentityProvider
+    narrative: []
+    intent: >-
+      In one store update of identity-providers.json: reject with a not-found error when no
+      identity-provider configuration in the collection read under the lock has the supplied id;
+      otherwise drop it. A failure leaves the previous collection intact and surfaces as a storage
+      error. Authorization is enforced by the orchestrator, not here.
+    calls:
+      - policy_store.updateIdentityProviders
+    symbol: storeRemoveIdentityProvider
+  - name: setExposurePolicy
+    narrative: []
+    intent: >-
+      In one store update of exposure-policy.json, persist the supplied instance exposure policy
+      wholesale and return the stored policy. No stamping - the exposure posture is a plain settings
+      object.
+    calls:
+      - policy_store.updateExposurePolicy
+    symbol: storeSetExposurePolicy
+status: complete
+createdAt: '2026-07-09T20:47:39.801Z'
+updatedAt: '2026-12-23T23:03:03.119Z'

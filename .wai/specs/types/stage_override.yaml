@@ -1,0 +1,22 @@
+kind: value-object
+id: stage_override
+name: StageOverride
+description: >-
+  A committed override for one promotion (.wai/overrides/<stage>-<release key id>.yaml): the reason
+  to promote past consumers the impact check finds broken, and the consumers it overrides. Scoped to
+  one stage and one release key by its file name, so it never carries over to a later promotion; it
+  passes only when it names every consumer the check finds broken.
+subsystem: sdd_core
+fields:
+  - name: reason
+    type: string
+    description: Why the promotion goes ahead, kept with the promotion
+    optional: false
+  - name: consumers
+    type: list<string>
+    description: The consumers (project ids) it overrides
+    optional: false
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:32:12.812Z'
+updatedAt: '2026-12-18T10:32:13.384Z'

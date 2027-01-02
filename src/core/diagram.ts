@@ -23,6 +23,7 @@ import {
   signatureTypeRefs,
   typeMatchesRef,
   type GroupSpec,
+  type TypeKind,
   type TypeSpec,
   type ProjectRelations,
 } from '../models/index.js';
@@ -148,6 +149,7 @@ export function buildGraphModel(level: number): WebGraphModel {
       id: t.id,
       label: t.name,
       kind: 'type',
+      typeKind: t.kind as TypeKind,
       level: 3,
       ...(t.subsystem ? { parentId: t.subsystem } : {}),
     });
@@ -185,6 +187,7 @@ export function buildGraphModel(level: number): WebGraphModel {
 
   // Component → collaborator dependency edges.
   for (const e of model.edges) {
+    if (e.kind === 'implements') continue; // a realization is no dependency
     candidates.push({ from: e.from, to: e.to, edgeKind: 'depends_on' });
   }
 
@@ -697,6 +700,12 @@ export function generateSequenceDiagram(
           break;
         }
       }
+      // A call that catches names where its error goes, like a try's catch note.
+      if (step.type === 'call') {
+        for (const c of step.catches ?? []) {
+          lines.push(`  Note over ${selfId}: ${escapeLabel(truncate(`⚠ on ${c.error} → step ${c.step}`, 70))}`);
+        }
+      }
       closeRegionsAfter(step.stepNumber);
     }
     // Force-close any region whose endStep pointed past the last step.
@@ -822,7 +831,8 @@ interface TypeReference {
 export function renderTypeDiagrams(): TypeDiagram[] {
   // Steps 1-2: this project's own types and groups; an alias::name spec is another project's.
   const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
-  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // The type diagrams fold by the groups that hold types; groups of subsystems or components are not type groups.
+  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::') && (g.holds ?? 'types') === 'types');
   // Steps 3-4: nothing to draw is no diagram.
   if (types.length === 0) return [];
 
@@ -992,7 +1002,8 @@ function typeClassDiagram(
     }
     if (t.kind === 'signature') lines.push(`  <<signature>> ${id}`);
     if (t.holds !== undefined) lines.push(`  ${id} : holds ${classText(t.holds)}`);
-    for (const f of t.fields) lines.push(`  ${id} : +${classText(f.type)}${f.optional ? '?' : ''} ${classText(f.name)}`);
+    if (t.discriminator !== undefined) lines.push(`  ${id} : kinded by ${classText(t.discriminator)}`);
+    for (const f of t.fields) lines.push(`  ${id} : +${classText(f.type)}${f.optional ? '?' : ''} ${classText(f.name)}${f.when?.length ? ` when ${classText(f.when.join(' '))}` : ''}`);
     if (t.kind === 'signature') {
       const params = (t.params ?? []).map((p) => `${classText(p.type)} ${classText(p.name)}`).join(', ');
       lines.push(`  ${id} : +(${params}) ${classText(t.returns ?? 'void')}`);

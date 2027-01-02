@@ -1,0 +1,113 @@
+id: ihosted_dev_history
+name: Hosted Dev History Interface
+description: >-
+  Contract of the hosted dev history workflow: checkpoints and the reset of a hosted project's dev.
+  Every method is pre-authorized: project_lifecycle_orchestrator authenticates and authorizes first,
+  and nothing here does. Never exposed on any portal.
+component: hosted_dev_history
+methods:
+  - name: take
+    description: >-
+      Take a checkpoint of the project's dev and of every member of its family subtree into the
+      project's own checkpoint store, holding the tree write locks of the project and every
+      authorized member record, in record-id order, all released on success and on failure (the
+      project's root bound again); the family read again under the locks, refused when it differs
+      from the authorized members; the request's members set to their project ids, which the core's
+      family must equal. The cap drops unkept checkpoints as it does locally. Answers the
+      CheckpointTaken.
+    signature: >-
+      take(projectId: string, request: CheckpointRequest, members: list<HostedStageMember>):
+      CheckpointTaken
+    returns: CheckpointTaken
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: request
+        type: CheckpointRequest
+        description: The name, keep, the caller as who takes it and the agent label
+      - name: members
+        type: list<HostedStageMember>
+        description: >-
+          Every project member of the family subtree the caller authorized (project:read over each);
+          empty for a project with none
+    effect: write
+  - name: checkpoints
+    description: 'The project''s checkpoints, newest first, read from its checkpoint store. A read: no lock.'
+    signature: 'checkpoints(projectId: string): list<Checkpoint>'
+    returns: list<Checkpoint>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+    effect: read
+  - name: remove
+    description: >-
+      Remove one checkpoint from the project's checkpoint store, holding the project's tree write
+      lock; no such checkpoint refuses naming the ones there are. Answers the checkpoint removed.
+    signature: 'remove(projectId: string, name: string, by: string, via?: string): Checkpoint'
+    returns: Checkpoint
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: by
+        type: string
+        description: The caller's authenticated subject
+      - name: via
+        type: string
+        description: The agent label, when an agent calls
+        optional: true
+    effect: lifecycle
+  - name: reset
+    description: >-
+      Reset the project's dev, and every member's of its family subtree, to a checkpoint or a
+      released version, all or nothing, holding the tree write locks of the project and every
+      authorized member record in record-id order, all released on success and on failure (the
+      project's root bound again); the family read again under the locks and refused when it differs
+      from the authorized members; the request's members set to their project ids, which the core's
+      family must equal. Every refusal of the core's reset stands (changes no checkpoint holds
+      without discard, a dry run excepted, no such source, another project id, other parts, an alias
+      declared differently). Answers the ResetOutcome.
+    signature: >-
+      reset(projectId: string, request: ResetRequest, members: list<HostedStageMember>):
+      ResetOutcome
+    returns: ResetOutcome
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: request
+        type: ResetRequest
+        description: The source, discard, dryRun, the caller as who resets and the agent label
+      - name: members
+        type: list<HostedStageMember>
+        description: >-
+          Every project member of the family subtree the caller authorized (project:write over
+          each); empty for a project with none
+    effect: write
+  - name: lockFamily
+    description: >-
+      Take the tree write locks a checkpoint or a reset holds: the project's and each authorized
+      member record's, in record-id order, through hosted_promotion.hold (all or none; a record that
+      has no root refuses, "Unknown project"); then read the family subtree again holding them
+      (hosted_promotion.members) and refuse when it differs from the authorized members (a member
+      nobody authorized could be covered: ask again). A failure releases every lock held before it
+      is re-raised. Answers the record ids locked, in the order taken, with the project's own root
+      bound again.
+    signature: 'lockFamily(projectId: string, members: list<HostedStageMember>): list<string>'
+    returns: list<string>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: members
+        type: list<HostedStageMember>
+        description: The members the caller authorized
+    effect: io
+status: complete
+createdAt: '2026-12-20T00:05:21.351Z'
+updatedAt: '2026-12-20T19:57:06.187Z'

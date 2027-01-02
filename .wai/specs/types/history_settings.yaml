@@ -1,0 +1,32 @@
+kind: value-object
+id: history_settings
+name: HistorySettings
+description: >-
+  A project's dev history settings, `history` in .wai/project.yaml: whether a git-less local project
+  keeps its history log, how many entries it keeps, and how many unkept checkpoints are kept.
+  Project configuration outside the approval, written with sdd_configure_project or by hand. A field
+  left out takes its default (ProjectConfig.historySettings). With git nothing is written (git's log
+  and commits are the history); on a hosting server only checkpoints applies, since its history is
+  the instance audit, which follows the instance's audit policy and never a project setting.
+subsystem: sdd_core
+fields:
+  - name: log
+    type: bool
+    description: >-
+      Whether a git-less local project appends its locks, checkpoints and resets to
+      .wai/.local/history.jsonl; default true
+    optional: true
+  - name: logEntries
+    type: int
+    description: How many entries the history log keeps, the oldest dropped beyond it; at least 1, default 200
+    optional: true
+  - name: checkpoints
+    type: int
+    description: >-
+      How many unkept checkpoints are kept, the oldest dropped beyond it when one is taken (kept
+      ones never count and stay until removed); at least 1, default 10
+    optional: true
+methods: []
+sourcePath: src/models/project.ts
+createdAt: '2026-12-19T23:51:08.182Z'
+updatedAt: '2026-12-19T23:51:08.725Z'

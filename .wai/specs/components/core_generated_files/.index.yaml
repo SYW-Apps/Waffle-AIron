@@ -1,0 +1,17 @@
+kind: group
+id: core_generated_files
+name: Generated files for AI tools
+description: >-
+  What wairon writes into a project for AI tools: agent files per target, the tools' guide files,
+  the context documents, and the version stamp every generated file carries.
+holds: components
+intent: >-
+  Each AI tool reads its own file format at its own path; rendering and writing those files is
+  output work that changes with the tools, not with the design.
+responsibility: >-
+  Writing the files AI tools read: agent files through the per-target exporters and templates, the
+  guide in each tool's configuration file, the `.wai/context/` documents, and the stamp naming the
+  wairon that wrote them.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:31.061Z'
+updatedAt: '2026-12-22T01:36:31.596Z'

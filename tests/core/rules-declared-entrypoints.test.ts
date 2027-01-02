@@ -499,7 +499,12 @@ describe('invokedBy on a component — the declaration every method inherits', (
     proj.activate();
     try {
       const res = validateProject();
-      expect(byCode(res, 'ENTRY_ON_NON_PORTAL')).toHaveLength(1);
+      const entry = byCode(res, 'ENTRY_ON_NON_PORTAL');
+      expect(entry).toHaveLength(1);
+      expect(entry[0].message).toContain('a person at a terminal');
+      expect(entry[0].message).toContain('CLI');
+      expect(entry[0].message).toContain('InProcess');
+      expect(entry[0].message).toContain('never runtime');
       expect(unusedMessages(res)).toMatch(/worker-orch/);
     } finally { proj.cleanup(); }
   });

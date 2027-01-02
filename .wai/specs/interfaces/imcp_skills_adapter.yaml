@@ -20,9 +20,15 @@ methods:
         description: The MCP resource id / skill id to read.
   - name: buildServerInstructions
     description: Fetch the composed MCP initialize instructions for the bound project via the skills portal.
-    signature: 'buildServerInstructions(): string'
+    signature: 'buildServerInstructions(full?: bool): string'
     returns: string
-    params: []
+    params:
+      - name: full
+        type: bool
+        description: >-
+          Compose everything with no budget (the text the wairon-briefing://full resource serves).
+          Absent = the session briefing, held to the host budget.
+        optional: true
   - name: exportSddSkills
     description: >-
       Export the SDD skills into a project a family migration made, via the skills portal, so its
@@ -30,4 +36,4 @@ methods:
     signatureFrom: skills_portal.exportSddSkills
 status: complete
 createdAt: '2026-07-10T12:21:45.718Z'
-updatedAt: '2026-10-07T06:21:47.972Z'
+updatedAt: '2026-12-24T19:42:35.215Z'

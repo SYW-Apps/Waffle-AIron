@@ -1,0 +1,23 @@
+kind: value-object
+id: slot_resolution
+name: SlotResolution
+description: >-
+  The slot texts in force for one scope of work: every slot some practice in force fills, and the
+  replacements that tie.
+subsystem: sdd_core
+fields:
+  - name: slots
+    type: list<resolved_slot>
+    description: >-
+      One entry per filled slot, in the order its first fill appears among the practices in force
+      (resolved order, then each practice's fills in declared order); the composed text places each
+      by its marker, so this order only decides how a listing reads
+    optional: false
+  - name: conflicts
+    type: list<slot_conflict>
+    description: The replacements of one slot from one scope
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:24.015Z'
+updatedAt: '2026-12-06T14:24:09.918Z'

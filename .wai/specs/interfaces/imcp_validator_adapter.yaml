@@ -28,10 +28,10 @@ methods:
         registers but mcp_portal does not yet model, so no narrative carries this hop.
   - name: validateFamily
     description: >-
-      Forward the family run to the validator portal: every selected project's own gate verbatim,
-      the composition findings and the family checks
-    signature: 'validateFamily(options: ValidationOptions): ValidationResult'
-    returns: ValidationResult
+      Forward to validator_portal.validateFamilyAsync: every selected project's own gate verbatim,
+      the composition findings and the family checks, run off the serving thread
+    signature: 'validateFamily(options: ValidationOptions): async ValidationResult'
+    returns: async ValidationResult
     params:
       - name: options
         type: ValidationOptions
@@ -48,7 +48,7 @@ methods:
         description: The pack write to measure
   - name: familyApprovals
     description: >-
-      Forward to validator_portal.familyApprovals: the bound project's pin tree, each project's
+      Forward to validator_portal.familyApprovals: the bound project's approvals, each project's
       approval state computed at its own root — what sdd_get_status prints beside the completeness
       report. On the hosted data plane the caller has bound a root within the credential's reach
       before asking.
@@ -99,6 +99,33 @@ methods:
       Calls listRules on the validator portal: the active rule set, each rule saying whether it
       judges the design or the code.
     signatureFrom: validator_portal.listRules
+  - name: computeApprovalId
+    description: >-
+      Forward to validator_portal.computeApprovalId: the approval identity (own design plus own
+      policy) a review names and a lock certifies.
+    signatureFrom: validator_portal.computeApprovalId
+    effect: read
+  - name: stageVersions
+    description: 'Forward to validator_portal.stageVersions: every stage with what it holds and its versions.'
+    signatureFrom: validator_portal.stageVersions
+    effect: io
+  - name: stageProducerVersions
+    description: >-
+      Forward to validator_portal.stageProducerVersions: the version each staged external's producer
+      holds at its stage now, which the externals tools hand to the pin and the status.
+    signatureFrom: validator_portal.stageProducerVersions
+    effect: io
+  - name: settleBackground
+    description: >-
+      Forward to validator_portal.settleBackground: wait, within the bound, until no validation a
+      call of this process or project thread waits for is left. Answers whether there was any.
+    signature: 'settleBackground(bound: duration): async bool'
+    returns: async bool
+    params:
+      - name: bound
+        type: duration
+        description: The longest wait
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-11T23:27:13.445Z'
+updatedAt: '2027-01-01T16:37:36.654Z'

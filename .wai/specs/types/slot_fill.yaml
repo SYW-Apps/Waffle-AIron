@@ -1,0 +1,28 @@
+kind: value-object
+id: slot_fill
+name: SlotFill
+description: One slot of a built-in skill that a practice fills, as the pack authors it.
+subsystem: sdd_core
+fields:
+  - name: skill
+    type: string
+    description: >-
+      The built-in skill holding the slot (sdd-architect, sdd-narrative, sdd-implement,
+      sdd-delegate, sdd-auditor, sdd-review)
+    optional: false
+  - name: slot
+    type: string
+    description: The slot's name in that skill
+    optional: false
+  - name: mode
+    type: fill_mode
+    description: Append to the slot, or replace its default (a replaceable slot only)
+    optional: false
+  - name: text
+    type: string
+    description: The instructions the practice puts in the slot
+    optional: false
+methods: []
+sourcePath: src/core/extensions.ts
+createdAt: '2026-12-06T13:12:10.015Z'
+updatedAt: '2026-12-06T13:12:10.745Z'

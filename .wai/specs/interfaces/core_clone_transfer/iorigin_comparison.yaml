@@ -1,0 +1,42 @@
+id: iorigin_comparison
+name: Origin Comparison Interface
+description: 'The origin diff of the bound project, a clone: a read that writes nothing.'
+component: origin_comparison
+methods:
+  - name: diff
+    description: >-
+      How the bound clone and its source moved since the clone, spec by spec, each spec in one list:
+      diverged here, moved or removed at the source, both, added on either side, removed here,
+      dropped by the depth, with the implementations listed for review, and with fields the field
+      view of each moved spec both sides hold. The source is read at the location the origin record
+      names, or at the caller's override: a path, resolved against the clone's root and read only
+      outside a hosted request, or `hosted:<id>`, read only through a hosted request's record
+      lookup, which answers a record the caller may read and nothing else (unknown and unreadable
+      alike). Inside a hosted request no path is read, so a caller can never point the diff at a
+      server folder. When the location resolves to no folder, the folder holds no project, or the
+      record's location holds a project whose id is not the one clonedFrom names, the answer says
+      why and lists only what moved in the clone. A location the caller names is read whatever its
+      project's id (a source renamed since the clone), and an id other than clonedFrom's is
+      reported. Refuses a project without clonedFrom (not a clone) and a clone without an origin
+      record (made before clones recorded their origin), naming each. Writes nothing in the clone or
+      the source; reading the source, as every command does, may fill the shared git cache.
+    signature: 'diff(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: >-
+          The source's location read instead of the one the record names (the source was moved,
+          renamed or is checked out elsewhere): a folder, absolute or relative to the clone's root,
+          or `hosted:<id>`
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+status: complete
+createdAt: '2026-12-13T22:18:09.934Z'
+updatedAt: '2026-12-14T07:01:35.403Z'

@@ -10,8 +10,16 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Pin the declared externals through the surfaces adapter and shape the tool response: the
-          outcomes as structured content, with a one-line summary per alias
+          Resolve the version each staged external's producer holds at its stage now (a git source's
+          mirror fetched): the pin cannot judge a release itself
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 2
+        description: >-
+          Pin the declared externals through the surfaces adapter, the staged ones from those
+          versions, and shape the tool response: the outcomes as structured content, with a one-line
+          summary per alias (a staged one names its stage and version, or the version's problem)
         type: call
         targetComponent: mcp_surfaces_adapter
         targetMethod: pinExternals
@@ -20,8 +28,16 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the externals status through the surfaces adapter and shape the tool response: the
-          statuses as structured content, with a one-line summary per alias
+          Resolve the version each staged external's producer holds at its stage now: what such an
+          external is compared with
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 2
+        description: >-
+          Read the externals status through the surfaces adapter, with those versions, and shape the
+          tool response: the statuses as structured content, with a one-line summary per alias (a
+          staged one names its stage, the pinned version and the live one)
         type: call
         targetComponent: mcp_surfaces_adapter
         targetMethod: getExternalsStatus
@@ -37,6 +53,28 @@ methods:
         type: call
         targetComponent: mcp_surfaces_adapter
         targetMethod: declareExternal
+      - stepNumber: 2
+        description: 'A staged external is left unpinned by the declaration: pin it here?'
+        type: branch
+        condition: 'the external was written, it names a stage and the request did not ask pin: false'
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Resolve the version its producer holds at the stage
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 4
+        description: >-
+          Pin the new alias from that version; a version problem (an unknown stage, nothing released
+          yet) leaves it declared and unpinned, carried into the response with its fix
+        type: call
+        targetComponent: mcp_surfaces_adapter
+        targetMethod: pinExternals
+      - stepNumber: 5
+        label: shaped
+        description: Answer the shaped response
+        type: return
+        outcome: ExternalAddition
     symbol: addExternal
   - name: remove
     narrative:
@@ -49,16 +87,38 @@ methods:
         targetComponent: mcp_surfaces_adapter
         targetMethod: removeExternal
     symbol: dropExternal
-  - name: updateUse
+  - name: update
     narrative:
       - stepNumber: 1
         description: >-
-          Change the external's `use` through the surfaces adapter and shape the tool response: the
-          change as structured content, with a one-line summary — the resulting list and what moved,
-          or the one-sentence refusal
+          Change the external's `use`, location or stage through the surfaces adapter and shape the
+          tool response: the change as structured content, with a one-line summary — the resulting
+          list and what moved, or the one-sentence refusal
         type: call
         targetComponent: mcp_surfaces_adapter
-        targetMethod: updateExternalUse
+        targetMethod: updateExternal
+      - stepNumber: 2
+        description: 'A staged external is left for this caller to pin: pin it here?'
+        type: branch
+        condition: the change was written and moved the external to a stage
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Resolve the version its producer holds at the new stage
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 4
+        description: >-
+          Pin the alias from that version; a version problem keeps its previous pin and is carried
+          into the response with its fix
+        type: call
+        targetComponent: mcp_surfaces_adapter
+        targetMethod: pinExternals
+      - stepNumber: 5
+        label: shaped
+        description: Answer the shaped response
+        type: return
+        outcome: ExternalUseChange
     symbol: changeExternalUse
   - name: consumers
     narrative:
@@ -83,6 +143,40 @@ methods:
         targetComponent: mcp_surfaces_adapter
         targetMethod: diffSurface
     symbol: surfaceDiff
+lint:
+  allow:
+    - code: UNDECLARED_DEPENDENCY
+      at: src/mcp/server.ts -> src/mcp/shared/listener.ts
+      reason: >-
+        Not this orchestrator's import: src/mcp/server.ts also realizes mcp_hosting_portal, whose
+        serveShared is the composition root of the shared wairon. It builds SharedWaironSupervisor
+        and hands it shared_endpoint_portal's router (handleConnection), so the supervision never
+        imports the Portal that calls it (that import would invert shared_endpoint_portal ->
+        shared_wairon_supervisor into a cycle). No declared edge can say this: a Portal may not
+        depend on a Portal (ARCHITECTURE_VIOLATION_PORTAL_DEP) either way, and the mount form needs
+        the importer to be a non-Portal host the Portal depends on without calling, which
+        mcp_hosting_portal is not. The finding lands on this spec only because it is the first
+        implementation realized in server.ts.
+      evidence:
+        - >-
+          src/mcp/server.ts serveShared constructs SharedWaironSupervisor of ./shared/supervisor.js
+          with handleConnection of ./shared/listener.js; the supervisor runs that router on each
+          connection without importing it, and listener.ts declares the admission port it calls
+    - code: UNDECLARED_DEPENDENCY
+      at: src/mcp/server.ts -> src/mcp/shared/thread-portal.ts
+      reason: >-
+        Not this orchestrator's import: src/mcp/server.ts also realizes mcp_hosting_portal, whose
+        serveProjectThread is the composition root of a project's thread. It builds the thread's
+        session supervision and hands it to project_thread_portal's router on the worker's message
+        port. No declared edge can say this: a Portal may not depend on a Portal
+        (ARCHITECTURE_VIOLATION_PORTAL_DEP), and the mount form needs the importer to be a
+        non-Portal host the Portal depends on without calling, which mcp_hosting_portal is not. The
+        finding lands on this spec only because it is the first implementation realized in
+        server.ts.
+      evidence:
+        - >-
+          src/mcp/server.ts serveProjectThread constructs ProjectThreadPortal of
+          ./shared/thread-portal.js with the session supervision and the server factory
 status: complete
 createdAt: '2026-09-26T17:50:42.456Z'
-updatedAt: '2026-10-07T18:43:56.500Z'
+updatedAt: '2027-01-01T16:08:46.767Z'

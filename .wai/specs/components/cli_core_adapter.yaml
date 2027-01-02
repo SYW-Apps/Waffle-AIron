@@ -11,6 +11,8 @@ dependsOn:
   - project_config_portal
   - extension_portal
   - agent_context_portal
+  - stage_portal
+  - dev_history_portal
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-10-31T23:30:22.312Z'
+updatedAt: '2026-12-19T23:58:38.207Z'

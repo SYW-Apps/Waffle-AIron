@@ -20,10 +20,16 @@ methods:
       that project's `old::name` references, its `use`-carrying entry and its L0 `from: old`
       re-exports respelled, and an alias that differs kept, with an external's `project` repointed
       to the new id; each pin under such an alias carried to its new key and producer id, digest
-      unchanged. Notes: consumers outside the family naming the old id by path, which only they can
-      rewrite (their externals report the id change at their next gate); the id-locked case resolved
-      when the new id is the member's alias. Re-lock: every project written, the renamed one first —
-      always, because the id is part of what was approved.
+      unchanged; and the parent's lock record `members` entry re-keyed from the old id to the new,
+      its release key kept (evidence beside the approval). Notes: consumers outside the family
+      naming the old id by path, which only they can rewrite (their externals report the id change
+      at their next gate); the id-locked case resolved when the new id is the member's alias; and,
+      for a parent whose only change is its re-keyed lock evidence, why it is listed to re-lock.
+      Re-lock: every project written, the renamed one first. A project whose approved content the
+      rename changes re-locks because the id is part of what was approved; a parent whose only
+      change is its lock record's `members` entry keeps its approval, but is listed because the
+      renamed member re-locks under a new release key and the parent's next release needs that entry
+      refreshed (the note says so).
     signature: 'planRename(family: ProjectFamily, bound: string, request: MigrationRequest): MigrationPlan'
     returns: MigrationPlan
     params:
@@ -84,4 +90,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-09-30T20:34:26.022Z'
-updatedAt: '2026-10-07T18:29:19.207Z'
+updatedAt: '2026-12-19T17:28:48.939Z'

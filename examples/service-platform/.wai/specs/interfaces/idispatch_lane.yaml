@@ -1,0 +1,18 @@
+schemaVersion: 1.0.0
+id: idispatch_lane
+name: IDispatchLane
+description: Background work on named lanes.
+component: dispatch-lane
+methods:
+  - name: enqueue
+    description: Hands one dispatch to a named lane; the lane runs it later and the caller goes on.
+    params:
+      - name: lane
+        type: string
+        description: The lane's name
+      - name: dispatchId
+        type: string
+    returns: void
+    effect: io
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

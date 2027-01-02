@@ -24,7 +24,17 @@ fields:
     type: list<CallSiteFact>
     description: The call sites written inside this body alone
     optional: false
+  - name: returnsSelf
+    type: self_return
+    description: >-
+      Rust: how a fn in an impl returns its own type, so an initializer calling it settles a let's
+      type
+    optional: true
+  - name: importBindings
+    type: map<string, import_binding_fact>
+    description: 'Rust: the use items written inside this body, binding within it only'
+    optional: true
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-10-04T22:32:21.299Z'
-updatedAt: '2026-10-04T22:32:21.657Z'
+updatedAt: '2026-12-06T10:59:42.755Z'

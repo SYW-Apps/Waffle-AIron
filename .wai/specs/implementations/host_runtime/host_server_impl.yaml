@@ -1,0 +1,208 @@
+id: host_server_impl
+name: Host Server Implementation
+description: >-
+  HTTP listener lifecycle for the data-plane and admin-plane portals, with control-plane exposure
+  gating resolved from HostExposurePolicy.
+contract: ihost_server
+sourcePath: src/server/http.ts
+methods:
+  - name: start
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve bind and auth configuration; refuse to start without an auth file unless --no-auth
+          is set
+        type: local
+      - stepNumber: 2
+        description: >-
+          Resolve the effective HostExposurePolicy from HostConfig.exposurePolicy, applying the
+          secure default posture when it is unset
+        type: local
+      - stepNumber: 3
+        description: >-
+          Before serving, seed the instance: its built-in identity and, under the development
+          server, the synthetic local unit
+        type: call
+        targetComponent: instance_bootstrap
+        targetMethod: seed
+      - stepNumber: 4
+        description: >-
+          Before serving, roll back every transaction a crash left unfinished under the data
+          directory — a crashed member upgrade, or a hosted detach or adopt the data directory
+          coordinated — auditing each and logging one line per transaction; any failure is logged
+          and never prevents the server from starting
+        type: call
+        targetComponent: member_registration
+        targetMethod: recoverData
+      - stepNumber: 5
+        description: >-
+          Bring the data directory and every hosted tree to the running major — after the crashed
+          transactions are resolved, before anything is served. A data directory a newer major or
+          one outside the window wrote, or any step that fails, stops the start here with the reason
+          and the backup to restore
+        type: call
+        targetComponent: instance_upgrade
+        targetMethod: run
+      - stepNumber: 6
+        description: >-
+          Outside the local development server, place the stage and checkpoint stores before
+          anything is served: every project binding in this process then carries the hosting
+          server's record placement, project_repository.stageFolder and
+          project_repository.checkpointFolder, so a bound root's stage store lives in its record's
+          own stage folder (<data directory>/stages/<record id>/) and its checkpoint store in its
+          record's own checkpoint folder (<data directory>/checkpoints/<record id>/) on every plane
+          (data, admin, web) and for every root bound under it (a member, a path or family
+          producer), and a root no active record holds refuses rather than reading
+          <root>/.wai/stages/ or <root>/.wai/.local/checkpoints/. Each running hosting server adds
+          its own placement over its own data directory: with several in one process, a root is
+          placed by the server whose records hold it, and refused when none does. A start that fails
+          after this step removes the placement it added before it fails, so no placement outlives a
+          server that never ran. The development server places nothing: its stages and checkpoints
+          are the served project's own, read as the CLI reads them
+        type: local
+      - stepNumber: 7
+        description: >-
+          Outside the dev server, log one line about the web UI so an operator never meets a bare
+          404: when the exposure policy leaves it off, where to turn it on (webUiEnabled in the data
+          dir's exposure-policy.json, or the admin UI) and the operator guide; when it is on, how a
+          person signs in — read the identity providers through the policy repository, and name the
+          built-in admin account (both admin user and password set) and each enabled provider, or
+          say that nobody can sign in yet. Log one warning per enabled provider with a setupProblem
+          (its sentence, so the operator sees it at start-up). Reads only; any failure is swallowed
+          so it never prevents the server from starting
+        type: call
+        targetComponent: policy_repository
+        targetMethod: listIdentityProviders
+      - stepNumber: 8
+        description: Bind the data-plane listener and route /mcp, /healthz, /readyz to the host HTTP portal
+        type: local
+      - stepNumber: 9
+        description: >-
+          Bind the admin-plane listener (separate, loopback-by-default bind); then, when
+          adminApiMode is enabled, mount the control-plane routers on it per the resolved exposure
+          policy: the existing admin API (/admin/*), and — each only when its exposure flag enables
+          it — the identity/audit API, the project-policy API (/projects and /instance), the
+          landscape API, the operations API (/operations/*), the approvals API, and the optional
+          browser admin UI; a surface whose flag is disabled is not mounted and answers
+          404/disabled. When adminApiMode is 'disabled', no control-plane router is mounted.
+        type: local
+      - stepNumber: 10
+        description: Begin accepting connections on both listeners
+        type: local
+      - stepNumber: 11
+        description: >-
+          On the local development server only (devMode), resolve the served project's root, whose
+          .wai/ folder the next step watches
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 12
+        description: >-
+          On the local development server only (devMode), start both gates for the served project in
+          the background, so the first page finds them remembered instead of waiting for a cold run
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: warm
+      - stepNumber: 13
+        description: >-
+          On the local development server only (devMode), watch the served project's .wai/ folder
+          and its code: a `tree` change nudges the served project's realtime channel, so a spec
+          written by another process (an agent's `wairon mcp serve`) or a terminal lock refreshes
+          the open page, and re-runs the next two steps, since the configuration may have declared,
+          moved or removed a producer; a `code` change nudges the same channel, so the page's
+          findings follow an edit of the code; a `reviews` change nudges the reviews channel, so a
+          new review request pops up. Every change nudge first outdates the kept graph and canvas
+          views
+        type: call
+        targetComponent: dev_tree_watcher
+        targetMethod: watch
+      - stepNumber: 14
+        description: >-
+          On the local development server only (devMode), name the producers on disk the served
+          project reads: its members and the externals it declares by path
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: producers
+      - stepNumber: 15
+        description: >-
+          On the local development server only (devMode), stop any earlier producer watch and watch
+          the producers' .wai/ folders: a member's change nudges the served project's realtime
+          channel, an external producer's change nudges the externals channel, so the page re-checks
+          that external against its pin
+        type: call
+        targetComponent: dev_tree_watcher
+        targetMethod: watchProducers
+      - stepNumber: 16
+        description: >-
+          Start the periodic backup schedule (git-bound project sweep + container-level backing
+          sweep, ticking every 60 seconds), passing the running instance's configuration
+        type: call
+        targetComponent: backup_schedule
+        targetMethod: start
+      - stepNumber: 17
+        description: Return the running server handle
+        type: return
+        outcome: running
+    symbol: startHostServer
+  - name: stop
+    narrative:
+      - stepNumber: 1
+        description: Stop the periodic backup schedule
+        type: call
+        targetComponent: backup_schedule
+        targetMethod: stop
+      - stepNumber: 2
+        description: Stop watching the served project's tree, when watching
+        type: local
+      - stepNumber: 3
+        description: Stop accepting new connections and drain in-flight requests
+        type: local
+      - stepNumber: 4
+        description: Close the data-plane and admin-plane listeners
+        type: local
+      - stepNumber: 5
+        description: >-
+          Once drained, remove the record placement this server added (only its own: another running
+          server's stays), so a process with no hosting server left binds stages and checkpoints as
+          a local one again
+        type: local
+      - stepNumber: 6
+        description: Stop the background validation thread
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stopBackground
+        detach: true
+      - stepNumber: 7
+        description: Return once stopped
+        type: return
+        outcome: stopped
+    conformance: anchored
+    symbol: close
+  - name: init
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the one-time instance bootstrap: seed-or-load the persisted instance identity and,
+          under devMode, ensure the synthetic local development unit exists, passing the running
+          instance's configuration
+        type: call
+        targetComponent: instance_bootstrap
+        targetMethod: seed
+      - stepNumber: 2
+        description: Return once the instance is initialized
+        type: return
+        outcome: initialized
+  - name: isReady
+    narrative:
+      - stepNumber: 1
+        description: Is the data directory writable?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: checkWritable
+      - stepNumber: 2
+        description: Answer ready when it is, not ready when the check throws
+        type: return
+        outcome: ready or not
+status: complete
+createdAt: '2026-07-04T12:54:36.977Z'
+updatedAt: '2026-12-23T07:26:47.827Z'

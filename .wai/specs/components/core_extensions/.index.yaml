@@ -1,0 +1,16 @@
+kind: group
+id: core_extensions
+name: Extension packs
+description: >-
+  Loading the extension packs that govern a project, the machine-wide pack store, and the
+  component-variant registry packs extend.
+holds: components
+intent: >-
+  Packs change what doctrine applies to a project from outside its own tree; finding, storing and
+  loading them is one concern apart from the design they govern.
+responsibility: >-
+  Bringing extension packs to a project: discovering and loading the packs that govern it, the
+  machine-wide pack store, the published extension portal, and the component-variant registry.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:27.600Z'
+updatedAt: '2026-12-22T01:36:28.025Z'

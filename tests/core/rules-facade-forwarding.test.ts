@@ -157,6 +157,30 @@ describe('facade-forwarding — §7 pure 1:1 forwarding on Repository facades', 
     } finally { proj.cleanup(); }
   });
 
+  it('names a trailing return and says to drop it (a facade\'s single call already answers)', () => {
+    const proj = createTempProject();
+    proj.facadeContract();
+    proj.facadeImpl([
+      '      - stepNumber: 1',
+      '        description: Forward to the registry write face',
+      '        type: call',
+      '        targetComponent: record-registry',
+      '        targetMethod: storeRecord',
+      '      - stepNumber: 2',
+      '        description: Return the answer',
+      '        type: return',
+      '        outcome: the stored record',
+    ]);
+    proj.activate();
+    try {
+      const found = facadeIssues(validateProject());
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toContain('trailing return');
+      expect(found[0].message).toContain('Drop the return step');
+      expect(found[0].message).not.toContain('Move the logic into a member block');
+    } finally { proj.cleanup(); }
+  });
+
   it('flags a single non-call step (local = logic on the facade)', () => {
     const proj = createTempProject();
     proj.facadeContract();

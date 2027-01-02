@@ -82,6 +82,7 @@ const REFERENCE_POSITIONS: Position[] = [
   { kind: 'type', path: 'methods.params.type', position: 'type', marker: 'ext::zz-tmpar', scanned: true },
   { kind: 'type', path: 'params.type', position: 'type', marker: 'ext::zz-sigpar', scanned: true },
   { kind: 'type', path: 'returns', position: 'type', marker: 'ext::zz-sigret', scanned: true },
+  { kind: 'component', path: 'settings.type', position: 'type', marker: 'ext::zz-setting', scanned: true },
   // An implementation's narrative and declared calls.
   { kind: 'implementation', path: 'methods.narrative.targetComponent', position: 'narrative', marker: 'ext::zz-narr', scanned: true },
   { kind: 'implementation', path: 'methods.narrative.auth.from', position: 'auth', marker: 'component:ext::zz-auth', scanned: true },
@@ -89,6 +90,8 @@ const REFERENCE_POSITIONS: Position[] = [
   { kind: 'implementation', path: 'methods.calls', position: 'calls', marker: 'ext::zz-call.run', scanned: true },
   // Last: the positions that decide where a spec loads.
   { kind: 'type', path: 'group', position: 'group', marker: 'zz-grp', scanned: false },
+  { kind: 'component', path: 'group', position: 'group', marker: 'zz-grp-c', scanned: false },
+  { kind: 'subsystem', path: 'group', position: 'group', marker: 'zz-grp-s', scanned: false },
   { kind: 'component', path: 'subsystem', position: 'subsystem', marker: 'zz-sub-c', scanned: false },
   { kind: 'type', path: 'subsystem', position: 'subsystem', marker: 'zz-sub-t', scanned: false },
   { kind: 'interface', path: 'component', position: 'contract', marker: 'zz-c', scanned: false },
@@ -102,6 +105,7 @@ const NOT_A_REFERENCE: Record<string, string> = {
   '**.description': 'prose', '*.createdAt': 'a stamp', '*.updatedAt': 'a stamp',
   '*.previousIds': 'a rename trace: names keys that no longer exist, carried verbatim (see the reference-field table)',
   '*.lint.allow.code': 'a finding code', '*.lint.allow.reason': 'prose',
+  '*.lint.allow.evidence': 'prose: what was measured (file:line, a search and its result), as it was found',
   '*.lint.allow.at': 'a finding site, rekeyed by identity renames (rekeyLintAllows); a boundary move leaves a site as the finding names it',
   '*.lint.allow.covers': 'finding units, rekeyed by identity renames (rekeyLintAllows)',
   '*.targetLanguage': 'a language name', '**.sourcePath': 'a code path', '**.symbol': 'a code-level name',
@@ -125,7 +129,8 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'component.dispatch.capability': 'a capability key of this portal', 'component.dispatch.method': 'a method name (sdd_rename_method)',
   'component.dispatch.description': 'prose',
   'component.abi': 'an ABI name (c, wasm)', 'component.invokedBy.caller': 'prose',
-  'interface.implements': 'an alias::name extension point the reachability implements rules bind (not yet a scanned position)',
+  'interface.implements': 'a list of local abstract component ids and alias::name extension points: the alias::name entries are a raw position (rawReferences, respelled with the others by respellStoredReferences); a local entry is a component reference like a dependsOn (mapSpecReferences, rewriteSpecRefs, spec_index.referencesTo), proven in tests/core/abstraction-rename.test.ts and tests/migrations/implements-boundary.test.ts',
+  'interface.omits.method': 'a method name of the implemented Portal abstraction; a rename that leaves it stale is reported as OMISSION_NOT_ALLOWED', 'interface.omits.reason': 'prose',
   'implementation.router': 'a code symbol (linkage)',
   'component.emits.topic': 'a bus topic', 'component.emits.event': 'an event name', 'component.emits.description': 'prose',
   'component.subscribesTo.topic': 'a bus topic', 'component.subscribesTo.event': 'an event name', 'component.subscribesTo.description': 'prose',
@@ -138,9 +143,8 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'interface.methods.endpoint.command': 'a CLI command', 'interface.methods.endpoint.address': 'an address',
   'interface.methods.guarantees': 'guarantee tokens', 'interface.methods.invokedBy.caller': 'prose', 'interface.methods.findings.code': 'a finding code',
   'interface.methods.findings.summary': 'prose', 'interface.methods.previousNames': 'a rename trace, carried verbatim',
-  'implementation.simPath': 'a code path', 'implementation.bindings': 'code paths', 'implementation.technologies': 'a technology', 'implementation.technologies.name': 'a technology',
-  'implementation.technologies.matches': 'match tokens', 'implementation.injectedParams': 'parameter names',
-  'implementation.methods.narrative.label': 'a step label', 'implementation.methods.narrative.targetMethod': 'a method name (sdd_rename_method)',
+  'implementation.simPath': 'a code path', 'implementation.bindings': 'code paths', 'implementation.reaches': 'a catalogue entry id, optionally @version', 'implementation.injectedParams': 'parameter names',
+  'implementation.methods.narrative.label': 'a step label', 'implementation.methods.narrative.title': 'prose', 'implementation.methods.narrative.targetMethod': 'a method name (sdd_rename_method)',
   'implementation.methods.narrative.capability': 'a capability key of the target portal', 'implementation.methods.narrative.auth.note': 'prose',
   'implementation.methods.narrative.assertsGuarantees': 'guarantee tokens', 'implementation.methods.narrative.condition': 'prose',
   'implementation.methods.narrative.on': 'prose', 'implementation.methods.narrative.cases.value': 'a case value', 'implementation.methods.narrative.over': 'prose',
@@ -155,6 +159,21 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'type.database': 'a database id of its own L0', 'type.table': 'a table name', 'type.linkedEntity': 'an ERD hint, never bound by the loader',
   'type.params.name': 'a parameter name', 'type.params.description': 'prose', 'type.params.previousNames': 'a parameter rename trace, carried verbatim', 'type.values.name': 'an enum value', 'type.values.description': 'prose',
   'type.holds': 'a primitive',
+  'type.discriminator': 'a field name of the type itself', 'type.fields.when': 'enum value names of the discriminator\'s enum',
+  // The service platform: the request pipeline, settings, wire formats and the deadline.
+  'component.auth.tokenAudience': 'a token audience', 'component.dispatch.scopes': 'scope names a credential grants',
+  'component.guards.component': 'a guard component id: a guard lives in its Portal\'s subsystem (CROSS_SUBSYSTEM_TARGET_NON_PORTAL), so no family migration respells it; sdd_rename_component rewrites it',
+  'component.guards.method': 'a method name (sdd_rename_method)', 'component.guards.verbs': 'verb or capability names of this Portal (sdd_rename_method)',
+  'component.guards.auth.bearerFormat': 'a token format', 'component.guards.auth.authorizationUrl': 'a URL', 'component.guards.auth.tokenUrl': 'a URL',
+  'component.guards.auth.refreshUrl': 'a URL', 'component.guards.auth.openIdConnectUrl': 'a URL', 'component.guards.auth.example': 'an example value',
+  'component.guards.auth.tokenAudience': 'a token audience', 'component.guards.auth.scopes.name': 'a scope name',
+  'component.errors.code': 'a failure value of a failure type', 'component.errors.status': 'a transport status',
+  'component.settings.default': 'a literal value', 'component.settings.check': 'prose',
+  'interface.methods.scopes': 'scope names a credential grants', 'interface.methods.deadline.limit': 'a duration literal',
+  'implementation.methods.narrative.settings': 'setting names of the step\'s own component', 'implementation.methods.settings': 'setting names of the method\'s own component',
+  'type.values.wire': 'a wire spelling', 'type.wire.as': 'a primitive', 'type.wire.grammar': 'prose', 'type.wire.regex': 'a regular expression',
+  'type.wire.timeZone': 'an IANA time zone', 'type.wire.spellings.true': 'a wire spelling', 'type.wire.spellings.false': 'a wire spelling',
+  'type.wire.example': 'an example value', 'type.wire.format': 'a wire format name',
 };
 
 const SCHEMAS: Record<Kind, unknown> = {
@@ -212,7 +231,7 @@ describe('the reference-position table — enumerated against the spec schemas',
   });
 
   it('the type-expression rows are exactly the code\'s one table (TYPE_EXPRESSION_PATHS)', () => {
-    for (const kind of ['interface', 'type'] as const) {
+    for (const kind of ['interface', 'type', 'component'] as const) {
       const rows = REFERENCE_POSITIONS.filter((p) => p.kind === kind && p.position === 'type').map((p) => p.path).sort();
       expect(rows, kind).toEqual([...TYPE_EXPRESSION_PATHS[kind]].sort());
     }
@@ -252,7 +271,7 @@ describe('every reference position is recorded by the scan and respelled by the 
       ],
     }));
     put(specs(root, 'zz-sub', '.index.yaml'), SubsystemSpecSchema.parse({
-      id: 'zz-sub', name: 'zz-sub', description: 'd', parentSystem: 'Zz', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+      id: 'zz-sub', name: 'zz-sub', description: 'd', parentSystem: 'Zz', status: 'complete', createdAt: STAMP, updatedAt: STAMP, group: m('group', 'subsystem'),
       publicInterfaces: [
         { details: 'd', component: m('publicInterfaces.component', 'subsystem'), interface: m('publicInterfaces.interface', 'subsystem'), consumers: [m('publicInterfaces.consumers', 'subsystem')] },
         { from: m('publicInterfaces.from', 'subsystem'), typeDef: m('publicInterfaces.typeDef', 'subsystem') },
@@ -261,9 +280,10 @@ describe('every reference position is recorded by the scan and respelled by the 
       trustedLinks: [{ subsystem: m('trustedLinks.subsystem', 'subsystem'), reason: 'a fast lane' }],
     }));
     put(specs(root, 'zz-sub', 'zz-c', '.index.yaml'), ComponentSpecSchema.parse({
-      id: 'zz-c', name: 'zz-c', description: 'd', subsystem: m('subsystem'), componentType: 'Portal', transport: 'Custom', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+      id: 'zz-c', name: 'zz-c', description: 'd', subsystem: m('subsystem'), group: m('group', 'component'), componentType: 'Portal', transport: 'Custom', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
       owns: [m('owns')], dependsOn: [m('dependsOn')],
       dispatch: [{ capability: 'cap', component: m('dispatch.component'), method: 'run' }],
+      settings: [{ name: 'level', type: m('settings.type') }],
     }));
     put(specs(root, 'zz-sub', 'zz-c', '.interface.yaml'), InterfaceSpecSchema.parse({
       id: 'izz-c', name: 'izz-c', description: 'd', component: m('component', 'interface'), status: 'complete', createdAt: STAMP, updatedAt: STAMP,
@@ -283,7 +303,7 @@ describe('every reference position is recorded by the scan and respelled by the 
             auth: { from: m('methods.narrative.auth.from', 'implementation') }, assertsInvariants: [m('methods.narrative.assertsInvariants', 'implementation')],
           }],
         },
-        { name: 'prose', detail: 'intent', intent: 'Does it', narrative: [], calls: [m('methods.calls', 'implementation')] },
+        { name: 'prose', intent: 'Does it', narrative: [], calls: [m('methods.calls', 'implementation')] },
       ],
     }));
     put(specs(root, 'types', 'zz-t.yaml'), TypeSpecSchema.parse({

@@ -1,0 +1,20 @@
+kind: value-object
+id: recorded_review
+name: RecordedReview
+description: >-
+  An agent review the hosted sdd_review recorded, with the review gate its verdict was derived
+  against, so the answer can mark which open findings block.
+subsystem: sdd_host
+fields:
+  - name: review
+    type: DesignReview
+    description: The review as recorded, its verdict derived against the gate
+    optional: false
+  - name: gate
+    type: FindingSeverity
+    description: The review gate of the project's hosted approval settings in force when it was recorded
+    optional: false
+methods: []
+sourcePath: src/server/projectlifecycle.ts
+createdAt: '2026-12-21T19:04:26.936Z'
+updatedAt: '2026-12-21T19:04:27.351Z'

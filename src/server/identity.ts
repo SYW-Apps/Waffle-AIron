@@ -410,7 +410,7 @@ export function revokeToken(cfg: HostConfig, credential: string | null, tokenId:
  * OWNER's LIVE permission afterwards. `projectId` may be member-qualified
  * ('projectId::alias', nested members composing), scoping the caller's own
  * token INTO a member project — validated at MINT time (each alias must declare
- * a member, in `members` or a legacy L1 mount; an unknown alias or an internal
+ * a member in `members`; an unknown alias or an internal
  * subsystem is rejected with guidance, never stored broken), while permission keeps
  * resolving over the TOP project (the qualifier narrows reach, it never refines
  * grants). Mint a token OWNED BY the caller (ownerSubject AND createdBySubject =
@@ -477,7 +477,7 @@ export function mintSelfToken(
 
 /**
  * Authenticate the caller and return their OWN minted credentials
- * (ownerSubject.userId = caller) through the credential registry, each as an
+ * (ownerSubject.userId = caller) through the credential store, each as an
  * OwnTokenSummary for the client to render and offer revoke: neither the key nor
  * its hash leaves the server. A read; not audited.
  */
@@ -505,7 +505,7 @@ function ownTokenSummary(rec: ApiKeyRecord): OwnTokenSummary {
  * (ownerSubject.userId = caller) — a token the caller does not own is rejected as
  * not found, so there is no cross-user revocation and no key:manage escalation;
  * a read-only key is refused before that, since it revokes no key —
- * then revoke it through the credential registry and append a best-effort
+ * then revoke it through the credential store and append a best-effort
  * token.revoke.self (security) audit event.
  */
 export function revokeSelfToken(cfg: HostConfig, credential: string | null, tokenId: string): void {
@@ -814,7 +814,9 @@ export async function completeSsoLogin(cfg: HostConfig, state: string, code: str
   // token/jwks), then exchange the code (network I/O) and verify+resolve the
   // external subject against the provider JWKS, never leaking raw provider tokens.
   const endpoints = await resolveEndpoints(provider);
-  const summary = await exchangeCode(provider, endpoints, code, redirectUri);
+  // An API-token sign-in keeps no provider token: only the redacted summary is
+  // read, and the grant's refresh and access tokens are dropped here.
+  const summary = (await exchangeCode(provider, endpoints, code, redirectUri)).metadata ?? '';
   const subject = await resolveSubject(provider, endpoints, summary);
 
   // steps 10–11: the groups claim is read from the SAME summary resolveSubject

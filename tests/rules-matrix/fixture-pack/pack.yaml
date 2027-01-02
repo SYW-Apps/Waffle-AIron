@@ -20,6 +20,48 @@ practices:
   - id: double-entry-review
     description: Every change to a ledger posting is reviewed against the double-entry invariant.
     guidance: Before approving a change to a posting, check that every debit has its matching credit.
+  # The slot-filling practices the references-practices family selects
+  # (PRACTICE_FILL_INVALID / PRACTICE_SLOT_CONFLICT resolve against them).
+  - id: ledger-voice
+    description: Fills two slots of the built-in skills the way they are meant to be filled.
+    fills:
+      - skill: sdd-architect
+        slot: generality
+        mode: replace
+        text: Keep every ledger concern in a component of its own.
+      - skill: sdd-architect
+        slot: discussion
+        mode: append
+        text: Ask which ledger invariant a change touches before debating its shape.
+  - id: ledger-misfills
+    description: Fills a slot no skill marks, a skill that is not built in, and replaces an appendable slot.
+    fills:
+      - skill: sdd-architect
+        slot: no-such-slot
+        mode: append
+        text: Nothing marks this slot.
+      - skill: sdd-nonexistent
+        slot: generality
+        mode: replace
+        text: No built-in skill has this name.
+      - skill: sdd-architect
+        slot: discussion
+        mode: replace
+        text: The discussion slot only accepts appended text.
+  - id: ledger-terse
+    description: Replaces how code is written, tersely.
+    fills:
+      - skill: sdd-implement
+        slot: code-economy
+        mode: replace
+        text: Write the least code that posts the entry.
+  - id: ledger-explicit
+    description: Replaces how code is written, explicitly.
+    fills:
+      - skill: sdd-implement
+        slot: code-economy
+        mode: replace
+        text: Write every posting step out in full.
 
 assertions:
   - kind: forbid-edge

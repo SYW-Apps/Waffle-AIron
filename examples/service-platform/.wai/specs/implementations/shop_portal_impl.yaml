@@ -1,0 +1,13 @@
+schemaVersion: 1.0.0
+id: shop_portal_impl
+name: Shop Portal Implementation
+description: HTTP handler for dispatch requests.
+contract: ishop_portal
+sourcePath: src/dispatch/portal.ts
+methods:
+  - name: requestDispatch
+    narrative:
+      - { stepNumber: 1, type: call, description: Record the dispatch and answer its receipt, targetComponent: dispatch-orchestrator, targetMethod: record }
+      - { stepNumber: 2, type: return, description: Answer the receipt, outcome: receipt }
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -1,0 +1,17 @@
+kind: signature
+id: approval_identity_reader
+name: ApprovalIdentityReader
+description: >-
+  The approval identity (design and policy) of the project bound when it is called, as the validator
+  computes it and lock-check compares it: what a written reset judges each project's restored lock
+  record against. The caller hands its validator's computeApprovalId, since the identity is the
+  validator's to compute.
+status: draft
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/history.ts
+params: []
+returns: StateId
+createdAt: '2026-12-24T22:20:51.936Z'
+updatedAt: '2026-12-24T22:20:53.056Z'

@@ -1,0 +1,39 @@
+kind: value-object
+id: released_version
+name: ReleasedVersion
+description: >-
+  One version of a stage as `stage versions`, status and the MCP tool list it: its identity (the
+  stage branch's commit with git, its number without), its release key, when and by whom, and
+  whether it passes the tests git alone can show again (with git) or is in the store (without).
+subsystem: sdd_validator
+fields:
+  - name: version
+    type: string
+    description: 'The version''s identity: the stage branch commit (git) or its number (git-less)'
+    optional: false
+  - name: key
+    type: ReleaseKey
+    description: What it releases
+    optional: false
+  - name: at
+    type: datetime
+    description: The commit time (git) or when it was promoted (git-less)
+    optional: true
+  - name: by
+    type: string
+    description: The commit author (git) or who promoted it (git-less)
+    optional: true
+  - name: passes
+    type: bool
+    description: >-
+      Git: whether it passes the lock and held tests (and has an override when its impact fails);
+      git-less: always true, the store is trusted as the lock is
+    optional: false
+  - name: problems
+    type: list<string>
+    description: Why it does not pass, each named; empty when it passes
+    optional: false
+methods: []
+sourcePath: src/validator/stages.ts
+createdAt: '2026-12-18T10:32:30.158Z'
+updatedAt: '2026-12-18T10:32:30.737Z'

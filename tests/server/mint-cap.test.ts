@@ -10,7 +10,8 @@ import {
   authenticateSession,
 } from '../../src/server/auth.js';
 import { isInstanceAdmin } from '../../src/server/authorization.js';
-import { signInWithPassword, __resetLoginThrottle } from '../../src/server/web.js';
+import { signInWithPassword } from '../../src/server/web-session.js';
+import { __resetLoginThrottle } from '../../src/server/login-throttle.js';
 import { createProjectRecord } from '../../src/server/projects.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
 import type { HostConfig } from '../../src/server/types.js';

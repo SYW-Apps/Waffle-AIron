@@ -45,6 +45,23 @@ describe('unknown keys are reported, never silently ignored', () => {
     expect(issues.some((i) => i.message.includes('ownz'))).toBe(true);
   });
 
+  it('a retired narrative detail, on the implementation or a method, points at wairon doctor --fix', () => {
+    dir = project({}, '');
+    const stamp = ["createdAt: '2026-10-05T10:00:00Z'", "updatedAt: '2026-10-05T10:00:00Z'"];
+    fs.mkdirSync(path.join(dir, '.wai', 'specs', 'implementations'), { recursive: true });
+    const impl = [
+      'id: store_impl', 'name: Impl', 'description: d', 'contract: istore', 'detail: full',
+      'methods:', '  - name: put', '    detail: intent', '    intent: Puts the record.', ...stamp,
+    ].join('\n') + '\n';
+    fs.writeFileSync(path.join(dir, '.wai', 'specs', 'implementations', 'store_impl.yaml'), impl);
+    invalidateSpecCache();
+    const issue = validateProject().issues.find((i) => i.code === 'UNKNOWN_SPEC_KEY' && i.message.includes('store_impl.yaml'));
+    expect(issue?.message).toContain('detail');
+    expect(issue?.message).toContain('wairon doctor --fix');
+    // one hint, however many places the dial was written
+    expect(issue?.message.match(/wairon doctor --fix/g)).toHaveLength(1);
+  });
+
   it('an unknown project.yaml setting warns', () => {
     dir = project({ requireCod: true }, '');
     const issue = validateProject().issues.find((i) => i.code === 'UNKNOWN_CONFIG_KEY');

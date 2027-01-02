@@ -37,18 +37,26 @@ methods:
     returns: list<SurfaceSnapshot>
   - name: pinExternals
     description: Forward to surface_portal.pinExternals.
-    signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
+    signature: 'pinExternals(aliases?: list<string>, versions?: list<ProducerStageVersion>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
       - name: aliases
         type: list<string>
-        description: The aliases to pin; all when omitted
+        description: The aliases to pin; all declared externals when omitted
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: getExternalsStatus
     description: Forward to surface_portal.getExternalsStatus.
-    signature: 'getExternalsStatus(): list<ExternalStatus>'
+    signature: 'getExternalsStatus(versions?: list<ProducerStageVersion>): list<ExternalStatus>'
     returns: list<ExternalStatus>
-    params: []
+    params:
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
+        optional: true
   - name: listExternals
     description: Forward to surface_portal.listExternals.
     signature: 'listExternals(): list<ExternalListing>'
@@ -129,4 +137,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-10T23:14:13.266Z'
-updatedAt: '2026-10-17T16:36:32.737Z'
+updatedAt: '2026-12-18T22:33:32.179Z'

@@ -9,7 +9,7 @@ import {
   authenticateSession,
 } from '../../src/server/auth.js';
 import { createCredential, findByTokenHash, hashToken, revokeCredential } from '../../src/server/credentials.js';
-import { createWebSession } from '../../src/server/websessions.js';
+import { createWebSession, getWebSessionById } from '../../src/server/websessions.js';
 import { WEB_SESSION_PREFIX } from '../../src/server/types.js';
 import { upsertUser } from '../../src/server/users.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
@@ -289,6 +289,65 @@ describe('auth specialist (sdd_host)', () => {
     const ghost = `${WEB_SESSION_PREFIX}deadbeefdeadbeef`;
     expect(authenticateSession(dataDir, ghost).authenticated).toBe(false);
     expect(authenticateCredential(dataDir, ghost).authenticated).toBe(false);
+  });
+
+  describe('idle expiry and the lastSeenAt touch', () => {
+    const MIN = 60_000;
+    const HOUR = 60 * MIN;
+    const DAY = 24 * HOUR;
+    const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+    const sso = (lastSeenAt: string): Partial<WebSession> => ({ providerId: 'p', projects: ['*'], expiresAt: new Date(Date.now() + 30 * DAY).toISOString(), lastSeenAt });
+
+    it('an SSO session idle for 7 days is unauthenticated through both entry points; 6 days is live', () => {
+      const idle = seedSession(sso(ago(7 * DAY + MIN)));
+      expect(authenticateSession(dataDir, idle.id).authenticated).toBe(false);
+      expect(authenticateCredential(dataDir, idle.id).authenticated).toBe(false);
+      const live = seedSession(sso(ago(6 * DAY)));
+      expect(authenticateSession(dataDir, live.id).authenticated).toBe(true);
+    });
+
+    it('a password session (no providerId) idles out after 12 hours', () => {
+      const day = new Date(Date.now() + DAY).toISOString();
+      const idle = seedSession({ projects: ['*'], expiresAt: day, lastSeenAt: ago(12 * HOUR + MIN) });
+      expect(authenticateSession(dataDir, idle.id).authenticated).toBe(false);
+      const live = seedSession({ projects: ['*'], expiresAt: day, lastSeenAt: ago(11 * HOUR) });
+      expect(authenticateSession(dataDir, live.id).authenticated).toBe(true);
+    });
+
+    it('the local-developer session (local issuer, one project) has no idle window', () => {
+      const dev = seedSession({
+        subject: { userId: 'dev-uuid', kind: 'human', issuer: 'local', displayName: 'Local developer' },
+        projects: ['local'],
+        expiresAt: new Date(Date.now() + 30 * DAY).toISOString(),
+        lastSeenAt: ago(60 * DAY),
+      });
+      expect(authenticateSession(dataDir, dev.id).authenticated).toBe(true);
+    });
+
+    it('touches lastSeenAt when it is a minute old, and not again within the minute', () => {
+      const s = seedSession(sso(ago(2 * MIN)));
+      expect(authenticateSession(dataDir, s.id).authenticated).toBe(true);
+      const first = getWebSessionById(dataDir, s.id)!.lastSeenAt!;
+      expect(Date.now() - Date.parse(first)).toBeLessThan(MIN);
+
+      // A second request inside the minute does not write.
+      authenticateSession(dataDir, s.id);
+      authenticateCredential(dataDir, s.id);
+      expect(getWebSessionById(dataDir, s.id)!.lastSeenAt).toBe(first);
+
+      // A session seen 30 seconds ago is left alone.
+      const recent = seedSession(sso(ago(30_000)));
+      const before = getWebSessionById(dataDir, recent.id)!.lastSeenAt;
+      authenticateSession(dataDir, recent.id);
+      expect(getWebSessionById(dataDir, recent.id)!.lastSeenAt).toBe(before);
+    });
+
+    it('an idle-expired session is not touched back to life', () => {
+      const idle = seedSession(sso(ago(8 * DAY)));
+      const before = getWebSessionById(dataDir, idle.id)!.lastSeenAt;
+      expect(authenticateSession(dataDir, idle.id).authenticated).toBe(false);
+      expect(getWebSessionById(dataDir, idle.id)!.lastSeenAt).toBe(before);
+    });
   });
 
   it('rejects a DEACTIVATED session user as unauthenticated', () => {

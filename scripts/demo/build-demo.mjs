@@ -248,7 +248,7 @@ async function main() {
   addGet(`/web/canvas-model?projectId=${PROJECT}`, 'get/canvas-model.json', picked.model);
   addGet(`/web/graph?tier=project&projectId=${PROJECT}&level=4`, 'get/graph.json', graph);
   addGet(`/web/projects/profiles?projectId=${PROJECT}`, 'get/profiles.json', profiles);
-  addMcp('sdd_validate_tree', {}, 'get/validation.json', picks.result);
+  addMcp('sdd_validate_tree', { all: true }, 'get/validation.json', picks.result);
   for (const s of specs) addMcp('sdd_get_spec', { kind: s.kind, id: s.id }, specFileName(s.kind, s.id), s.spec);
   files.set('index.json', index);
 
@@ -352,7 +352,7 @@ async function record(c) {
   const graph = await current(`/web/graph?tier=project&projectId=${PROJECT}&level=4`);
   const profiles = await c.get(`/web/projects/profiles?projectId=${PROJECT}`);
   const approval = await c.get('/web/dev/approval').catch(() => null);
-  const validation = await c.mcp('sdd_validate_tree', {});
+  const validation = await c.mcp('sdd_validate_tree', { all: true });
   return { model, graph, profiles, approval, validation, version };
 }
 

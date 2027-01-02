@@ -1,0 +1,47 @@
+kind: value-object
+id: portal_guard
+name: PortalGuard
+description: >-
+  One entry of a Portal's ordered request pipeline: a guard component's method every request the
+  guard runs for passes before the Portal dispatches it. The guard admits, rejects or annotates the
+  request and never dispatches it; a rejection answers through the Portal's failure mapping
+  (errors). The guard component is an Orchestrator of the guard variant named in the Portal's
+  dependsOn (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN), and a
+  component and method listed twice in one pipeline is GUARD_DUPLICATE. Identified in an
+  sdd_update_spec delta by component and method. A delta restating every stored guard, with or
+  without new ones, sets the pipeline to its order exactly, each new guard where it places it
+  (stored [A, B] with [B, A, C] gives [B, A, C]); one restating some stored guards in their stored
+  relative order, with every new guard after them, appends its new guards; any other partial delta
+  (out of order, or a new guard before or between stored ones) is refused (`restate the whole guards
+  list to place or reorder guards`). Design, inside the approval.
+fields:
+  - name: component
+    type: string
+    description: >-
+      The guard component's id: an Orchestrator of the guard variant the Portal names in dependsOn.
+      Rewritten by a component rename
+    optional: false
+    key: primary
+  - name: method
+    type: string
+    description: The method on the guard's contract that runs for each request. Rewritten by a method rename
+    optional: false
+    key: primary
+  - name: auth
+    type: PortalAuth
+    description: >-
+      The scheme this guard authenticates by, when it is an authenticating guard: the same
+      OpenAPI-shaped scheme a Portal's auth states. A verb's security is the schemes of the
+      authenticating guards that run for it, else the Portal's auth
+    optional: true
+  - name: verbs
+    type: list<string>
+    description: >-
+      The Portal verbs (or, on a generic dispatch Portal, the dispatch capabilities) this guard runs
+      for; absent, it runs for every one. Each must be one of the Portal's (GUARD_VERB_UNKNOWN).
+      Rewritten when a Portal verb is renamed
+    optional: true
+methods: []
+sourcePath: src/models/specs.ts
+createdAt: '2026-12-14T22:17:01.607Z'
+updatedAt: '2026-12-15T03:09:24.553Z'

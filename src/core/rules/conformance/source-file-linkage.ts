@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
   implementationSourceFiles,
   pathKey,
@@ -50,6 +52,19 @@ export function plannedCode(ctx: RuleContext): { severity: Severity; note: strin
     : { severity: 'notice', note: '' };
 }
 
+/**
+ * The spelling from the bound root of a planned file that is on disk under the folder of the part holding the
+ * spec — a path written as if relative to the part is the likely slip. Absent when the spec is not a part's,
+ * or the file is not there either. (The one disk probe of this rule, made only for a file already missing.)
+ */
+function partSpelling(ctx: RuleContext, specId: string, file: string): string | undefined {
+  const folder = ctx.partFolderOf(specId);
+  if (folder === undefined) return undefined;
+  const spelled = pathKey(path.posix.join(folder, pathKey(file)));
+  if (ctx.codeIndex().factsAt(spelled)?.status === 'analyzed') return spelled;
+  return fs.existsSync(path.resolve(ctx.codeModel.projectRoot, spelled)) ? spelled : undefined;
+}
+
 export const sourceFileLinkageRule: SddRule = {
   name: 'source-file-linkage',
   judges: 'code',
@@ -61,7 +76,7 @@ export const sourceFileLinkageRule: SddRule = {
     { code: 'CONFORMANCE_ANALYSIS_SKIPPED', defaultSeverity: 'warning', summary: 'A source file an implementation or one of its methods names could not be analyzed (binary/unreadable) — realization of the methods in it was not checked' },
     { code: 'CONFORMANCE_DEGRADED', defaultSeverity: 'warning', summary: 'TypeScript/JavaScript files were analyzed below exact grade (no usable compiler could be loaded, or it could not read them) — dependency conformance skips them' },
     { code: 'SOURCE_FILE_PLANNED', defaultSeverity: 'notice', summary: 'Source files an implementation or its methods name are not on disk — planned, not written yet, whether or not another file it names exists; one notice per implementation naming every planned file, and method-realization judges the methods in each once it exists. An error under rules.conformance.requireCode' },
-    { code: 'METHOD_SOURCE_PATH_MISSING', defaultSeverity: 'warning', summary: 'An implementation whose realization has begun leaves contract methods without a source file — structural conformance cannot link them to code' },
+    { code: 'METHOD_SOURCE_PATH_MISSING', defaultSeverity: 'warning', summary: 'An implementation whose realization has begun leaves contract methods without a source file — structural conformance cannot link them to code; a design deliberately ahead of its code may carry it under kind owed', carryable: true },
   ],
 
   check(ctx: RuleContext): void {
@@ -121,9 +136,12 @@ export const sourceFileLinkageRule: SddRule = {
             ctx.addIssue(
               'warning',
               'METHOD_SOURCE_PATH_MISSING',
-              `Implementation "${impl.id}" declares no sourcePath, and ${methods} — structural conformance cannot link ${one ? 'it' : 'them'} to code.`,
+              `Implementation "${impl.id}" declares no sourcePath, and ${methods} — structural conformance cannot link ${one ? 'it' : 'them'} to code. A design deliberately ahead of its code may carry this finding under kind owed (sdd_carry_findings; at "${impl.contract}", covering ${quoteList(unlinked)}).`,
               impl.id,
               draft,
+              undefined,
+              // One finding over the contract's unlinked methods: the entry lists them all or carries nothing.
+              { at: impl.contract, covers: unlinked },
             );
           } else {
             // Not begun: designed, not linked to code yet — nothing is wrong.
@@ -176,7 +194,9 @@ export const sourceFileLinkageRule: SddRule = {
           // a design names the file a method will live in before the method is
           // written. A method nothing realizes once code exists is reported by
           // method-realization and METHOD_SOURCE_PATH_MISSING, not here.
-          plannedFiles.push(users.length === 0 ? `"${file}"` : `"${file}" (${users.length === 1 ? 'method' : 'methods'} ${quoteList(users)})`);
+          const slip = partSpelling(ctx, impl.id, file);
+          const spelled = slip ? `"${file}" (on disk at "${slip}" — written relative to its part?)` : `"${file}"`;
+          plannedFiles.push(users.length === 0 ? spelled : `${spelled} (${users.length === 1 ? 'method' : 'methods'} ${quoteList(users)})`);
         } else {
           ctx.addIssue(
             'warning',

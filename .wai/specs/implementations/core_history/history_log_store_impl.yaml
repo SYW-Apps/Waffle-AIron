@@ -1,0 +1,47 @@
+id: history_log_store_impl
+name: History Log Store Implementation
+description: >-
+  src/core/history-log-store.ts: .wai/.local/history.jsonl of the bound root, read and written
+  through the files adapter, one JSON object per line.
+contract: ihistory_log_store
+sourcePath: src/core/history-log-store.ts
+methods:
+  - name: append
+    narrative:
+      - stepNumber: 1
+        description: Is there a .wai/.local/history.jsonl?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Any entries yet?
+        type: branch
+        condition: the file exists
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Read its lines (a line that does not parse is kept as it is and counted)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
+        label: dir
+        description: Make .wai/.local/
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 5
+        description: Add the entry as one JSON line, last, and keep the newest `keep` lines, the oldest dropped
+        type: local
+      - stepNumber: 6
+        description: Write the lines to a temporary sibling of history.jsonl
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 7
+        description: Rename it over the log
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+status: complete
+createdAt: '2026-12-19T23:53:03.852Z'
+updatedAt: '2026-12-19T23:53:04.197Z'

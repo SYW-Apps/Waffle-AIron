@@ -86,8 +86,8 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      Forward to authoring_portal.moveSpec: move a component, a type or a type group to another
-      subsystem (a group also under another `parent` group) through the gate
+      Forward to authoring_portal.moveSpec: move a component, a type or a group to another subsystem
+      (a group also under another `parent` group) through the gate
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, parent?:
       string): SpecMove
@@ -115,4 +115,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:42:03.998Z'
-updatedAt: '2026-10-23T22:25:29.026Z'
+updatedAt: '2026-12-08T18:07:56.631Z'

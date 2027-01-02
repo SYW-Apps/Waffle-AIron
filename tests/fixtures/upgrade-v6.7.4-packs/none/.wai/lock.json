@@ -1,0 +1,46 @@
+{
+  "format": 3,
+  "stateId": {
+    "algorithm": "sha256+design-2+doctrine+inputs+members",
+    "digest": "fd187493d72a12bc75629e7b8c5f6cc4c70b643646d211314a40259a7bb88fd3"
+  },
+  "lockedAt": "2026-12-24T22:24:36.293Z",
+  "lockedBy": {
+    "id": "fixture-approver",
+    "source": "git"
+  },
+  "validatorVersion": "6.7.4",
+  "validationResult": {
+    "valid": true,
+    "errors": 0,
+    "warnings": 0,
+    "notices": 0
+  },
+  "status": "ready",
+  "projectId": "none",
+  "specs": {
+    ".wai/specs/.index.yaml": "89e9391f1cdc38d5985a7901c1d192b94a7f61f14ee699a84d0a33f8171f9e6c",
+    ".wai/specs/billing/.index.yaml": "684c26eb5b1e08b8c08b78fa25dae2357bae76cacc07073db73d17d2e2a2fb4c"
+  },
+  "specsReading": "design",
+  "gateParts": {
+    "design": "bc01061d5f3fe51a8ac5f977e3e9f13fb3f072239e3fea765258a793e114206e",
+    "release": "6d9cf70060e4371ec9f6d286cdfc72108ca87f202996d38d25e73b52a222ed86",
+    "rules": "d44d4c8a514149678645f37ba4e0a7aa70bc48507c40fac5e7fbbdd58c5134c5",
+    "packs": "e58a07166d3239b3e4dddbc10594d72ee7e7e564bb94b2b08d9eadfc80279119",
+    "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "contracts": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "members": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "members": {},
+  "code": {
+    "analyzer": {
+      "validatorVersion": "6.7.4",
+      "doctrineDigest": "5fa0cf80fc5782a9b71a07783fba35bb23c8c11031e3268bcca44f57b47c7e04",
+      "grade": "none"
+    },
+    "errors": 0,
+    "warnings": 0,
+    "notices": 0
+  }
+}

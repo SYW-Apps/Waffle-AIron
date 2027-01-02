@@ -41,6 +41,23 @@ describe('io/process run', () => {
   });
 });
 
+describe('io/process runBytes', () => {
+  it('answers standard output as raw bytes, never decoded', () => {
+    const out = processes.runBytes(NODE, ['-e', 'process.stdout.write(Buffer.from([0xff, 0x00, 0xc3, 0x28, 0x0a]))']);
+    expect(out).toBeInstanceOf(Uint8Array);
+    expect(Array.from(out)).toEqual([0xff, 0x00, 0xc3, 0x28, 0x0a]);
+  });
+
+  it('writes options.input to standard input', () => {
+    const out = processes.runBytes(NODE, ['-e', "process.stdin.on('data', (d) => process.stdout.write(d))"], { input: 'fed' });
+    expect(Buffer.from(out).toString('utf8')).toBe('fed');
+  });
+
+  it('throws on a non-zero exit', () => {
+    expect(() => processes.runBytes(NODE, ['-e', 'process.exit(4)'], { stdio: ['ignore', 'pipe', 'pipe'] })).toThrow();
+  });
+});
+
 describe('io/process runShell', () => {
   it('runs a command line through the shell', () => {
     expect(processes.runShell(`"${NODE}" -e "process.stdout.write('ok')"`).trim()).toBe('ok');

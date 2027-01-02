@@ -23,7 +23,7 @@ methods:
         description: OpenAPI rendering requested
         type: branch
         condition: format is openapi
-        onFalseStep: 5
+        onFalseStep: 6
       - stepNumber: 3
         description: >-
           Render the snapshot's HTTP entries as one OpenAPI 3.1 document per backing portal into
@@ -32,8 +32,12 @@ methods:
           contained member and a `../` sibling member alike, read where it is stored — and the bound
           project's own surface under its own id (where a member's types written `<this project's
           id>::name` — this project's L0 re-exports, the shape `member promote` writes — resolve),
-          so a schema's `alias::name` resolves for every project the design composes and the version
-          the project declares in its package manifest (package.json, else Cargo.toml or
+          so a schema's `alias::name` resolves for every project the design composes; the project's
+          declared aliases (open_api_render_context.declaredAliases: every external and member alias
+          its configuration declares, whether or not a snapshot was read for it, never the project's
+          own id), so the codec resolves an `x::name` whose prefix is one of them strictly through
+          that alias and keeps the own-type resolution for any other prefix; and the version the
+          project declares in its package manifest (package.json, else Cargo.toml or
           pyproject.toml), read here
         type: call
         targetComponent: openapi_codec
@@ -55,11 +59,18 @@ methods:
           schemas are missing.
         type: local
       - stepNumber: 5
+        description: >-
+          When the requested Portal is not among the rendered documents, read the project's
+          components to say why it was left out
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: loadComponentSpecs
+      - stepNumber: 6
         description: An output path was given
         type: branch
         condition: outPath provided
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Write the output path: the snapshot for native format — as YAML, or as JSON when the path
           ends in .json, so a file is always what its name says (both read back by import: JSON is
@@ -69,7 +80,7 @@ methods:
         type: call
         targetComponent: surface_transfer_adapter
         targetMethod: writeSnapshotTo
-      - stepNumber: 7
+      - stepNumber: 8
         description: Return the projected snapshot
         type: return
         outcome: SurfaceSnapshot
@@ -106,8 +117,8 @@ methods:
       - stepNumber: 7
         description: Persist the imported snapshot into the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: saveSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: saveForeignSurface
       - stepNumber: 8
         description: Return the imported snapshot
         type: return
@@ -118,22 +129,22 @@ methods:
       - stepNumber: 1
         description: Read all stored snapshots from the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: listSnapshots
+        targetComponent: surfaces_core_adapter
+        targetMethod: listForeignSurfaces
   - name: getSnapshot
     narrative:
       - stepNumber: 1
         description: Read the named snapshot from the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: getSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readForeignSurface
   - name: removeSnapshot
     narrative:
       - stepNumber: 1
         description: Remove the snapshot through the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removeForeignSurface
   - name: pinExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -161,17 +172,17 @@ methods:
       - stepNumber: 5
         label: externals
         description: >-
-          Resolve the bound project's declared externals and its referenced project members (a git
-          or hosted source; a `../` sibling member is composed live like a contained one and never
-          pinned) through the core: each bound to its producer (family, source.path, git at its
-          ref's head or a member's pinned commit, hosted), with the consumer's references into each
-          by public name
+          Resolve the bound project's declared externals and its referenced project members through
+          the core: each bound to its producer (family, source.path, git at its ref's head or a
+          member's pinned commit, hosted), a staged external at the version `versions` hands in for
+          it, with the consumer's references into each by public name. A `../` sibling member is
+          composed live like a contained one and is not among them
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: resolveExternals
       - stepNumber: 6
         description: >-
-          Keep the aliases asked for, or every declared external when none are named — is an alias
+          Keep the aliases asked for, or every declared external when none are named: is an alias
           named that the project does not declare?
         type: branch
         condition: a named alias is not among the declared externals
@@ -185,147 +196,99 @@ methods:
         error: UnknownExternalAliasError
       - stepNumber: 8
         label: read-lock
-        description: Read the current externals lock (none yet reads as empty)
+        description: >-
+          Read the current inputs lock (none yet reads as empty). Its `packs` section is carried
+          through unchanged: packs have their own writer (recordPacks)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 9
         description: For each external to pin
         type: loop
         loopKind: forEach
         over: the kept bindings
-        endStep: 21
+        endStep: 18
       - stepNumber: 10
-        description: Is its producer resolved?
+        description: >-
+          Is its producer resolved? A staged external is resolved only with a usable version: a
+          directory at its version commit, or a git-less version's snapshot
         type: branch
-        condition: the binding's sourceKind is unresolved
-        onTrueStep: 20
+        condition: >-
+          the binding's sourceKind is unresolved, or it is staged and carries neither a directory
+          nor a version snapshot
+        onTrueStep: 17
         onFalseStep: 11
       - stepNumber: 11
         description: >-
-          Bind the producer's root read-only — for a git producer the cache directory of the bound
-          commit — restoring the consumer's binding afterwards. The caller must gate on reach
-          itself: a producer root outside the request's reach, missing, unfetchable or holding no
-          project is recorded as unreachable with the reason, and its previous pin stays
-        type: local
+          Is it a path producer read live: a family or source.path (`../`) external naming no stage,
+          read like a Cargo path dependency? A staged path producer is pinned like a git one
+        type: branch
+        condition: the binding's sourceKind is family or path and it names no stage
+        onFalseStep: 14
       - stepNumber: 12
         description: >-
-          Project the producer's resolved project export table at the external's audience ceiling
-          (project for a family producer, instance for a source.path, git or hosted one), each entry
-          with its stereotype, narrowed interface and full contract, plus the exported types and the
-          type closure of every signature
-        type: call
-        targetComponent: surface_projector
-        targetMethod: projectOwnSurface
-      - stepNumber: 13
-        description: >-
-          Read the loader's diagnostics with the producer's root still bound: a spec file that
-          failed to parse leaves its table short, so the producer is recorded unreachable as
-          `producer unreadable: <file>: <error>` (its previous pin stays), never pinned as a
-          producer that removed names. Then restore the consumer's binding, stamp the snapshot with
-          the audience it was filtered to and take its content digest
-          (SurfaceSnapshot.contentDigest)
+          Record the outcome as "read live, never pinned"; when an earlier wairon pinned it, drop
+          its entry from the lock in hand and remove that snapshot
         type: call
         targetComponent: surfaces_core_adapter
-        targetMethod: getLoaderIssues
-      - stepNumber: 14
-        description: Read the snapshot pinned for the alias now
-        type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
-      - stepNumber: 15
-        description: >-
-          Does a member the current lock entry records as used no longer exist in the new snapshot —
-          renamed or removed in the producer, not merely exported to a narrower audience?
-        type: branch
-        condition: >-
-          a used member the previous lock entry records is missing from the new snapshot and not
-          exported narrower
-        onTrueStep: 20
-        onFalseStep: 16
-      - stepNumber: 16
-        description: Does the pinned snapshot already say everything the new one says?
-        type: branch
-        condition: >-
-          a snapshot is pinned, its content digest equals the new one, and it carries the same facts
-          beside the signatures (SurfaceSnapshot.carriedFactChanges is empty — an abi, a transport,
-          a role, an export kind, the producer's targetLanguage, a rename trace, an unresolved
-          re-export) and the same prose; provenance (stateId, generatedAt, each entry's retired
-          names) aside
-        onTrueStep: 18
-        onFalseStep: 17
-      - stepNumber: 17
-        description: >-
-          Carry the removals into the new snapshot, then write it to .wai/externals/<alias>.yaml —
-          whenever anything it carries moved, not only its digest: the rules read facts no digest
-          covers (LANGUAGE_BRIDGE_MISSING reads the abi), so a re-pin is the documented way to
-          refresh them. Each kept entry's `retired` lists the method names the replaced snapshot's
-          entry held (or already listed as retired) that the new entry neither holds nor names in
-          any method's `formerly` — a removal, never a rename — so binding conformance can name a
-          removed verb a consumer's binding still declares. And say what moved since the replaced
-          pin: every carried fact the replaced snapshot holds differently from the new one
-          (SurfaceSnapshot.carriedFactChanges — a used verb's wire endpoint moved, a transport, an
-          abi, a rename trace) is named in the pin's detail (`moved since the last pin: endpoint of
-          stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`), so a re-pin never
-          rewrites a route a hand-written client spells without a word
-        type: call
-        targetComponent: externals_repository
-        targetMethod: saveSnapshot
-      - stepNumber: 18
-        label: used
-        description: >-
-          Compute the lock entry: the producer id, the snapshot path, the content digest, the role
-          (external, or member for a referenced project member), the commit the binding carries
-          (only a producer in another git repository than the consumer has one: a git producer's
-          fetched commit, or the head of a `../` sibling that is its own repository — a family,
-          contained or same-repository producer records none), and `used` — each public name of the
-          binding's usage mapped to each of its members' SurfaceSnapshot.memberDigest (an empty map
-          for a name only depended on; a member the snapshot does not carry is reported missing and
-          not pinned — and one the producer does export, only to an audience narrower than the one
-          this project reads it at, is said so: the audience it is exported at, the one this project
-          reads at and the ranking, never "gone"). Usage exists for every producer since stage 8, so
-          an outside producer's `used` is filled too
-        type: local
-      - stepNumber: 19
+        targetMethod: removePin
+      - stepNumber: 13
         description: Next external
         type: jump
-        toStep: 21
-      - stepNumber: 20
+        toStep: 18
+      - stepNumber: 14
+        label: pin
+        description: >-
+          Pin the hosted, git or staged producer from its approved state (a staged one from the
+          version its stage holds), passing the lock entry pinned for the alias now
+        type: call
+        targetComponent: surface_orchestrator
+        targetMethod: pinProducer
+      - stepNumber: 15
+        description: >-
+          Keep the outcome; an entry it answers replaces the alias's entry in the lock in hand, and
+          none leaves the previous pin standing
+        type: local
+      - stepNumber: 16
+        description: Next external
+        type: jump
+        toStep: 18
+      - stepNumber: 17
         label: unresolved-pin
         description: >-
-          Record the outcome as unresolved with the external's problem (or as refused, naming each
-          used member the producer renamed — with the new name — or removed, to follow in the uses
-          before pinning) — for a source.hosted external pinned outside a hosted server,
-          "hosted-only producer `<id>`: available only through the hosted server" — and its previous
-          pin stays
+          Record the outcome as unresolved with the external's problem (the producer could not be
+          resolved; for a source.hosted external pinned outside a hosted server, "hosted-only
+          producer `<id>`: available only through the hosted server"; for a staged one, its
+          version's problem: EXTERNAL_STAGE_UNKNOWN naming the producer's stages for a stage its
+          ladder lacks, a stage holding no version yet, a version failing the held test, or a stage
+          version this caller did not resolve), and its previous pin stays
         type: local
-      - stepNumber: 21
+      - stepNumber: 18
         label: next
         description: The external is handled
         type: local
-      - stepNumber: 22
+      - stepNumber: 19
         description: >-
           With no aliases named, prune every lock entry whose alias is no longer declared, with its
           snapshot
         type: call
         targetComponent: surface_orchestrator
         targetMethod: prune
-      - stepNumber: 23
+      - stepNumber: 20
         description: Did the lock change?
         type: branch
-        condition: any lock entry was added, changed or pruned
-        onFalseStep: 25
-      - stepNumber: 24
+        condition: any lock entry was added, changed or dropped
+        onFalseStep: 22
+      - stepNumber: 21
         description: Write the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
-      - stepNumber: 25
+      - stepNumber: 22
         label: answer
         description: Answer one outcome per external handled, in declaration order
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: getExternalsStatus
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -334,14 +297,15 @@ methods:
           Resolve the bound project's declared externals and its referenced project members (a
           `../`, git or hosted source) through the core, with the consumer's references as they are
           now — counted by public name for every producer, the outside ones included — passing
-          `offline` through, so an offline read never touches the network
+          `offline` through, so an offline read never touches the network, and `versions`, so a
+          staged external is bound at the version its stage holds now
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: resolveExternals
       - stepNumber: 2
         description: Read the externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 3
         description: For each declared external
@@ -354,15 +318,18 @@ methods:
           Read its pinned snapshot, if any — and carry the lock entry's digest and commit on the
           status (pinnedDigest, pinnedCommit) as provenance for a reader; neither is compared here
         type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 5
-        description: Can the live producer be read?
+        description: >-
+          Can the live producer be read? A staged one is read at its stage's version: a directory at
+          the version commit, or a git-less version's snapshot
         type: branch
         condition: >-
           the producer is resolved, its root is in the request's reach (a git producer — a fetched
           commit — and a referenced member — a root its declarer names explicitly — are never a root
-          above the family, so no ceiling applies to them) and holds a project
+          above the family, so no ceiling applies to them) and holds a project; or it is a staged
+          producer bound with a git-less version's snapshot
         onFalseStep: 11
       - stepNumber: 6
         description: >-
@@ -370,7 +337,11 @@ methods:
           consumer's binding afterwards
         type: local
       - stepNumber: 7
-        description: Project the producer's live export table at the external's audience ceiling
+        description: >-
+          Project the producer's live export table at the external's audience ceiling; for a
+          git-less staged version, narrow the snapshot its binding carries
+          (ResolvedExternal.stageVersion) to that ceiling instead (SurfaceSnapshot.narrowTo), with
+          nothing bound
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
@@ -440,18 +411,23 @@ methods:
           problem, a malformed source naming the accepted forms included), unreachable (why its root
           could not be read), a git producer that could not be fetched or resolved (offline,
           refused, unknown ref — or not compared because the read was asked offline, naming `wairon
-          externals status` as the command that fetches it), or a source.hosted producer read
-          outside a hosted server or out of the request's reach (outOfReach). Never a pass
+          externals status` as the command that fetches it), a source.hosted producer read outside a
+          hosted server or out of the request's reach (outOfReach), or a staged producer whose stage
+          version was not resolved or has a problem (its unknown stage, a stage holding no version,
+          a version failing the held test), named as the version names it. Never a pass
         type: local
       - stepNumber: 12
         label: reported
-        description: The external's status is recorded
+        description: >-
+          The external's status is recorded. A staged one also carries its stage, the version its
+          pin records (the lock entry's commit, or `v<number>`), the version its stage holds now and
+          the override reason that version was promoted with, and is drifted whenever the two
+          versions differ, whatever the content digests say
         type: local
       - stepNumber: 13
         description: Answer one status per declared external, in declaration order
         type: return
         outcome: ExternalStatus[]
-    detail: full
   - name: listExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -463,7 +439,7 @@ methods:
       - stepNumber: 2
         description: Read the externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 3
         description: >-
@@ -477,68 +453,30 @@ methods:
         description: 'Answer the rows: the declared in declaration order, then the orphaned pins'
         type: return
         outcome: ExternalListing[]
-    detail: full
-  - name: listFamilyPins
-    narrative:
-      - stepNumber: 1
-        description: Read the snapshots the bound root holds through the repository
-        type: call
-        targetComponent: surface_repository
-        targetMethod: listSnapshots
-      - stepNumber: 2
-        description: >-
-          Keep the generated ones — foreign imports (exchanged, authored) are never family pins —
-          and classify each by its key: `<system>::<subsystem>` is a sibling pin, any other
-          generated key the parent's family pin
-        type: local
-      - stepNumber: 3
-        description: Answer the family pins in key order
-        type: return
-        outcome: FamilyPin[]
   - name: listPinnedExternals
     sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
         description: >-
-          Read the bound project's declared externals and its referenced git or hosted members from
-          its configuration through the core — the aliases and producer ids only; no producer is
-          bound and nothing is climbed. A `../` sibling member is composed live (round 8): never
-          listed as pinned
+          Ask the core for the bound project's pinned inputs: its declared hosted and git externals
+          and its referenced git or hosted members, each with its lock entry and the snapshot that
+          entry names, or the problem (never pinned, the snapshot file missing or unreadable), as
+          the one reference resolver decides them. A path producer (a family or source.path
+          external, a `../` sibling member) is read live and never listed as pinned
         type: call
         targetComponent: surfaces_core_adapter
-        targetMethod: loadProjectConfig
+        targetMethod: pinnedInputs
       - stepNumber: 2
-        description: Read the externals lock
-        type: call
-        targetComponent: externals_repository
-        targetMethod: readLock
-      - stepNumber: 3
-        description: For each declared alias
-        type: loop
-        loopKind: forEach
-        over: the declared aliases, in declaration order
-        endStep: 5
-      - stepNumber: 4
-        description: Read its pinned snapshot, if the lock holds an entry for it
-        type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
-      - stepNumber: 5
-        description: >-
-          Record the alias with its producer id, the lock entry and the snapshot — or the problem:
-          never pinned, the snapshot file missing, or the snapshot unreadable
-        type: local
-      - stepNumber: 6
         description: Answer the pins in declaration order
         type: return
         outcome: PinnedExternal[]
   - name: renamePin
-    sourcePath: src/core/externals.ts
+    sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
         description: Read the current externals lock (none yet reads as empty)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Is there a pin to carry?
@@ -555,8 +493,8 @@ methods:
         label: read-snapshot
         description: Read the alias's pinned snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 5
         description: >-
           Set the snapshot provenance's producer id to the new one, leaving its content — and so its
@@ -565,14 +503,14 @@ methods:
       - stepNumber: 6
         description: Save the snapshot under the new alias
         type: call
-        targetComponent: externals_repository
-        targetMethod: saveSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: savePin
       - stepNumber: 7
         description: >-
           Move the lock entry to the new alias with the new producer id and snapshot path, its
           digest and used map as pinned, and save the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 8
         description: Did the alias change?
@@ -582,20 +520,20 @@ methods:
       - stepNumber: 9
         description: Remove the snapshot kept under the old alias
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 10
         label: carried
         description: The pin now answers to the new alias and producer id
         type: return
         outcome: 'true'
   - name: unpin
-    sourcePath: src/core/externals.ts
+    sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
         description: Read the current externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Is the alias pinned?
@@ -610,13 +548,13 @@ methods:
         label: drop
         description: Drop the entry and save the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 5
         description: Remove the alias's snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 6
         description: The pin is gone
         type: return
@@ -636,12 +574,12 @@ methods:
       - stepNumber: 3
         description: Read the part's externals lock and take its parent entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 4
         description: Read the excerpt the entry names, when there is an entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readExcerpt
       - stepNumber: 5
         description: >-
@@ -654,7 +592,6 @@ methods:
         description: 'Not a part: answer null'
         type: return
         outcome: 'null'
-    detail: full
   - name: pinParent
     narrative:
       - stepNumber: 1
@@ -684,7 +621,7 @@ methods:
       - stepNumber: 5
         description: Read the part's externals lock (none yet reads as empty)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 6
         description: >-
@@ -692,27 +629,26 @@ methods:
           lock's parent entry carries the same digest and project and the stored excerpt is still
           readable
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readExcerpt
       - stepNumber: 7
         description: >-
           Write the excerpt to .wai/externals/<parent id>.yaml when its digest differs from the
           lock's parent entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveExcerpt
       - stepNumber: 8
         description: >-
           Record the lock's parent entry — the parent's id, the excerpt's path and digest, the
           commit, role parent, an empty used map — when it changed
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 9
         description: 'Answer one outcome, the parent''s: pinned, unchanged or unreachable'
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: prune
     narrative:
       - stepNumber: 1
@@ -727,13 +663,12 @@ methods:
       - stepNumber: 3
         description: Remove its snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 4
         description: Answer whether any entry was dropped
         type: return
         outcome: whether the lock changed
-    detail: full
   - name: exportDesign
     narrative:
       - stepNumber: 1
@@ -801,43 +736,52 @@ methods:
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
       - stepNumber: 2
+        description: Ask whether the named baseline is a saved file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read what is at that path, to tell a saved file from a git revision
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
         description: >-
           A saved native snapshot, or a git revision (the last committed approval when none is
           named)
         type: branch
         condition: against names a file on disk
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 7
+      - stepNumber: 5
         description: >-
           Read the saved file as the baseline: parsed through the native snapshot schema; a file
           that is an OpenAPI document, or that does not parse as a native snapshot, is refused in
           one sentence naming what --against takes (a native snapshot from `surface export --format
           native`, or a git revision), never a raw schema error
         type: local
-      - stepNumber: 4
+      - stepNumber: 6
         description: Compare with it
         type: jump
-        toStep: 8
-      - stepNumber: 5
+        toStep: 10
+      - stepNumber: 7
         label: revision
         description: The bound project's tree at the revision, materialized read-only in the fetch cache
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: approvedRevision
-      - stepNumber: 6
+      - stepNumber: 8
         description: >-
           Each live member of the bound project as the baseline knew it: one stored inside the bound
           project's tree as the revision's tree holds it; one stored outside it (a `../` sibling,
-          which the revision's tree does not hold) at the approval the BASELINE's lock records for
-          it (recordedIn: the revision's tree) — its own last committed approval when that lock
-          records none — each projected at its own root, live only when no revision of it can be
-          read: read where the revision's tree locates it, a sibling would expand nothing, and every
-          verb naming one of its types would read "a type it names changed shape" on a tree that did
-          not move
+          which the revision's tree does not hold) at its own last approval committed at or before
+          the revision's commit time (asOf: approved_revision.committedAt), each projected at its
+          own root, live only when no revision of it can be read: read where the revision's tree
+          locates it, a sibling would expand nothing, and every verb naming one of its types would
+          read "a type it names changed shape" on a tree that did not move
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: memberRevisions
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
           Project that tree's surface, its root bound for the projection and the caller's binding
           restored, as the baseline, projected the same way (its own HTTP Portals, the types it
@@ -846,7 +790,7 @@ methods:
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
-      - stepNumber: 8
+      - stepNumber: 10
         label: compare
         description: >-
           Compare the baseline with the surface now: surface_snapshot.changesSince (added, removed,
@@ -857,7 +801,7 @@ methods:
           nothing and why, so a table that went from empty to an entry resolving to nothing never
           reads as no change
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: Answer the project, what it was compared with, and the changes
         type: return
         outcome: surface_diff
@@ -909,7 +853,9 @@ methods:
     sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
-        description: Read each live member with its tree at the approval it is judged against
+        description: >-
+          Read each live member with its tree at its own last committed approval (the bound
+          project's lock records no member)
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: memberRevisions
@@ -935,12 +881,11 @@ methods:
         description: Answer the approved surfaces by alias
         type: return
         outcome: map<string, SurfaceSnapshot>
-    detail: full
   - name: memberStatuses
     sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
-        description: Read each live member with its usage and its tree at the approval it is judged against
+        description: Read each live member with its usage and its tree at its own last committed approval
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: memberRevisions
@@ -973,9 +918,264 @@ methods:
         description: Answer one status per member compared, in declaration order
         type: return
         outcome: list<ExternalStatus>
-    detail: full
+  - name: lockedPacks
+    narrative:
+      - stepNumber: 1
+        description: Read the inputs lock
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readLock
+      - stepNumber: 2
+        description: Answer its `packs` section, or an empty map when no lock was written
+        type: return
+        outcome: map<string, LockedPack>
+  - name: recordPacks
+    narrative:
+      - stepNumber: 1
+        description: Read the inputs lock (none yet reads as empty)
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readLock
+      - stepNumber: 2
+        description: Does the section already say exactly this?
+        type: branch
+        condition: the lock's packs section equals the given packs
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Nothing to write: a sync that resolved nothing new never churns the file'
+        type: return
+        outcome: unchanged
+      - stepNumber: 4
+        description: >-
+          Replace the `packs` section with the given packs, keeping `externals` and `parent` as they
+          are
+        type: local
+      - stepNumber: 5
+        description: Write the lock
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: saveLock
+      - stepNumber: 6
+        description: Done
+        type: return
+        outcome: written
+  - name: pinProducer
+    sourcePath: src/core/surfaces.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Bind the producer's root read-only (for a git producer the cache directory of the bound
+          commit, for a staged one with git that of its version commit; for a hosted one its
+          record), restoring the consumer's binding afterwards. A staged producer without git binds
+          no root: its version's snapshot is read instead (step 4). The caller must gate on reach
+          itself: a producer root outside the request's reach, missing, unfetchable or holding no
+          project is answered as unreachable with the reason, with no entry
+        type: local
+      - stepNumber: 2
+        description: >-
+          Read the producer's own approval with its root bound: what differs between its tree and
+          the approval it committed (for a git producer, the lock.json at the fetched commit; for a
+          hosted one, its record's lock). A staged version is not read here: its approval was judged
+          when it was released (step 3)
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: diffAgainstApproval
+      - stepNumber: 3
+        description: >-
+          A pin is taken from the producer's approved state only: is its design approved as it
+          stands? A staged version was approved when it was promoted (with git, its lock holds at
+          the version commit, which the stage gate's held test established), so it passes
+        type: branch
+        condition: >-
+          the producer has an approval on record and no spec was added, changed or removed since, or
+          it is a staged version
+        onFalseStep: 12
+      - stepNumber: 4
+        description: >-
+          Project the producer's resolved project export table at the external's audience ceiling
+          (instance for a git or hosted producer), each entry with its stereotype, narrowed
+          interface and full contract, plus the exported types and the type closure of every
+          signature. A git-less staged version is not projected: the snapshot its binding carries
+          (ResolvedExternal.stageVersion), recorded at project audience, is narrowed to that ceiling
+          (SurfaceSnapshot.narrowTo)
+        type: call
+        targetComponent: surface_projector
+        targetMethod: projectOwnSurface
+      - stepNumber: 5
+        description: >-
+          Read the loader's diagnostics with the producer's root still bound: a spec file that
+          failed to parse leaves its table short, so the producer is answered unreachable as
+          `producer unreadable: <file>: <error>` with no entry, never pinned as a producer that
+          removed names. Then restore the consumer's binding, stamp the snapshot with the audience
+          it was filtered to and take its content digest (SurfaceSnapshot.contentDigest)
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: getLoaderIssues
+      - stepNumber: 6
+        description: Read the snapshot pinned for the alias now
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
+      - stepNumber: 7
+        description: >-
+          Does a member the previous lock entry records as used no longer exist in the new snapshot:
+          renamed or removed in the producer, not merely exported to a narrower audience?
+        type: branch
+        condition: >-
+          a used member the previous lock entry records is missing from the new snapshot and not
+          exported narrower
+        onTrueStep: 12
+        onFalseStep: 8
+      - stepNumber: 8
+        description: Does the pinned snapshot already say everything the new one says?
+        type: branch
+        condition: >-
+          a snapshot is pinned, its content digest equals the new one, and it carries the same facts
+          beside the signatures (SurfaceSnapshot.carriedFactChanges is empty: an abi, a transport, a
+          role, an export kind, the producer's targetLanguage, a rename trace, an unresolved
+          re-export) and the same prose; provenance (stateId, generatedAt, each entry's retired
+          names) aside
+        onTrueStep: 10
+        onFalseStep: 9
+      - stepNumber: 9
+        description: >-
+          Carry the removals into the new snapshot, then write it to .wai/externals/<alias>.yaml
+          whenever anything it carries moved, not only its digest: the rules read facts no digest
+          covers (LANGUAGE_BRIDGE_MISSING reads the abi), so a re-pin is the documented way to
+          refresh them. Each kept entry's `retired` lists the method names the replaced snapshot's
+          entry held (or already listed as retired) that the new entry neither holds nor names in
+          any method's `formerly`: a removal, never a rename, so binding conformance can name a
+          removed verb a consumer's binding still declares. And say what moved since the replaced
+          pin: every carried fact the replaced snapshot holds differently from the new one
+          (SurfaceSnapshot.carriedFactChanges: a used verb's wire endpoint moved, a transport, an
+          abi, a rename trace) is named in the pin's detail (`moved since the last pin: endpoint of
+          stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`), so a re-pin never
+          rewrites a route a hand-written client spells without a word
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: savePin
+      - stepNumber: 10
+        label: entry
+        description: >-
+          Compute the lock entry: the producer id, the snapshot path, the content digest, the role
+          (external, or member for a referenced project member), the commit for a git producer and
+          for a staged producer with git (its version commit; a hosted producer records none), the
+          stage and, for a git-less staged producer, the version number, and `used`: each public
+          name of the binding's usage mapped to each of its members' SurfaceSnapshot.memberDigest
+          (an empty map for a name only depended on; a member the snapshot does not carry is
+          reported missing and not pinned, and one the producer does export, only to an audience
+          narrower than the one this project reads it at, is said so: the audience it is exported
+          at, the one this project reads at and the ranking, never "gone")
+        type: local
+      - stepNumber: 11
+        description: Answer the pinned outcome with its entry
+        type: return
+        outcome: ProducerPin
+      - stepNumber: 12
+        label: refused
+        description: >-
+          The outcome is unresolved with the producer's problem, and no entry, so the previous pin
+          stays: a producer with no approved design ("producer `<alias>` at `<commit>` has no
+          approved design: lock it there first" for a git producer, "producer `<alias>` has
+          unapproved changes: <the specs added, changed or removed>" for a hosted one, or that it
+          was never approved), or a refusal naming each used member the producer renamed (with the
+          new name) or removed, to follow in the uses before pinning
+        type: local
+      - stepNumber: 13
+        description: Answer the refused outcome
+        type: return
+        outcome: ProducerPin
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the projects that declare the bound project — in the searched folders, or on a hosted
+          request the hosting server's records its binding lists — each with its alias, the stage it
+          names, the audience it reads at and the public names and methods its specs use
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: listExternalConsumers
+      - stepNumber: 2
+        description: Keep the consumers whose declaration names `stage`
+        type: local
+      - stepNumber: 3
+        description: Does any consumer pin the bound project at the stage?
+        type: branch
+        condition: no consumer names the stage
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Answer none, projecting nothing
+        type: return
+        outcome: StageConsumerImpact[] (empty)
+      - stepNumber: 5
+        label: released
+        description: Is the released design a folder to project (with git)?
+        type: branch
+        condition: a root was handed in
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Bind the root read-only and project its export table at audience project (the whole
+          table), then restore the caller's binding; a tree that fails to parse leaves every
+          consumer unjudged, each with the reason, never a pass
+        type: call
+        targetComponent: surface_projector
+        targetMethod: projectOwnSurface
+      - stepNumber: 7
+        description: The released snapshot is in hand
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        label: stored
+        description: >-
+          Without git (a local git-less or a hosted stage store), the released snapshot is the
+          version's own, recorded at project audience
+        type: local
+      - stepNumber: 9
+        label: judge
+        description: For each consumer pinning the stage
+        type: loop
+        loopKind: forEach
+        over: the kept consumers
+        endStep: 13
+      - stepNumber: 10
+        description: >-
+          With the consumer's root bound read-only, read its inputs lock: its entry for the alias
+          (the member digests its uses were pinned at) and its entries for any other alias of the
+          bound project, pinned at a stage below
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readLock
+      - stepNumber: 11
+        description: >-
+          Read the snapshot the consumer pinned for the alias (its wire endpoints and rename traces,
+          which no digest carries); restore the caller's binding
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
+      - stepNumber: 12
+        description: >-
+          Narrow the released snapshot to the audience the consumer reads at
+          (SurfaceSnapshot.narrowTo) and judge each public name and method it uses, as
+          EXTERNAL_LIVE_INCOMPATIBLE judges a live producer: one the released snapshot does not hold
+          is removed, or renamed per its rename trace with the new name; one it holds whose
+          SurfaceSnapshot.memberDigest differs from the digest the consumer's lock records is
+          changed; a used contract method whose wire endpoint differs from the pinned snapshot's has
+          moved; a use the lock does not record is judged by its name alone. Each is recorded in its
+          broken list with how it moved. When another of its entries for the bound project, at a
+          stage below, records the narrowed released snapshot's content digest, name that stage as
+          alsoPinsAt
+        type: local
+      - stepNumber: 13
+        label: judged
+        description: The consumer is judged
+        type: local
+      - stepNumber: 14
+        description: Answer every consumer pinning the stage, in the order found; read-only, nothing written
+        type: return
+        outcome: StageConsumerImpact[]
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-10-22T09:37:04.157Z'
+updatedAt: '2026-12-19T03:09:45.527Z'

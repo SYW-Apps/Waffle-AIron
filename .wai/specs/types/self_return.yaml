@@ -1,0 +1,17 @@
+kind: enum
+id: self_return
+name: SelfReturn
+description: How a Rust fn in an impl returns the impl's own type.
+subsystem: sdd_validator
+fields: []
+methods: []
+sourcePath: src/models/code-model.ts
+values:
+  - name: plain
+    description: '`-> Self` or `-> Type`'
+  - name: result
+    description: '`-> Result<Self, _>`'
+  - name: option
+    description: '`-> Option<Self>`'
+createdAt: '2026-12-06T10:59:35.675Z'
+updatedAt: '2026-12-06T10:59:36.229Z'

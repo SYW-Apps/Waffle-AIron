@@ -11,24 +11,24 @@ import {
   TypeSpecSchema,
 } from '../../src/models/index.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
+import { bareFrom, isolateGlobals, pushChange, serveGit } from './stage8-family.js';
 
 // ---------------------------------------------------------------------------
 // The reference family: Waffler's shape in miniature, on disk, for stage 3's
 // properties (and waves B and C after it).
 //
 //   waffly (top, the bound root)          id waffly
-//   ├── shared   LEGACY L1 mount           id shared  — a vocabulary project:
-//   │            (description + a            project-level types and an L0
-//   │            publicInterfaces entry)     exporting one of them; a duplicate
+//   ├── shared   `members:` entry          id shared  — a vocabulary project:
+//   │            (with a description)        project-level types and an L0
+//   │                                        exporting one of them; a duplicate
 //   │                                        type id; `externals: { core }`
 //   └── core     `members:` entry          id core    — consumes the vocabulary
 //       │                                    (`shared::host-var-values`), owns a
 //       │                                    local subsystem `transpiler` that
 //       │                                    shadows its member alias
 //       └── transpiler  `members:` entry   id transpiler — two levels down;
-//                                            writes `super::`, a member path
-//                                            and a leading `::` (and closes a
-//                                            second loop with core)
+//                                            references core by `alias::name`
+//                                            (and closes a second loop with core)
 //
 // shared -> core (a type field) and core -> shared (a signature) close a
 // cross-project cycle. Every document is written through the writer's own
@@ -102,42 +102,24 @@ function type(file: string, id: string, fields: { name: string; type: string }[]
 }
 
 /**
- * Build the reference family in a fresh temp directory.
- *
- * By default it is written in the forms wairon 5 wrote (a legacy L1 mount, a
- * leading `::`, `super::` and a member path): what the upgrade's migrations read,
- * so the tests that use it run in the v5 reading. With `canonical`, the same
- * family is written in wairon 6's own forms — every member in `members`,
- * `alias::name` for every cross-project reference — for the tests (and the CLI
- * runs) that need a family the core reads outside the v5 reading.
+ * Build the reference family in a fresh temp directory, in wairon's own forms:
+ * every member in `members`, `alias::name` for every cross-project reference.
  */
-export function buildReferenceFamily(options: { canonical?: boolean } = {}): ReferenceFamily {
-  const canonical = options.canonical === true;
+export function buildReferenceFamily(): ReferenceFamily {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-refam-'));
   const shared = path.join(top, 'shared');
   const core = path.join(top, 'core');
   const transpiler = path.join(core, 'transpiler');
 
   // ── waffly: the top project ──────────────────────────────────────────────
-  projectYaml(top, canonical
-    ? ['id: waffly', 'name: Waffly', 'members:', '  core: core', '  shared:', '    source: shared', '    description: The vocabulary every project speaks']
-    : ['id: waffly', 'name: Waffly', 'members:', '  core: core']);
+  projectYaml(top, ['id: waffly', 'name: Waffly', 'members:', '  core: core', '  shared:', '    source: shared', '    description: The vocabulary every project speaks']);
   system(top, 'Waffly');
   subsystem(top, 'Waffly', 'app');
-  // The legacy L1 mount: a description and a publicInterfaces entry of its own.
-  if (!canonical) {
-    writeSpecFile(specs(top, 'shared', '.index.yaml'), SubsystemSpecSchema.parse({
-      id: 'shared', name: 'shared', description: 'The vocabulary every project speaks', parentSystem: 'Waffly',
-      projectPath: 'shared', publicInterfaces: [{ type: 'Custom', details: 'The shared vocabulary' }],
-      trustedLinks: [], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
-    }));
-  }
   // An alias-form reference, exported by core's L0.
   component(top, 'app', 'app-shell', 'Portal', ['core::engine-portal']);
-  // A leading-`::` reference: a member path from the bound root (canonical: the alias form).
-  component(top, 'app', 'app-worker', 'Orchestrator', [canonical ? 'core::engine-portal' : '::core::engine-portal']);
+  component(top, 'app', 'app-worker', 'Orchestrator', ['core::engine-portal']);
 
-  // ── shared: the vocabulary member (legacy mount) ─────────────────────────
+  // ── shared: the vocabulary member ─────────────────────────
   projectYaml(shared, ['id: shared', 'name: Shared', 'externals:', '  core: {}']);
   system(shared, 'Shared', [{ typeDef: 'host-var-values', audience: 'project' }]);
   type(specs(shared, 'types', 'host-var-values.yaml'), 'host-var-values', [{ name: 'values', type: 'list<string>' }]);
@@ -165,16 +147,11 @@ export function buildReferenceFamily(options: { canonical?: boolean } = {}): Ref
   type(specs(core, 'types', 'engine-mode.yaml'), 'engine-mode', [{ name: 'label', type: 'string' }]);
 
   // ── transpiler: a member two levels down ─────────────────────────────────
-  projectYaml(transpiler, canonical ? ['id: transpiler', 'name: Transpiler', 'externals:', '  core: {}'] : ['id: transpiler', 'name: Transpiler']);
+  projectYaml(transpiler, ['id: transpiler', 'name: Transpiler', 'externals:', '  core: {}']);
   system(transpiler, 'Transpiler', [{ from: 'lowering', component: 'lowering-portal', audience: 'project' }]);
   subsystem(transpiler, 'Transpiler', 'lowering', { publicInterfaces: [{ details: 'The lowering surface', component: 'lowering-portal' }] });
   component(transpiler, 'lowering', 'lowering-portal', 'Portal');
-  // `super::` climbs to core; a member path read from the bound root lands
-  // back in transpiler; a leading `::` walks from the top to core again — two
-  // texts binding one target, each carried back as written.
-  component(transpiler, 'lowering', 'lowering-core', 'Orchestrator', canonical
-    ? ['core::engine-portal', 'lowering-portal']
-    : ['super::engine-portal', 'core::transpiler::lowering-portal', '::core::engine-portal']);
+  component(transpiler, 'lowering', 'lowering-core', 'Orchestrator', ['core::engine-portal', 'lowering-portal']);
 
   const specFiles = (): string[] => {
     const out: string[] = [];
@@ -225,6 +202,12 @@ export interface ImportFamily {
   addTopType(id: string, fields: { name: string; type: string }[]): void;
   /** Rewrite a field type of shared's `host-record` (a reference inside the producer). */
   setSharedRecordField(type: string): void;
+  /**
+   * Serve shared as a GIT external — an approved local repository, its exports at the audience such an
+   * external reads at — and answer its URL and the release of a later change (a path or id sibling is read
+   * live and never pinned). HOME and the fetch cache are redirected until `cleanup`.
+   */
+  serveShared(): { url: string; release(): void };
   cleanup(): void;
 }
 
@@ -260,6 +243,7 @@ export function buildImportFamily(): ImportFamily {
   subsystem(app, 'App', 'screens');
   type(specs(app, 'types', 'screen-state.yaml'), 'screen-state', [{ name: 'error', type: 'WafflerError' }, { name: 'record', type: 'shared::host-record' }]);
 
+  const cleanups: (() => void)[] = [];
   const rewriteConfig = (dir: string, lines: string[]): void => projectYaml(dir, lines);
   const yamlBlock = (key: string, value: Record<string, unknown>): string[] => {
     const out = [`${key}:`];
@@ -274,7 +258,21 @@ export function buildImportFamily(): ImportFamily {
     setAppExternals: (e) => rewriteConfig(app, ['id: app', 'name: App', ...yamlBlock('externals', e)]),
     addTopType: (id, fields) => type(specs(top, 'types', `${id}.yaml`), id, fields),
     setSharedRecordField: (t) => type(specs(shared, 'types', 'host-record.yaml'), 'host-record', [{ name: 'index', type: t }]),
-    cleanup: () => fs.rmSync(top, { recursive: true, force: true }),
+    serveShared: () => {
+      cleanups.push(isolateGlobals(cleanups));
+      system(shared, 'Shared', [
+        { typeDef: 'waffler-error', audience: 'instance' },
+        { typeDef: 'index-value', audience: 'instance' },
+        { typeDef: 'host-record', audience: 'instance' },
+      ]);
+      return serveGit(cleanups, shared, 'shared');
+    },
+    cleanup: () => {
+      for (const c of cleanups.splice(0).reverse()) {
+        try { c(); } catch { /* windows file locks */ }
+      }
+      fs.rmSync(top, { recursive: true, force: true });
+    },
   };
 }
 
@@ -302,11 +300,19 @@ export interface ContractFamily {
   setLedgerContract(postName: string, balanceReturns?: string): void;
   /** Rewrite a member's project.yaml (lines between the schema version and the targets). */
   setConfig(dir: string, lines: string[]): void;
+  /** The `externals:` lines of billing's project.yaml: how it declares ledger. */
+  externalLines: string[];
   cleanup(): void;
 }
 
-/** Build the contract family in a fresh temp directory. */
-export function buildContractFamily(): ContractFamily {
+/**
+ * Build the contract family in a fresh temp directory. By default billing finds
+ * ledger by its id in the family: read live, never pinned. With `git`, billing
+ * declares ledger as a GIT external served by a local repository (ledger
+ * exports at the audience such an external reads at; every `setLedgerContract`
+ * is approved, committed and pushed): the kind of external a pin judges.
+ */
+export function buildContractFamily(options: { git?: boolean } = {}): ContractFamily {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-ctfam-'));
   const ledger = path.join(top, 'ledger');
   const billing = path.join(top, 'billing');
@@ -316,17 +322,30 @@ export function buildContractFamily(): ContractFamily {
   subsystem(top, 'House', 'front');
 
   projectYaml(ledger, ['id: ledger', 'name: Ledger']);
-  system(ledger, 'Ledger', [{ from: 'books', component: 'ledger-portal', audience: 'project' }]);
+  system(ledger, 'Ledger', [{ from: 'books', component: 'ledger-portal', audience: options.git ? 'instance' : 'project' }]);
   subsystem(ledger, 'Ledger', 'books', { publicInterfaces: [{ details: 'The ledger surface', component: 'ledger-portal' }] });
   component(ledger, 'books', 'ledger-portal', 'Portal');
-  const setLedgerContract = (postName: string, balanceReturns = 'number'): void => contract(ledger, 'books', 'ledger-portal', [
+  const writeLedgerContract = (postName: string, balanceReturns = 'number'): void => contract(ledger, 'books', 'ledger-portal', [
     { name: postName, description: 'Post an amount', signature: `${postName}(amount: number): void`, returns: 'void',
       params: [{ name: 'amount', type: 'number', description: 'The amount' }] },
     { name: 'balance', description: 'The balance', signature: `balance(): ${balanceReturns}`, returns: balanceReturns, params: [] },
   ]);
-  setLedgerContract('post');
+  writeLedgerContract('post');
+  const cleanups: (() => void)[] = [];
+  let released = (): void => undefined;
+  let ledgerDeclaration = ['  ledger: {}'];
+  if (options.git) {
+    cleanups.push(isolateGlobals(cleanups));
+    const repo = bareFrom(cleanups, ledger, 'ledger', { approved: true });
+    released = () => { pushChange(ledger, repo.bare, 'the ledger changes'); };
+    ledgerDeclaration = ['  ledger:', '    source:', `      git: ${repo.url}`];
+  }
+  const setLedgerContract = (postName: string, balanceReturns = 'number'): void => {
+    writeLedgerContract(postName, balanceReturns);
+    released();
+  };
 
-  projectYaml(billing, ['id: billing', 'name: Billing', 'externals:', '  ledger: {}']);
+  projectYaml(billing, ['id: billing', 'name: Billing', 'externals:', ...ledgerDeclaration]);
   system(billing, 'Billing');
   subsystem(billing, 'Billing', 'invoicing');
   component(billing, 'invoicing', 'invoice-poster', 'Adapter', ['ledger::ledger-portal']);
@@ -345,7 +364,13 @@ export function buildContractFamily(): ContractFamily {
   return {
     top, ledger, billing, setLedgerContract,
     setConfig: (dir, lines) => projectYaml(dir, lines),
-    cleanup: () => fs.rmSync(top, { recursive: true, force: true }),
+    externalLines: ['externals:', ...ledgerDeclaration],
+    cleanup: () => {
+      for (const c of cleanups.splice(0).reverse()) {
+        try { c(); } catch { /* windows file locks */ }
+      }
+      fs.rmSync(top, { recursive: true, force: true });
+    },
   };
 }
 
@@ -419,6 +444,46 @@ export function buildPathExternalPair(source: 'object' | 'string' = 'object'): P
   };
 }
 
+/**
+ * The git-external pair: the same ledger and billing as the path pair, but
+ * billing reaches ledger through a GIT source — the one kind of external a pin
+ * judges (a path external is read live, never pinned). Ledger is approved and
+ * served by a local bare repository; every `setLedgerContract` is approved,
+ * committed and pushed, so the producer's head moves the way a release does.
+ * HOME and the fetch cache are redirected to temp directories until `cleanup`.
+ */
+export interface GitExternalPair extends PathExternalPair {
+  /** The ledger repository's file URL, as billing's configuration spells it. */
+  url: string;
+  bare: string;
+}
+
+/** Build the git-external pair in a fresh temp directory. */
+export function buildGitExternalPair(source: 'object' | 'string' = 'object'): GitExternalPair {
+  const pair = buildPathExternalPair();
+  const cleanups: (() => void)[] = [];
+  const restore = isolateGlobals(cleanups);
+  const repo = bareFrom(cleanups, pair.ledger, 'ledger', { approved: true });
+  const declaration = source === 'string' ? ['externals:', '  ledger:', `    source: ${repo.url}`] : ['externals:', '  ledger:', '    source:', `      git: ${repo.url}`];
+  pair.setBillingConfig(['id: billing', 'name: Billing', ...declaration]);
+  return {
+    ...pair,
+    url: repo.url,
+    bare: repo.bare,
+    setLedgerContract: (options) => {
+      pair.setLedgerContract(options);
+      pushChange(pair.ledger, repo.bare, 'the ledger changes');
+    },
+    cleanup: () => {
+      restore();
+      pair.cleanup();
+      for (const c of cleanups.splice(0)) {
+        try { c(); } catch { /* windows file locks */ }
+      }
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The approval family (stage 5): a clean chain every project of which locks.
 //
@@ -478,5 +543,62 @@ export function buildApprovalFamily(): ApprovalFamily {
     },
     setComposition: (lines) => topConfig(['composition:', ...lines.map((l) => `  ${l}`)]),
     cleanup: () => fs.rmSync(top, { recursive: true, force: true }),
+  };
+}
+
+export interface StagedFamily {
+  /** The folder holding the family root and its `../` sibling. */
+  base: string;
+  /** The family root R: members `m` (contained) and `s` (`../s`). */
+  root: string;
+  /** M, contained in R, with its own contained member G. */
+  mid: string;
+  /** G, contained in M. */
+  leaf: string;
+  /** S, a `../` sibling member of R. */
+  sibling: string;
+  /** Change one of the project's own specs, as a design edit at that root. */
+  touch(dir: string, note: string): void;
+  /** Rewrite a project's configuration with these member lines (after `members:`) and its ladder. */
+  configure(dir: string, members: string[]): void;
+  cleanup(): void;
+}
+
+/**
+ * Build a staged family for families-for-stages (2c.3a) in a fresh temp
+ * directory: R ⊃ M ⊃ G (contained) and S (`../s`), every project laddered
+ * dev → staging → prod, none locked yet.
+ */
+export function buildStagedFamily(): StagedFamily {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stfam-')));
+  const root = path.join(base, 'r');
+  const mid = path.join(root, 'm');
+  const leaf = path.join(mid, 'g');
+  const sibling = path.join(base, 's');
+  const ladder = ['stages:', '  - name: dev', '  - name: staging', '  - name: prod'];
+  const names: Record<string, [string, string, string]> = {
+    [root]: ['r', 'R', 'front'], [mid]: ['m', 'M', 'middle'], [leaf]: ['g', 'G', 'bottom'], [sibling]: ['s', 'S', 'aside'],
+  };
+  const configure = (dir: string, members: string[]): void => {
+    const [id, name] = names[dir];
+    projectYaml(dir, [`id: ${id}`, `name: ${name}`, ...(members.length > 0 ? ['members:', ...members.map((m) => `  ${m}`)] : []), ...ladder]);
+  };
+  configure(root, ['m: m', 's: ../s']);
+  configure(mid, ['g: g']);
+  configure(leaf, []);
+  configure(sibling, []);
+  for (const dir of [root, mid, leaf, sibling]) {
+    const [, name, sub] = names[dir];
+    system(dir, name);
+    subsystem(dir, name, sub);
+  }
+  return {
+    base, root, mid, leaf, sibling,
+    touch: (dir, note) => {
+      const [, name, sub] = names[dir];
+      subsystem(dir, name, sub, { description: `The ${sub} subsystem — ${note}` });
+    },
+    configure,
+    cleanup: () => fs.rmSync(base, { recursive: true, force: true }),
   };
 }

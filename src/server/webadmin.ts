@@ -232,7 +232,7 @@ export function upsertOrganizationUnit(
 ): OrganizationUnitRecord {
   const principal = requireInstanceAdminSession(cfg, sessionId); // steps 1–3
   // steps 4–8: an existing record takes the metadata-update path; anything else
-  // is a create (the registry computes the qualified dot-path id from
+  // is a create (the store computes the qualified dot-path id from
   // parent+slug and rejects collisions).
   const existing = record.id ? organization.getOrganizationUnit(cfg.dataDir, record.id) : null;
   // A NEW unit must satisfy the org-unit kind hierarchy (business_entity at the
@@ -263,7 +263,7 @@ export function placeProject(cfg: HostConfig, sessionId: string, projectId: stri
   // step 4: build the ProjectPlacement binding projectId to unitId. A project
   // has exactly ONE owner unit (cross-unit sharing rides exposeTo), so a
   // re-place MOVES the existing owner placement — reusing its id takes the
-  // registry's update path — instead of accumulating duplicates that leave a
+  // store's update path — instead of accumulating duplicates that leave a
   // stale owner frame on the environment canvas.
   const existingOwners = organization
     .listProjectPlacements(cfg.dataDir, projectId)

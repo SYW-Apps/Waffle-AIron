@@ -1,0 +1,533 @@
+id: ipromotion_gate
+name: Promotion Gate Interface
+description: >-
+  The CI gate on a promotion into a stage and the consumer impact step it shares with the git-less
+  promotion. It asks the stage gate the release questions (held at a commit, held below) and the
+  family validator for the project's own input debts, and judges the consumers in the searched
+  folders against the release. It holds no state between its calls: what a later call needs (a
+  parent's judged entry, the root's configuration or ladder, a member's move) is a value handed to
+  it, and only caches it can rebuild (first-parent histories, the repository prefix) are kept for a
+  run.
+component: promotion_gate
+methods:
+  - name: check
+    description: >-
+      `wairon stage check <stage>`, a CI gate: it needs an origin remote (status and versions work
+      offline from local branches). It judges the checkout's HEAD. CI must check out the merge
+      result on a pull request (GitHub's default pull_request ref); a CI that checks out the pull
+      request's source head fails every promotion pull request as a fast-forward. Fetches
+      origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
+      is enough), reading the commit's parents rather than any pull request context. A branch origin
+      does not have fails the check, naming it, only when it is the checked stage's own branch or a
+      lower branch the held tests need; a higher stage branch origin does not have is not cut yet:
+      it has no own history and is skipped, so a ladder may be declared before its higher branches
+      exist. First the fast-forward guard, for every stage: the checked commit fails when it lies on
+      a lower stage branch's first-parent history (a fast-forward promotes nothing: merge with
+      --no-ff or squash; if this push created the stage branch, nothing is released until its first
+      promotion) or in the own history of a higher stage branch, computed against every lower branch
+      except the checked stage's own, whose fetched tip is the commit under test (<branch>
+      fast-forwarded onto <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to
+      before the fast-forward and re-merge; a new stage's branch is cut from the stage below it,
+      never from a higher release). On a pull request run the checked commit is the test merge
+      commit, so the guard fires only on the push run of a real fast-forward. `wairon stage check
+      dev` is the guard alone (dev has nothing below it): teams run it on pushes to dev, and every
+      stage's check runs it against the stages above. For a stage above dev it then fails, each
+      reason named in the report: an unknown stage, a part, a stage without a branch, a folder that
+      is no git checkout (a git-less project promotes with `wairon promote`); the lock not holding
+      at the checked commit (heldAt; a part stored outside the repository is never held there);
+      under --by human an unratified agent lock; input debts as lock-check counts them; a path
+      external reading dev live; a release key nothing held below (heldBelow), a single-parent
+      commit saying a hotfix needs a true merge commit; on a family root, each project member not
+      verified at the stage (familyAt: a member in its parent's own repository (contained, or a
+      `../` sibling inside it) whose ladder does not map the root's stages to the root's branches,
+      whose lock does not hold at the checked commit or whose key there is not the one the root
+      records; a `../` member in a repository of its own not checked out beside its parent, whose
+      stage branch could not be fetched, or whose stage branch does not hold a passing version with
+      the recorded key; a git member whose stage, read through the cache's full-history mirror, does
+      not hold it, or that cannot be compared offline; a hosted member, which a local check does not
+      read), each member reported; and an impact not covered. A check that ends before the impact is
+      judged answers no impact. Lists the .wai files a hotfix merge left over. Under the branch
+      rule, the same commit gets the same verdict on the pull request's merge result and after a
+      --no-ff merge. Writes nothing but remote-tracking refs (a sibling's included) and the cache's
+      mirrors.
+    signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
+    returns: StageCheck
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch the commit is (or is merged into)
+      - name: by
+        type: ApprovalApprover
+        description: >-
+          --by human|agent from the CI configuration, default human: with human, an agent's
+          unratified lock fails
+      - name: search
+        type: list<string>
+        description: '--search: folders holding consumer checkouts, for the impact step'
+        optional: true
+    effect: io
+    previousNames:
+      - istage_gate.check
+  - name: impact
+    description: >-
+      The one impact step of a promotion to a stage: the consumers that pin this project at the
+      stage — in the searched folders, or on a hosted request the hosting server's records the
+      request binding lists — each judged against the snapshot the promotion releases at the
+      audience it reads at (surface_portal.stageConsumers), and whether an override covers the
+      broken ones. The released snapshot is the design at the checked commit (with git: the
+      project's own .wai and each contained part's .wai at that commit, written from git objects
+      into a temporary folder removed afterwards; a part stored outside the repository cannot be
+      read at a commit, so the impact is then not covered, naming why) or the stage store version's
+      own snapshot. A broken consumer is one with an incompatible use; the override covers them when
+      it is a committed override (git) whose consumers name every broken one, or a reason given to a
+      stage-store promotion; its reason is carried so it is recorded with the promotion and shown in
+      those consumers' EXTERNAL_LIVE_INCOMPATIBLE. Locally without search nothing is looked for
+      (impact covers only the folders passed as --search), lookedFor false, nothing broken,
+      overridden true, and the note says so; a released commit that cannot be read leaves the impact
+      not covered, naming why. The note says which folders (or how many hosted records) were read
+      and how many consumers were found.
+    signature: >-
+      impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
+      commit?: string, surface?: SurfaceSnapshot): StageImpact
+    returns: StageImpact
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: key
+        type: ReleaseKey
+        description: The release key promoted
+      - name: override
+        type: StageOverride?
+        description: >-
+          The committed override for this stage and key (git), or the --reason given (git-less),
+          when there is one
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts
+        optional: true
+      - name: commit
+        type: string
+        description: 'With git: the checked commit whose design is released'
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: io
+    previousNames:
+      - istage_gate.impact
+  - name: promote
+    description: >-
+      Carry out one promotion into a stage store, gated, for every caller that writes one (the CLI's
+      git-less `wairon promote`, the hosted promotion); a local git project never reaches it, its
+      stages are branches. A contained project member (one whose parent declares it inside its own
+      root) is refused, naming the root: it promotes only with its root, while a `../`, git or
+      hosted member may promote alone; locally the walk up the folders finds the parent, and on a
+      hosting server, where a request may not read above its root, the hosted promotion refuses a
+      member record before the gate runs. On a hosting server a family holding a git-source or `../`
+      member or part is refused, naming each (a hosting server neither reads nor moves one, nor
+      archives a part it cannot read; the backstop of the hosted promotion's own refusal and of
+      hosted add and attach). Both refusals come before any member's stages are read, the drift read
+      included, so no mirror is fetched there. From dev, dev's design must be releasable: its own
+      approval entry approved and unchanged since, ratified when the run requires a human, owing no
+      input, and no path external reading dev live; dev's surface snapshot at project audience is
+      then taken for the new version. The stage store answers the promotion as a dry run first: a
+      refusal is answered as it is. When the root's stage already holds the key nothing is written
+      and the family is not moved, but each member's stage is read (drift): a member whose stage
+      does not hold the key the held version records for it is reported as a note on the outcome,
+      never a refusal, since a `../`, git or hosted member may promote alone and run ahead of its
+      root; the root's stage records what the root released. Otherwise a family root promotes its
+      whole family below it with it (family), transitively: each project member at every depth is
+      matched by the release key its parent's version records for its project id, moved with it,
+      left as it is when its stage already holds that key, or verified only when its stages are git
+      branches of its own repository (a `../` sibling in a git repository other than its parent's,
+      or a git source read through the cache's full-history mirror; its contained members, and its
+      `../` members in its own repository, travel with it, its other members are judged on their
+      own); a version that records another family than the project now declares refuses (moved up or
+      put back: promote from dev; from dev: lock the members, re-lock up to the root, promote from
+      dev), and any member refusing refuses the whole promotion, naming each with its fix. On a
+      hosted request the family must be exactly the members the caller was authorized for and holds
+      the locks of. The consumer impact of the released key is judged with the request's reason as
+      the override, for the root and for each member that moves (each against its own consumers; one
+      reason covers all and is recorded on each); broken consumers no override covers refuse it. A
+      dry run asked for, or an agent's promotion under a human approver, answers there, writing
+      nothing and saying why; otherwise every project is written or none (write): the members first,
+      by their deepest occurrence, then the root, and a failed write puts back the stage records
+      already moved. Never locks, re-digests or changes dev.
+    signature: 'promote(run: PromotionRun): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request, whether only the dry run is wanted, the approval setting in force and the
+          folders to search
+    effect: write
+  - name: family
+    description: >-
+      A family root's PROJECT members at every depth judged for one promotion, in walk order (a
+      parent before its members; parts are their project's own specs and move with its archive; a
+      path external is no member): each with the id of the release key its parent's version records
+      for its project id (ReleaseKey.members: the promoted version's for a direct member, its
+      parent's judged entry's for a deeper one), judged by member. The root's family refuses as a
+      whole, answered as the judgement's refusal, when a hosted request's authorized members differ
+      from the family (a declared member outside the authorized set is an entry; an authorized
+      project id no longer in the family gets none and is counted in the refusal text, never named,
+      by the hosted naming rule); or when the root's version records another set of direct project
+      members than the root now declares (each recorded id no longer declared named in the refusal
+      text, never an entry; each declared member not recorded an entry) (a moved-up or put-back
+      version: the family changed since it, promote from dev; from dev: lock each member at its own
+      root, re-lock the root, then promote from dev). On a hosted request (the run names its
+      authorized members) the gate words every project id no declaration stands for as a count in
+      whichever refusal text names it, never by name, so no caller rewrites the text. A git-source
+      or `../` member or part on a hosting server never reaches it: promote refuses that family
+      first. Where the root's version comes from (dev, a stage below, a revert) is read from the
+      root's configuration as promote read it, never read again. When any member a project declares
+      cannot be opened (absent from this checkout, unavailable, refused or skipped by the loader, or
+      unreadable: read through projectFamily from ProjectFamily.problems of kind member-absent,
+      part-unavailable or member-refused (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other
+      declaration problems, with the loader's reason), a node's unavailable parts with their reason,
+      and its referenced members carrying a problem), that project's family is refused at every
+      depth as members unreadable: one entry per such declaration keyed by its alias with its
+      reason, the recorded project ids its readable members do not account for named in the refusal
+      text (the root's judgement refusal, or a deeper parent's own entry), never as entries of their
+      own; its family-changed comparison is skipped and its members are not judged. A member below a
+      refusing parent is not judged; every other member is judged by member, which classifies every
+      contained, `../` and git member by the one rule the stage check reads (below a parent verified
+      on its own git branches, a member the core answers lies in that parent's repository travels
+      with it, verified with the key its lock records at its parent's commit; a submodule is
+      refused; a member outside git moves through its own stage store). A member several projects of
+      the family declare is walked and judged once, under its first parent in walk order, and
+      refused unless every other parent's version records the same key for it (naming the parents
+      and the keys). Entries exist only for declarations. No entry and no refusal for a project with
+      no project member and none recorded. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
+    signature: 'family(run: PromotionRun, key: ReleaseKey, config: ProjectConfig): FamilyJudgement'
+    returns: FamilyJudgement
+    params:
+      - name: run
+        type: PromotionRun
+        description: >-
+          The root's promotion: its stage, a revert's version, promoter, agent, reason, dry run,
+          approval setting, search folders and, hosted, the authorized members
+      - name: key
+        type: ReleaseKey
+        description: >-
+          The release key of the version the root's promotion puts into the stage, whose members map
+          each direct project member's project id to its own key id
+      - name: config
+        type: ProjectConfig
+        description: >-
+          The root's configuration as promote read it: where the root's version comes from, which
+          the family-changed wording names (never read a second time, never kept on the gate)
+    effect: io
+  - name: member
+    description: >-
+      One project member below a family root, at any depth, judged for the root's promotion: refused
+      when its parent's version records no key for its project id (lock it at its own root, re-lock
+      its parent and every project above, promote from dev). Locally (no stage placement), every
+      contained, `../` and git member, the root's own contained members included, is first
+      classified by one rule, the one the stage check reads (judgeSource): in its parent's own
+      repository or pinned commit, below a parent verified on its own branches, it travels with that
+      parent, verified with the key its lock records at its parent's commit (travel); a `../` member
+      in a git repository of its own, or a git source read through the cache's full-history mirror,
+      is verified only, never moved, when its stage holds a passing version whose key is the
+      recorded one, else refused naming why (promote it in its own repository first; its ladder
+      lacks the stage; its stages could not be read, a remote out of reach included); a contained
+      member in a nested repository of its own (a submodule) is refused. A member outside git (a
+      contained member of a git-less parent, a git-less `../` sibling), a hosted member, and on a
+      hosting server every member, is judged with its own root bound through its own stage store:
+      refused when its ladder lacks the stage; left as it is, before anything else is judged of it,
+      when its stage already holds the recorded key (its dev may have moved on since: it is not
+      released again); when from dev it is not releasable (not approved or changed since, its own
+      key no longer the one its parent's version records, unratified under a human approver, an
+      input debt, a path external reading dev live; the fix: lock it, re-lock its parent and every
+      project above, promote from dev), when its stage below holds another version than the recorded
+      key (promote it there first), or when that version records other project members than it now
+      declares (moved up or put back: promote from dev; from dev: lock its members and it, re-lock
+      its parent and every project above, promote from dev), refused; otherwise its stage store's
+      dry run of the move, with the consumer impact of its key against its own consumers. Each
+      answer carries the members its key records (a travelling member's included), which its own
+      members are matched by. A root's revert puts back the newest version the member's stage held
+      before with the recorded key. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
+    signature: >-
+      member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval?, recorded: string?,
+      parent: MemberPromotion?, depth: int): MemberPromotion
+    returns: MemberPromotion
+    params:
+      - name: run
+        type: PromotionRun
+        description: The root's promotion
+      - name: node
+        type: ProjectNode
+        description: >-
+          The member's node in the root's project graph: its alias, its root directory and its
+          storage
+      - name: entry
+        type: ProjectApproval?
+        description: >-
+          The member's own approval entry at its own root (state, input debts, release key); none
+          when it could not be read
+      - name: recorded
+        type: string?
+        description: >-
+          The id of the member's release key its parent's version records for its project id; none
+          when it records none
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's judged entry as the walk hands it (none for a direct member of the
+          root, whose parent is the bound root): the root its declaration is read in, and how and
+          where that parent was verified
+      - name: depth
+        type: int
+        description: >-
+          Its deepest occurrence in the family as the walk computed it (a member several projects
+          declare counts at the deepest), which a moving member's entry carries for write's order
+    effect: io
+  - name: write
+    description: >-
+      Write a family promotion every caller already judged and dry-ran: each member that moves, at
+      every depth, ordered by its deepest occurrence in the family (a member several projects
+      declare is written before the deepest of them), deepest first, then the root, each through its
+      own stage store with its root bound. The record each stage holds is read for every moving
+      project before the first write. All or none: a write that fails (a store refusal at the write
+      included) puts back the stage record of the project whose write failed and of every project
+      already moved, the last first, each with its own project's root bound and each put back on its
+      own, so one that fails never stops the others (the versions written stay in their folders,
+      held by no stage), and answers the promotion refused naming the project that failed and why,
+      and every stage record that could not be put back (check that stage there and put it back by
+      hand).
+    signature: 'write(run: PromotionRun, outcome: PromotionOutcome): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: run
+        type: PromotionRun
+        description: The root's promotion
+      - name: outcome
+        type: PromotionOutcome
+        description: 'The judged dry run: the root''s promotion and its members'''
+    effect: write
+  - name: familyAt
+    description: >-
+      With git, a family root's PROJECT members at every depth verified at the checked commit for
+      `wairon stage check <stage>`, in walk order (a parent before its members; parts are the root's
+      own specs, judged by its held test), each matched by the id of the release key its parent
+      records for its project id at the commit (ReleaseKey.members: the root's key for a direct
+      member, its parent's verified key for a deeper one). A member in its parent's own repository,
+      contained or a `../` sibling inside the same repository (a parent not at the repository's top
+      declaring `../lib`), is treated exactly as a contained member of that parent; one whose parent
+      is the root or is itself verified at the checked commit moves with the root's merge, so its
+      ladder must map every stage of the root's ladder to the same branch, its lock must hold at the
+      checked commit and its release key there must be the recorded one (memberAt). A `../` member
+      in a git repository other than its parent's, or a git member, is verified on its own stages,
+      never moved by a merge here: its stage must already hold a passing version with the recorded
+      key. A hosted member is not verified by a local check and refuses, naming it. The root's
+      family refuses as a whole, answered as the judgement's refusal, when the root's key records
+      another set of direct project members than the root declares at the commit (lock each member
+      at its own root, re-lock the root on dev, merge again): each recorded id no longer declared is
+      named in the refusal text, never an entry; each declared member not recorded is an entry. When
+      any member a project declares cannot be opened (absent from this checkout, unavailable,
+      refused or skipped by the loader, or unreadable: read through projectFamily from
+      ProjectFamily.problems of kind member-absent, part-unavailable or member-refused
+      (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems, with the
+      loader's reason), a node's unavailable parts with their reason, and its referenced members
+      carrying a problem), that project's family is refused at every depth as members unreadable:
+      one entry per such declaration keyed by its alias with its reason, the recorded project ids
+      its readable members do not account for named in the refusal text (the root's judgement
+      refusal, or a deeper parent's own entry), never as entries of their own; its family-changed
+      comparison is skipped and its members are not judged. A member below a refusing parent is not
+      judged; below a `../` or git parent verified on its own branches, a contained member or a
+      `../` member in that parent's repository (memberSource tells which) travels with it (verified
+      with the key its parent's version records), and any other member is judged on its own. A
+      member several projects of the family declare is judged once, against every parent's recorded
+      key. Entries exist only for declarations. No entry and no refusal for a project with no
+      project member and none recorded. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
+    signature: >-
+      familyAt(stage: string, commit: string, key: ReleaseKey, ladder: list<StageDeclaration>):
+      FamilyJudgement
+    returns: FamilyJudgement
+    params:
+      - name: stage
+        type: string
+        description: The stage checked
+      - name: commit
+        type: string
+        description: The checked commit
+      - name: key
+        type: ReleaseKey
+        description: >-
+          The release key the checked commit records, whose members map each direct project member's
+          project id to its own key id
+      - name: ladder
+        type: list<StageDeclaration>
+        description: The root's ladder as the check read it, handed to each memberAt
+    effect: io
+  - name: memberAt
+    description: >-
+      One project member below a family root, at any depth, verified for `wairon stage check
+      <stage>` at the checked commit: refused when its parent records no key for its project id
+      (lock it at its own root, re-lock its parent and every project above, merge again); a member
+      in its parent's own repository (contained, or a `../` sibling inside the same repository root,
+      treated as a contained member of that parent; whether a `../` member lies there is
+      memberSource's answer) is verified at the checked commit under a parent that is the root or is
+      itself verified there, travelling with the root's merge so its verdict is the same on the pull
+      request and after the merge: refused when its ladder does not map every stage of the root's
+      ladder to the root's branch (naming each difference), when its lock does not hold at the
+      checked commit, or when its release key there is not the recorded one, else verified; under a
+      parent verified on its own branches (or travelling with one) it travels with that parent:
+      verified with the key its lock records at its parent's commit when that is the recorded one,
+      carrying that key's members (travel), else refused. A `../` member in a git repository other
+      than its parent's, or a git member, is read where it keeps its stages (memberSource: a `../`
+      member's own repository, only when its folder is checked out beside its parent's, with every
+      stage branch of its ladder fetched first and read as origin/<branch> only (a fetch that fails,
+      or a stage's own or lower branch origin does not have, refuses it: could not read <alias>'s
+      stage branch); a git source's full-history mirror in the cache; offline with no mirror, not
+      compared offline), verified when its stage holds a passing version whose key is the recorded
+      one, else refused naming why (promote it in its own repository first; not checked out; could
+      not read its stage branch; not compared offline); a hosted member refused: its stages live on
+      its hosting server, which a local check does not read. A member of a git-source parent read
+      from the fetch cache is in that parent's pinned commit and travels with it. A contained member
+      the checkout does not hold (a sparse or partial checkout) is refused, naming it: the check
+      reads members from the checkout of the checked commit. A contained member whose folder is a
+      nested repository of its own (a submodule) is refused: declare it by its git source or as a
+      `../` member. Every contained, `../` and git member is classified by the core (memberSource)
+      relative to its parent's repository, never from its storage alone. Never passes a member it
+      has not read. Each verified answer carries the members its key records, which its own members
+      are matched by, and how and where it was verified (verifiedBy, repository, commit, folder),
+      which the members below it are handed. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
+    signature: >-
+      memberAt(stage: string, commit: string, node: ProjectNode, recorded: string?, parent:
+      MemberPromotion?, ladder: list<StageDeclaration>): MemberPromotion
+    returns: MemberPromotion
+    params:
+      - name: stage
+        type: string
+        description: The stage checked
+      - name: commit
+        type: string
+        description: The checked commit
+      - name: node
+        type: ProjectNode
+        description: >-
+          The member's node in the root's project graph: its alias, its root directory and its
+          storage
+      - name: recorded
+        type: string?
+        description: >-
+          The id of the member's release key its parent records for its project id; none when it
+          records none
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's verified entry as the walk hands it (none for a direct member of the
+          root): the root its declaration is read in, and how and where that parent was verified
+      - name: ladder
+        type: list<StageDeclaration>
+        description: >-
+          The root's ladder as the check read it, which a member in the root's repository must map
+          alike (handed in, never kept on the gate)
+    effect: io
+  - name: drift
+    description: >-
+      When a git-less promotion finds the stage already holding the root's key (nothing is written),
+      each project member below the root, at every depth, whose stage does not hold the release key
+      the held version records for it, as a note naming it with the fix: it promoted alone since,
+      ahead of its root (a `../`, git or hosted member may), or its stage could not be read (named).
+      A member's stage is read where it keeps it, classified by the one rule member reads: locally,
+      every contained, `../` and git member through memberSource and sourceVersion (a member in its
+      parent's repository travels with it and is no note; a member outside git through its stage
+      store record); a hosted member, and on a hosting server every member, through its stage store
+      with its own root bound (a hosted member's through the request's record lookup). A project
+      with a declaration that cannot be opened gets one note naming each such declaration by its
+      alias with its reason and each recorded id its readable members do not account for; its
+      members are not compared. Not a refusal: a member may run ahead of its root by design, and the
+      root's stage records what the root released; to release them together, re-lock the root over
+      the members as they are and promote from dev. Empty when the store refused or the stage does
+      not hold the key. Writes nothing but the cache's mirrors.
+    signature: 'drift(run: PromotionRun, promotion: StagePromotion): list<string>'
+    returns: list<string>
+    params:
+      - name: run
+        type: PromotionRun
+        description: The root's promotion
+      - name: promotion
+        type: StagePromotion
+        description: >-
+          The stage store's dry-run answer for the root: held, with the version the stage holds and
+          its key
+    effect: io
+  - name: judgeSource
+    description: >-
+      Where one project member below a family root keeps its stages, when it keeps them anywhere but
+      its own stage store, for a local promotion (a hosting server's stage placement never asks):
+      the core classifies it relative to its parent's repository (memberSource), the same rule the
+      stage check reads, for every contained, `../` and git member at every depth, the root's own
+      contained members included. In its parent's own repository or pinned commit it travels with
+      its parent (travel); a `../` member in a git repository of its own, or a git source read
+      through the cache's full-history mirror, is verified only, never moved, when its stage holds a
+      passing version whose key is the recorded one (stage_gate.sourceVersion), else refused naming
+      why (promote it in its own repository first; its ladder lacks the stage; its stages could not
+      be read, a remote out of reach included); a member the core cannot read, a contained member in
+      a nested repository of its own (a submodule) included, is refused naming why. None for a
+      member outside git (a contained member of a git-less parent, a git-less `../` sibling): it
+      moves with the root through its own stage store. Writes nothing but the cache's mirrors and a
+      sibling's remote-tracking refs.
+    signature: >-
+      judgeSource(stage: string, node: ProjectNode, recorded: string, parent: MemberPromotion?):
+      MemberPromotion?
+    returns: MemberPromotion?
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: node
+        type: ProjectNode
+        description: >-
+          The member's node in the root's project graph: its alias, its root directory and its
+          storage
+      - name: recorded
+        type: string
+        description: The id of the member's release key its parent's version records for its project id
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's judged entry (none for a direct member of the root): the root its
+          declaration is read in, and where a travelling member reads its own lock
+    effect: io
+  - name: travel
+    description: >-
+      One project member in its parent's own repository or pinned commit, below a parent verified on
+      its own git branches (or travelling with one), which travels on its parent's branches and is
+      never moved by the promotion or by a merge here: verified with the release key its lock
+      records at the commit its parent was verified or travelled at, read with a gate over the
+      repository its parent's version was read from (a `../` parent's own, a git-source parent's
+      mirror) and its folder there, carrying that key's members, which its own members are matched
+      by; refused when that commit records no key for it or another one than its parent records
+      (lock it at its own root, re-lock its parent and promote it in its own repository again,
+      re-lock every project above, then promote from dev or merge again). Read-only.
+    signature: 'travel(node: ProjectNode, recorded: string, parent: MemberPromotion): MemberPromotion'
+    returns: MemberPromotion
+    params:
+      - name: node
+        type: ProjectNode
+        description: >-
+          The member's node in the root's project graph: its alias, its root directory and its
+          storage
+      - name: recorded
+        type: string
+        description: The id of the member's release key its parent records for its project id
+      - name: parent
+        type: MemberPromotion
+        description: >-
+          Its parent's verified entry: the repository, the commit and the folder its parent was
+          verified or travelled at, which the member's lock is read at (its folder: the parent's
+          folder joined with the path the parent declares it at)
+    effect: read
+status: complete
+createdAt: '2026-12-18T22:22:35.850Z'
+updatedAt: '2026-12-19T22:00:29.329Z'

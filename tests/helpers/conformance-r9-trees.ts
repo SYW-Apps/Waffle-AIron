@@ -10,7 +10,7 @@ import { projectYaml } from './conformance-r6-trees.js';
 // ---------------------------------------------------------------------------
 
 const INTENT = 'Performs its one thing; failures surface as thrown errors.';
-const intent = (name: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ name, detail: 'intent', intent: INTENT, ...extra });
+const intent = (name: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ name, intent: INTENT, ...extra });
 const TS = '2026-10-09T00:00:00.000Z';
 const dump = (value: unknown): string => yaml.dump(value, { noRefs: true, lineWidth: 200 });
 

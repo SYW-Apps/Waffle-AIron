@@ -1,0 +1,35 @@
+kind: value-object
+id: checkpoint_project
+name: CheckpointProject
+description: >-
+  One project's design as a checkpoint holds it: the checkpoint's own project, or a project member
+  of its family at any depth.
+subsystem: sdd_core
+fields:
+  - name: projectId
+    type: string
+    description: The project's effective id
+    optional: false
+  - name: alias
+    type: string
+    description: >-
+      Its alias path from the checkpoint's project (a::b for a member b of member a); absent for the
+      checkpoint's own project
+    optional: true
+  - name: designDigest
+    type: string
+    description: >-
+      The digest of its design set when the checkpoint was taken
+      (tree_transfer_orchestrator.designDigest): what tells whether dev's design as it stands is one
+      this checkpoint holds
+    optional: false
+  - name: archive
+    type: string
+    description: >-
+      The file in the checkpoint's folder holding its design archive, named by its position in the
+      family walk (0.waitree for the checkpoint's own project), so two projects never share a file
+    optional: false
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:51:20.309Z'
+updatedAt: '2026-12-19T23:51:25.207Z'

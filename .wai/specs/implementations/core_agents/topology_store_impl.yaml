@@ -1,0 +1,106 @@
+id: topology_store_impl
+name: Topology Store Implementation
+description: >-
+  src/config/loader.ts, after the path helpers move out to src/config/paths.ts. One job: read and
+  write the topology this project holds. It resolves its file locations through the shared path
+  helper, which belongs to no component — so that resolution is a local step, not a call across a
+  boundary.
+contract: itopology_store
+sourcePath: src/config/loader.ts
+methods:
+  - name: loadConfig
+    narrative:
+      - stepNumber: 1
+        description: Resolve where the topology configuration lives, through the shared path helper
+        type: local
+      - stepNumber: 2
+        description: Decide whether one is there
+        type: branch
+        condition: the file is absent
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer an empty configuration
+        type: return
+        outcome: empty
+      - stepNumber: 4
+        description: Read and parse it, answering what it holds
+        type: return
+        outcome: loaded
+    symbol: loadTopologyConfig
+  - name: saveConfig
+    narrative:
+      - stepNumber: 1
+        description: Resolve where it belongs, through the shared path helper
+        type: local
+      - stepNumber: 2
+        description: Create the wairon directory if the project has not held one, then write the configuration
+        type: return
+        outcome: saved
+    symbol: saveTopologyConfig
+  - name: removeFreeStanding
+    sourcePath: src/core/domains.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the configuration as it stands
+        type: call
+        targetComponent: topology_store
+        targetMethod: loadConfig
+      - stepNumber: 2
+        description: Decide whether this id names something the configuration actually registers
+        type: branch
+        condition: the registered set holds a domain with this id
+        onTrueStep: 4
+        onFalseStep: 3
+      - stepNumber: 3
+        description: >-
+          Refuse by name. A derived domain is not in the registered set, and answering "removed" for
+          one would be a lie the caller could not detect — the message says the domain is
+          subsystem-backed and comes from the spec tree, so the caller knows where to change it
+          instead
+        type: throw
+        error: not a free-standing domain
+      - stepNumber: 4
+        description: Drop the domain from the registered set and write the configuration back
+        type: call
+        targetComponent: topology_store
+        targetMethod: saveConfig
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: unregistered
+    symbol: removeFreeStandingDomain
+  - name: addFreeStanding
+    sourcePath: src/core/domains.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the configuration as it stands
+        type: call
+        targetComponent: topology_store
+        targetMethod: loadConfig
+      - stepNumber: 2
+        description: Decide whether the registered set already answers to this id
+        type: branch
+        condition: a registered domain with this id already exists
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse by name — two registered domains answering to one id makes every later lookup
+          ambiguous. This guards only the set this component owns; a collision with a
+          subsystem-derived domain is caught above, because seeing it needs the spec tree too
+        type: throw
+        error: duplicate domain id
+      - stepNumber: 4
+        description: Append the domain and write the configuration back
+        type: call
+        targetComponent: topology_store
+        targetMethod: saveConfig
+      - stepNumber: 5
+        description: Done
+        type: return
+        outcome: registered
+    symbol: addFreeStandingDomain
+status: complete
+createdAt: '2026-09-20T20:40:41.586Z'
+updatedAt: '2026-12-23T20:46:31.219Z'

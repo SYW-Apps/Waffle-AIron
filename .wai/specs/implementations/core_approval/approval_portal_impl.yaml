@@ -1,0 +1,200 @@
+id: approval_portal_impl
+name: Approval Portal Implementation
+description: >-
+  Realized by src/core/index.ts, the module that republishes core's portals, alongside core's other
+  portals (N:1). Each method is an identity re-export or a one-call forward to the component that
+  holds the approval logic.
+contract: iapproval_portal
+sourcePath: src/core/index.ts
+methods:
+  - name: computeStateId
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: computeStateId
+  - name: readLockRecord
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: readLockRecord
+  - name: writeLockRecord
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: writeLockRecord
+  - name: computeStateIdAt
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator's read-only cross-root hash computation
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: computeStateIdAt
+  - name: readLockState
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core orchestrator, with the gate identity the caller computed
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: readLockState
+  - name: captureApprovedSpecs
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Capture the tree's per-spec digests for an approval record. Published here by re-export
+          rather than by wrapping, so this Portal method and the comparison component's function are
+          the same function — the call resolves by identity
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: captureApprovedSpecs
+  - name: localApprover
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the approver identity, which reads the local environment for the answer.
+          Re-exported through this Portal rather than resolved in it — reading git and the operating
+          system is work, and a Portal dispatches
+        type: call
+        targetComponent: local_approver
+        targetMethod: resolve
+    symbol: localApprover
+  - name: diffAgainstApproval
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Re-export the comparison: this Portal method and the comparison component's function are
+          the same function, so the call resolves by identity
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstApproval
+  - name: approvalRecord
+    narrative:
+      - stepNumber: 1
+        description: Re-export the record read
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+  - name: settledSpecPaths
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Re-export the settled-path read — the same function published under this surface, so the
+          call resolves by identity
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: settledSpecPaths
+  - name: approvalVerdict
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the approval comparison
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: verdict
+  - name: computeOwnDesignId
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the state hash's own-design identity
+        type: call
+        targetComponent: state_hash
+        targetMethod: ownDesign
+  - name: announceDevServer
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: announceDevServer
+  - name: withdrawDevServer
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: withdrawDevServer
+  - name: approvalSettings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+  - name: configureApproval
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: configure
+  - name: approveDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: approve
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: recordAgentReview
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: readiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: changedSinceReview
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: allowCensus
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Re-export the origin comparison: this Portal method and the comparison's function are the
+          same function, so the call resolves by identity
+        type: call
+        targetComponent: origin_comparison
+        targetMethod: diff
+  - name: designDigestsOf
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the approval comparison
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: digestsOf
+  - name: ruleFindings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: ruleFindings
+  - name: hostedRoutes
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: hostedRoutes
+status: complete
+createdAt: '2026-09-25T17:32:26.946Z'
+updatedAt: '2026-12-24T01:29:30.856Z'

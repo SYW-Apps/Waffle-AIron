@@ -55,7 +55,14 @@ fields:
       allowShadowed let through, or the ones the real rename would refuse without it. Absent when
       none
     optional: true
+  - name: droppedPublicNames
+    type: list<string>
+    description: >-
+      Export public names the rename did not keep because they are type vocabulary ignoring case: no
+      bare reference ever reached them, so the entry now publishes the new id, and their qualified
+      consumers are among the breaks
+    optional: true
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-10-04T13:52:12.770Z'
-updatedAt: '2026-10-19T19:47:14.474Z'
+updatedAt: '2026-12-01T20:16:10.167Z'

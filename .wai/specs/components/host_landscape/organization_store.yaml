@@ -1,0 +1,17 @@
+id: organization_store
+name: Organization Store
+description: >-
+  Authoritative in-memory representation of hosted organization units and project placements loaded
+  from the hosted data root. It is administrative instance state, not part of any project's SDD
+  subsystem tree.
+subsystem: sdd_host
+group: host_landscape
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-08T21:12:01.828Z'
+updatedAt: '2026-12-22T01:36:23.306Z'

@@ -1,0 +1,62 @@
+kind: value-object
+id: origin_diff
+name: OriginDiff
+description: >-
+  How a clone and its source moved since the clone, spec by spec, each spec in exactly one list. A
+  kept spec is here-moved when the clone no longer holds it or its digest differs from its start
+  digest, and there-moved when the source no longer holds it or its digest differs from its source
+  digest. With the source out of reach, nothing is there-moved and the lists about the source stay
+  empty.
+fields:
+  - name: divergedHere
+    type: list<spec_entry>
+    description: Kept specs the clone changed while the source did not move them
+    optional: false
+  - name: movedAtSource
+    type: list<spec_entry>
+    description: Kept specs the source changed while the clone did not
+    optional: false
+  - name: removedAtSource
+    type: list<spec_entry>
+    description: Kept specs the source no longer holds while the clone did not change them
+    optional: false
+  - name: both
+    type: list<spec_entry>
+    description: >-
+      Specs that moved on both sides: a kept spec changed or removed in the clone and changed or
+      removed at the source, a spec both sides added since the clone with different digests, or a
+      dropped spec the author wrote back that the source moved since the clone. The ones to
+      reconcile by hand
+    optional: false
+  - name: addedHere
+    type: list<spec_entry>
+    description: >-
+      Specs the clone holds that it did not start with and that match nothing the source moved: keys
+      only the clone holds, and keys the depth dropped that the author wrote back whose copy differs
+      from the source's while the source left them as they were at the clone (or is out of reach)
+    optional: false
+  - name: removedHere
+    type: list<spec_entry>
+    description: Kept specs the clone no longer holds, while the source did not move them
+    optional: false
+  - name: addedAtSource
+    type: list<spec_entry>
+    description: Specs only the source holds that it did not hold at the clone
+    optional: false
+  - name: droppedByDepth
+    type: list<spec_entry>
+    description: >-
+      Source specs the clone's depth left out, as recorded at clone time, while the clone still does
+      not hold them
+    optional: false
+  - name: unchanged
+    type: int
+    description: >-
+      How many specs moved on neither side that was read (with the source out of reach, how many the
+      clone did not move), counting a spec both sides added alike and a written-back spec equal to
+      the source's now, each with equal digests
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:16:50.672Z'
+updatedAt: '2026-12-13T22:41:09.920Z'

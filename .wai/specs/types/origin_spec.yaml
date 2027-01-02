@@ -1,0 +1,30 @@
+kind: value-object
+id: origin_spec
+name: OriginSpec
+description: >-
+  One source spec as a clone recorded it at clone time: which spec it is, its design digest in the
+  source at the cloned state, and its design digest in the clone as the clone wrote it, after depth,
+  language and linkage were applied. A spec the clone's depth left out has no start digest.
+fields:
+  - name: kind
+    type: writable_spec_kind
+    description: The spec's kind
+    optional: false
+  - name: id
+    type: string
+    description: The spec's id
+    optional: false
+  - name: source
+    type: string
+    description: Its design digest in the source at the cloned state
+    optional: false
+  - name: start
+    type: string
+    description: >-
+      Its design digest in the clone as the clone wrote it; absent when the clone's depth left the
+      spec out
+    optional: true
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:16:37.025Z'
+updatedAt: '2026-12-13T22:16:37.226Z'

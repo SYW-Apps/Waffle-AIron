@@ -1,0 +1,40 @@
+kind: value-object
+id: stage_version_delivery
+name: StageVersionDelivery
+description: >-
+  What sdd_host_stage_export answers: the exported version's details, and either its bundle file
+  inline as base64 or a download link to it.
+subsystem: sdd_host
+fields:
+  - name: stage
+    type: string
+    optional: false
+  - name: number
+    type: int
+    optional: false
+  - name: releaseKey
+    type: string
+    description: The version's release key, so the caller can tell which design the file holds
+    optional: false
+  - name: suggestedFileName
+    type: string
+    optional: false
+  - name: delivery
+    type: tree_delivery_kind
+    optional: false
+  - name: reason
+    type: string
+    description: 'Why that delivery: asked, within the inline limit, or above it'
+    optional: false
+  - name: bundleBase64
+    type: string
+    description: The bundle file as base64, for an inline delivery
+    optional: true
+  - name: download
+    type: transfer_link
+    description: The download link, for a link delivery
+    optional: true
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-19T11:17:16.503Z'
+updatedAt: '2026-12-19T11:17:17.091Z'

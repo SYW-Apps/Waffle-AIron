@@ -215,7 +215,7 @@ describe('property: pack-loosening-is-never-a-finding — the doctrine half stat
     expect(find('loosened', 'UNUSED_COMPONENT', 'lenient')).toMatchObject({ axis: 'rule', from: 'warning', to: 'notice' });
     expect(find('off', 'GENERIC_COMPONENT_NAME', 'lenient')).toBeDefined();
     expect(find('raised', 'UNUSED_COMPONENT', 'strict')).toMatchObject({ from: 'warning', to: 'error' });
-    expect(find('depth', 'designDepth', 'lenient')).toMatchObject({ from: 'narratives', to: 'components' });
+    expect(find('depth', 'designDepth', 'lenient')).toMatchObject({ from: 'implementations', to: 'components' });
     expect(find('redefined', 'backend', 'backend')).toBeDefined();
     expect(find('added', 'lenient', 'lenient')).toBeDefined();
     expect(find('removed', 'Supervisor', 'lenient')?.reason).toMatch(/no long-lived actors/);
@@ -229,7 +229,7 @@ describe('property: pack-loosening-is-never-a-finding — the doctrine half stat
 
   it('an entry equal to the default is no change, and a profile severity for a code nothing reports is inert', () => {
     const baseline: DoctrineBaseline = {
-      ruleDefaults: { UNUSED_COMPONENT: 'warning' }, profiles: ['backend'], projectKinds: [], stereotypes: [], guarantees: [], designDepth: 'narratives',
+      ruleDefaults: { UNUSED_COMPONENT: 'warning' }, profiles: ['backend'], projectKinds: [], stereotypes: [], guarantees: [], designDepth: 'implementations',
     };
     const manifest = {
       name: 'p', profiles: { x: { family: 'neutral', forbiddenStereotypes: [], discouragedStereotypes: [], allowedEdges: [], rules: { sddRuleSeverity: { UNUSED_COMPONENT: 'warning', POLICY_DEVIATION: 'error' } } } },

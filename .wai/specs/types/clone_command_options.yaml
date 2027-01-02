@@ -1,0 +1,35 @@
+kind: value-object
+id: clone_command_options
+name: CloneCommandOptions
+description: The flags of `wairon clone <destination>`, as the command line parsed them.
+fields:
+  - name: id
+    type: string
+    description: '--id <id>: the clone''s project id (required)'
+    optional: false
+  - name: depth
+    type: string
+    description: >-
+      --depth <depth>: interfaces or implementations (default implementations); any other value is
+      refused, naming the two
+    optional: true
+  - name: keepLinkage
+    type: bool
+    description: >-
+      --keep-linkage: keep code linkage, allow evidence and the allows of code findings, for a clone
+      that shares the source's code
+    optional: true
+  - name: report
+    type: bool
+    description: '--report: print the plan and write nothing'
+    optional: true
+  - name: language
+    type: string
+    description: >-
+      --language <language>: the language the clone is realized in (its L0 targetLanguage); omitted,
+      the source's languages stay
+    optional: true
+methods: []
+sourcePath: src/commands/clone-run.ts
+createdAt: '2026-12-12T01:16:55.635Z'
+updatedAt: '2026-12-13T19:05:52.287Z'

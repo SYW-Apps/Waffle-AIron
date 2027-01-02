@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,6 +99,12 @@ async function main() {
   const stateIdOf = (out) => (out.match(/sha256[+a-z0-9-]*:([0-9a-f]+)/) || [])[1];
 
   step('Control plane: state-scoped lock');
+  // A design below the L0: a tree holding only its L0 has nothing to approve, and the lock writes nothing.
+  mkdirSync(join(dirname(specPath), 'subsystems'), { recursive: true });
+  writeFileSync(join(dirname(specPath), 'subsystems', 'notes.yaml'), [
+    'id: notes', 'name: notes', 'description: Keeps the notes of the demo.', 'parentSystem: demo',
+    "createdAt: '2026-01-01T00:00:00.000Z'", "updatedAt: '2026-01-01T00:00:00.000Z'", '',
+  ].join('\n'));
   const firstLock = cli(['host', 'lock', '--project', 'demo']);
   console.log('  ' + firstLock);
   const firstId = stateIdOf(firstLock);

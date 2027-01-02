@@ -1,0 +1,16 @@
+kind: group
+id: val_gates
+name: Gates
+description: >-
+  The validator's verdicts: the owner's gate, the family run, the approval identity a lock records,
+  and the promotion and stage gates, with the portal that publishes them.
+holds: components
+intent: >-
+  Each gate answers one question a caller acts on (valid, approvable, promotable); together they are
+  what the validator is for, apart from the rules and machinery they run on.
+responsibility: >-
+  Answering the validator's verdicts: the published validator portal, the owner's gate and family
+  run, the approval identity, and the promotion and stage gates.
+subsystem: sdd_validator
+createdAt: '2026-12-22T01:37:04.955Z'
+updatedAt: '2026-12-22T02:01:24.952Z'

@@ -1,0 +1,22 @@
+id: git_history_adapter
+name: Git History Adapter
+description: >-
+  Reads a repository's history and objects by running git in the checkout: fetch a branch from
+  origin with its whole first-parent history (a shallow clone is deepened), walk a ref's
+  first-parent history, read a commit's parents and author, a file's bytes and a folder's tracked
+  files at a commit, a folder's files with their blob ids in one listing, many objects in one
+  batched read, and the last commit that changed a path. Reads git objects only: it never checks a
+  commit out, switches a branch or touches the work tree, and fetching writes nothing but
+  remote-tracking refs and objects. Published as shared, like the other generic I/O: the stage gate
+  reads the project's own stage branches through it, and stage pins will read a producer's. Its own
+  Adapter rather than git_source_adapter's, which materializes external sources at a commit into
+  wairon's fetch cache and is private to sdd_core; this one reads the history of a checkout in place
+  and knows nothing of wairon's domain.
+subsystem: sdd_io
+componentType: Adapter
+owns: []
+dependsOn:
+  - process_adapter
+status: complete
+createdAt: '2026-12-18T10:34:30.768Z'
+updatedAt: '2026-12-18T11:03:02.392Z'

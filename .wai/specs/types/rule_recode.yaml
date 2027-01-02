@@ -1,0 +1,22 @@
+kind: value-object
+id: rule_recode
+name: RuleRecode
+description: >-
+  One declared recode transition: the code a finding was reported under before a wairon release
+  moved it to the code that declares this transition, at the same spec and site. Published with the
+  rule catalogue (`wairon rules list`), so an allow keyed to the old code can be retargeted — never
+  inferred from two codes merely firing at one site, which would pair a cleared finding with an
+  unrelated newly visible one.
+fields:
+  - name: code
+    type: string
+    description: The code the finding was reported under before the recode.
+    optional: false
+  - name: since
+    type: string
+    description: The wairon version that moved the finding to the declaring code, e.g. 7.0.0.
+    optional: false
+methods: []
+sourcePath: src/core/rules/types.ts
+createdAt: '2026-12-01T20:11:35.238Z'
+updatedAt: '2026-12-01T20:11:35.683Z'

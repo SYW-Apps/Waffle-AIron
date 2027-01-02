@@ -1,5 +1,6 @@
 import {
   invalidateSpecCache,
+  loadComponentSpecs,
   loadInterfaceSpecs,
   loadTypeSpecs,
   saveInterfaceSpec,
@@ -52,7 +53,7 @@ export function repairTypeSpellings(apply: boolean): TypeSpellingRepair[] {
 
   // Step 3: one repair per interface or type of the bound project itself.
   const repairs = new Map<string, TypeSpellingRepair>();
-  const repairOf = (specId: string, kind: 'interface' | 'type'): TypeSpellingRepair => {
+  const repairOf = (specId: string, kind: 'interface' | 'type' | 'component'): TypeSpellingRepair => {
     const key = `${kind}:${specId}`;
     let repair = repairs.get(key);
     if (!repair) {
@@ -85,11 +86,18 @@ export function repairTypeSpellings(apply: boolean): TypeSpellingRepair[] {
     // Every spec is read before the first write: each save invalidates the index.
     const interfaces = new Map(loadInterfaceSpecs().map((i) => [i.id, i]));
     const types = new Map(loadTypeSpecs().map((t) => [t.id, t]));
+    const components = new Map(loadComponentSpecs().map((c) => [c.id, c]));
     // Steps 5-10: re-save each loaded spec; the writer stores every position canonical.
     for (const repair of rewriting) {
       if (repair.kind === 'interface') {
         const intf = interfaces.get(repair.specId);
         if (intf) saveInterfaceSpec(intf);
+        continue;
+      }
+      // A component's setting types: re-saved as loaded, already canonical in memory.
+      if (repair.kind === 'component') {
+        const component = components.get(repair.specId);
+        if (component) saveSpec('component', component);
         continue;
       }
       const type = types.get(repair.specId);

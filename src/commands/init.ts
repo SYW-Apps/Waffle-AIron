@@ -695,6 +695,9 @@ function buildProjectConfig(
     paths: {
       specsDir: '.wai/specs',
     },
+    // The built-in practice every project starts with, written out so the default is
+    // visible configuration: remove it, or drop it per scope with `!yagni-by-phase`.
+    practices: { use: ['yagni-by-phase'] },
     createdAt: now,
     updatedAt: now,
   };
@@ -748,12 +751,12 @@ Define the non-negotiable architectural guardrails here. The AI agent must follo
 
 *   [ ] **Primary Language & Runtime:** Node.js (TypeScript) / Python / etc.
 *   [ ] **Architectural Style:** Clean Architecture / Hexagonal / Domain-Driven Design (DDD).
-*   [ ] **Data Persistence Rules:** E.g. No raw SQL in controllers; held state lives in a data component — the recommended \`Repository\` (owning its \`Store\`, \`Registry\`, \`Index\`es and \`Query\`s), or a deliberately standalone \`Store\` for genuinely simple state.
+*   [ ] **Data Persistence Rules:** E.g. No raw SQL in controllers; held state lives in a data component — a \`Store\` by default, or a \`Repository\` (owning its \`Store\`, \`Index\`es and \`Query\`s) once lookups or a backend are worth keeping private behind one facade.
 *   [ ] **Stereotype Dependencies** (enforced by \`sdd_validate_tree\`):
     *   Only \`Portal\` components accept external traffic; a gateway is a \`Portal\` with the \`gateway\` variant.
-    *   A \`Portal\` never depends on a \`Store\`, \`Registry\` or \`Adapter\`. Its reads may go through a \`Repository\` / \`Index\` facade; every write routes through an \`Orchestrator\`.
+    *   A \`Portal\` never depends on a \`Store\`, \`Registry\` or \`Adapter\`: its reads and writes go through an \`Orchestrator\`. Reading a \`Repository\` or \`Index\` directly is a warning a small system may allow with its reason; writing through one is an error.
     *   State never lives as fields inside an \`Orchestrator\`; logic is an \`Orchestrator\` (\`dependencyClass: pure | read\` bounds what it may depend on).
-    *   A \`Registry\` and an \`Index\` depend on the \`Store\` they read; a \`Store\` may use an \`Adapter\` as its backend.
+    *   An \`Index\` depends on the \`Store\` it reads and does no IO; a \`Store\` may use an \`Adapter\` as its backend. A \`Registry\` is only a directory of live things a \`Supervisor\` keeps: never a member of a \`Repository\`, never a way to write.
     *   Outbound calls to third parties go through an \`Adapter\`.
 
 ---

@@ -1,0 +1,74 @@
+id: icheckpoint_store
+name: Checkpoint Store Interface
+description: >-
+  Read and write the checkpoints in the bound project's checkpoint folder: .wai/.local/checkpoints/
+  of the bound project locally, or, on a hosting server, the checkpoint folder the binding's record
+  placement answers for the bound root (its record's, outside its tree). Where the placement answers
+  no folder for the bound root, a read or write refuses, naming the root, and never falls back to
+  <root>/.wai/.local/checkpoints/.
+component: checkpoint_store
+methods:
+  - name: list
+    description: >-
+      Every checkpoint the folder holds, newest first (by takenAt); empty when the folder holds none
+      or does not exist. A checkpoint.yaml that does not parse fails closed, naming its folder: a
+      checkpoint that cannot be read is never left out, since a reset judges dev against all of
+      them.
+    signature: 'list(): list<Checkpoint>'
+    returns: list<Checkpoint>
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
+  - name: archive
+    description: >-
+      One design archive of a checkpoint (a file its CheckpointProject names), or none when the
+      checkpoint or the file is gone.
+    signature: 'archive(name: string, file: string): bytes?'
+    returns: bytes?
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+      - name: file
+        type: string
+        description: The archive's file, as its CheckpointProject names it
+    guarantees:
+      - idempotent
+    effect: read
+  - name: write
+    description: >-
+      Add one checkpoint: its archives and its checkpoint.yaml written into a temporary sibling
+      folder that is renamed into place whole, so a checkpoint whose record is readable always has
+      every archive. A name is taken when its folder holds a checkpoint.yaml: refused then, writing
+      nothing. Otherwise the write first clears what a cut-short write or remove left in the
+      checkpoint folder (every temporary folder, and a half-removed folder of that name, which holds
+      no checkpoint.yaml and is never listed). The caller holds the bound project's spec-tree write
+      lock (under it no other write of the checkpoint folder is under way, so clearing a temporary
+      folder never cuts another write short).
+    signature: 'write(checkpoint: Checkpoint, archives: list<bytes>): void'
+    returns: void
+    params:
+      - name: checkpoint
+        type: Checkpoint
+        description: The checkpoint's record; its name names the folder
+      - name: archives
+        type: list<bytes>
+        description: One design archive per project, in the order of checkpoint.projects
+    effect: lifecycle
+  - name: remove
+    description: >-
+      Remove one checkpoint: its checkpoint.yaml first, then its folder; a checkpoint already gone
+      is no failure.
+    signature: 'remove(name: string): void'
+    returns: void
+    params:
+      - name: name
+        type: string
+        description: The checkpoint's name
+    guarantees:
+      - idempotent
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-19T23:52:55.668Z'
+updatedAt: '2026-12-20T16:01:18.175Z'

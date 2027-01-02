@@ -1,0 +1,78 @@
+kind: value-object
+id: surface_guard
+name: SurfaceGuard
+description: >-
+  One guard of a surface contract entry's request pipeline, projected from the backing Portal's
+  guards so a consumer and the codec read the pipeline without the producer's tree: which guard runs
+  for which verb, the scheme it authenticates by, and the failure type and values it can reject a
+  request with, so a guard's failures map to the responses of every verb it runs for. A carried fact
+  (carriedFactChanges compares it), never digested itself; the shape of a failure type this project
+  owns is a closure type, which contentDigest hashes, while a failure type another project owns
+  travels by reference only (failureType its reference, no failures, not in the closure).
+fields:
+  - name: component
+    type: string
+    description: >-
+      The guard component's local name in the producing project (informational, as the entry's
+      component is)
+    optional: false
+    key: primary
+  - name: method
+    type: string
+    description: The method on the guard's contract that runs for each request
+    optional: false
+    key: primary
+  - name: auth
+    type: PortalAuth
+    description: >-
+      The scheme the guard authenticates by, when it is an authenticating guard; absent for a guard
+      that only admits, rejects or annotates
+    optional: true
+  - name: verbs
+    type: list<string>
+    description: >-
+      The entry's verbs (or dispatch capabilities) the guard runs for, narrowed to the entry's
+      interface; absent, it runs for every one
+    optional: true
+  - name: failures
+    type: list<string>
+    description: >-
+      The guard method's failure values: the values of its result<T, E> failure type E (an enum's
+      values, or a kinded value-object's discriminator values), in declared order; absent when the
+      method declares no failure type, and absent when E is a type another project owns (its values
+      are the producer's: the projector reads no pins or family)
+    optional: true
+  - name: failureType
+    type: string
+    description: >-
+      The guard method's failure type E: the body a mapped guard failure answers with, never the
+      verb's E. A type this project owns is a canonical type reference
+      (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure, whose shape
+      contentDigest hashes; a type another project owns is carried by reference only and never
+      gathered into the closure: an `alias::name` exactly as the design writes it, a bare name an
+      explicit `use` list names rewritten by the projector as `<alias>::<name>`, and a bare name
+      only a `*` import supplies kept bare as written (which the codec cannot resolve, a stated
+      limit). The reference is a carried fact; a foreign one is compared by carriedFactChanges and
+      changesSince by producer (failureProducer) and local name when both sides carry a
+      failureProducer, never by its alias spelling, so an alias rename of the same producer is no
+      change and a switch to another producer's type of the same name is one; when either side lacks
+      one (a member's, a `*`-supplied bare name, an older pin) the references are compared as
+      written. Absent when the method declares no result<T, E>
+    optional: true
+  - name: failureProducer
+    type: string
+    description: >-
+      For a failure type a declared EXTERNAL owns: the producer's project id the external's
+      declaration names, read by the projector from the project's configuration, so a reader
+      identifies the type by producer and name whatever alias spells it. Compared by producer and
+      local name only when BOTH snapshots compared carry a failureProducer; when either lacks one,
+      the two references are compared as written. Absent for an own failure type, for a bare name
+      only a `*` import supplies, and — a known limit — for a reference through a project MEMBER's
+      alias: a member declaration carries no id and the projector reads no family, so such a
+      reference is compared as written (a member alias rename is a family migration, whose re-lock
+      already names it)
+    optional: true
+methods: []
+sourcePath: src/models/specs.ts
+createdAt: '2026-12-14T22:44:25.324Z'
+updatedAt: '2026-12-15T01:45:16.014Z'

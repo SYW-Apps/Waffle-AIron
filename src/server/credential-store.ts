@@ -12,7 +12,7 @@ import type { ApiKeyRecord } from './types.js';
 // sibling of its own, then rename) with owner-only permissions, and an update
 // holds the file's write lock across its read and its write, so a writer in
 // another process is never lost. A module of its own so the credential
-// repository, index and registry reach it through a real import edge. It holds
+// repository and index reach it through a real import edge. It holds
 // only hashed records; the plaintext of a token is never written.
 // ---------------------------------------------------------------------------
 

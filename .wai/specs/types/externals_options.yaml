@@ -52,7 +52,21 @@ fields:
       consumers: folders to scan, besides the family in reach, for project roots declaring this one
       as an external (--search <dir>…)
     optional: true
+  - name: source
+    type: string
+    description: >-
+      use: the producer's new location (--source): a relative folder, `hosted:<id>`, a git URL or
+      `<git url>#<commit>`; the declaration is restated and pinned again
+    optional: true
+  - name: stage
+    type: string
+    description: >-
+      add: --stage, the producer's stage to pin (dev reads its dev design; refused beside --ref, a
+      `#<ref>` or a hosted source); use: --stage, move the external to that stage of its producer,
+      the pin taken from the version it holds there (`dev` removes the stage; refused while its
+      source carries a git ref)
+    optional: true
 methods: []
 sourcePath: src/commands/externals.ts
 createdAt: '2026-10-03T17:11:27.059Z'
-updatedAt: '2026-10-07T06:38:14.352Z'
+updatedAt: '2026-12-19T21:41:54.058Z'

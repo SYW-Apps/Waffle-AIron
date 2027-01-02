@@ -11,7 +11,6 @@ methods:
       prints each variant: its id, the base stereotype it specializes, its implementation guidance,
       and any target/profile scope. The built-in variants are always listed, so a project with none
       of its own still sees them.
-detail: intent
 status: complete
 createdAt: '2026-07-15T12:24:27.080Z'
-updatedAt: '2026-09-25T20:49:41.825Z'
+updatedAt: '2026-12-07T18:26:55.703Z'

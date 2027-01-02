@@ -52,7 +52,7 @@ describe('the MCP server instructions and the skills, round 9', () => {
   it('the pushed instructions name the human commands, the --ci rule and when injectedParams are set', () => {
     const text = buildServerInstructions();
     expect(text).toContain('## Facts to state, not guess');
-    expect(text).toContain('`wairon surface export\n--format openapi --portal <id>`');
+    expect(text).toContain('`wairon surface export --format openapi --portal <id>`');
     expect(text).toContain('(fails on errors and non-draft warnings, never on notices)');
     expect(text).toContain('`injectedParams` are never set at design time');
   });

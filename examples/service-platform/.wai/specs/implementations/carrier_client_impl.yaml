@@ -1,0 +1,13 @@
+schemaVersion: 1.0.0
+id: carrier_client_impl
+name: Carrier Client Implementation
+description: HTTP client for the carrier's pickup API.
+contract: icarrier_client
+sourcePath: src/dispatch/carrier.ts
+methods:
+  - name: bookPickup
+    narrative:
+      - { stepNumber: 1, type: call, description: Read the carrier API key through the secrets port, targetComponent: secret-vault, targetMethod: readSecret }
+      - { stepNumber: 2, type: local, description: POST the pickup for the parcel and slot to the carrier API with the key }
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

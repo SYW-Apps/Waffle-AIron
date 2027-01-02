@@ -8,7 +8,8 @@ import { routeData } from '../../src/server/http.js';
 import { invalidateSpecCache, saveSystemSpec, saveSpec } from '../../src/core/specs.js';
 
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { pushTree, pullTree, runRemote } from '../../src/commands/remote.js';
+import { pushTree, pullTree } from '../../src/commands/remote.js';
+import { runRemote } from '../../src/commands/remote-run.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { SubsystemSpec } from '../../src/models/index.js';
@@ -43,12 +44,15 @@ describe('wairon remote (push/pull against a live hosted instance)', () => {
 
   /** Every file under a .wai directory as sorted relative POSIX paths — the
    *  layout-agnostic way to assert a tree arrived intact (spec placement is the
-   *  workspace's business, and differs between flat and nested layouts). */
+   *  workspace's business, and differs between flat and nested layouts).
+   *  Machine-local state (.local/, the spec write lock, transactions/) never
+   *  travels, so it is left out of the comparison. */
   function specFiles(waiDir: string): string[] {
     const out: string[] = [];
     const walk = (dir: string, prefix: string): void => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
         const rel = prefix ? `${prefix}/${e.name}` : e.name;
+        if (!prefix && (e.name === '.local' || e.name === 'transactions' || e.name.startsWith('.spec-write.lock'))) continue;
         if (e.isDirectory()) walk(path.join(dir, e.name), rel);
         else out.push(rel);
       }
@@ -146,6 +150,52 @@ describe('wairon remote (push/pull against a live hosted instance)', () => {
     expect(pulled.projectName).toBe('Local System');
     expect(fs.readFileSync(path.join(fresh, '.wai', 'project.yaml'), 'utf8')).toContain('Local System');
     expect(specFiles(path.join(fresh, '.wai'))).toEqual(specFiles(path.join(local, '.wai')));
+  });
+
+  it('a pull keeps the local project id: the hosted copy never renames the project it replaces', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+
+    const mine = mkTmp('wairon-remote-mine-');
+    initLocalProject(mine, 'Mine Local');
+    fs.writeFileSync(path.join(mine, '.wai', 'project.yaml'), `schemaVersion: 1.0.0
+name: Mine Local
+createdAt: '${now}'
+updatedAt: '${now}'
+`);
+    setProjectRoot(local);
+    invalidateSpecCache();
+    const pulled = await pullTree(target, { destDir: mine, replaceExisting: true });
+    // The hosted tree answers to its record id; the local project's own id stays.
+    expect(pulled.renamedFrom).toBe('demo');
+    const config = fs.readFileSync(path.join(mine, '.wai', 'project.yaml'), 'utf8');
+    expect(config).toMatch(/^id: mine-local$/m);
+    expect(config).toContain('Local System');
+  });
+
+  it('a forced pull repairs a destination whose project.yaml fails to load, keeping the archive id', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+    const broken = mkTmp('wairon-remote-broken-');
+    fs.mkdirSync(path.join(broken, '.wai', 'specs'), { recursive: true });
+    fs.writeFileSync(path.join(broken, '.wai', 'project.yaml'), 'name: Broken');
+    const pulled = await pullTree(target, { destDir: broken, replaceExisting: true });
+    expect(pulled.renamedFrom).toBeUndefined();
+    expect(fs.readFileSync(path.join(broken, '.wai', 'project.yaml'), 'utf8')).toContain('Local System');
+  });
+
+  it('a pull into a directory with no project brings the hosted id unchanged', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+    const fresh = mkTmp('wairon-remote-nocfg-');
+    const pulled = await pullTree(target, { destDir: fresh });
+    expect(pulled.renamedFrom).toBeUndefined();
   });
 
   it('creates the destination project as part of a first push', async () => {

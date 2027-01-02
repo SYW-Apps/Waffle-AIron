@@ -1,0 +1,25 @@
+id: ihistory_log_store
+name: History Log Store Interface
+description: Append to the bound project's history log, .wai/.local/history.jsonl.
+component: history_log_store
+methods:
+  - name: append
+    description: >-
+      Append one entry to the log and keep only the newest `keep` entries, the oldest dropped: the
+      log as it is is read, the entry added last, the oldest beyond keep left out, and the result
+      written through a temporary sibling renamed into place (created, with .wai/.local/, when
+      absent). A line that does not parse is kept as it is and counted as an entry, so an append
+      never loses what it cannot read.
+    signature: 'append(entry: HistoryEntry, keep: int): void'
+    returns: void
+    params:
+      - name: entry
+        type: HistoryEntry
+        description: The entry to append
+      - name: keep
+        type: int
+        description: How many entries the log keeps (history.logEntries), at least 1
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-19T23:52:49.275Z'
+updatedAt: '2026-12-19T23:52:49.833Z'

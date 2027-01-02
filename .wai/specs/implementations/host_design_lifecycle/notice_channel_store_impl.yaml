@@ -1,0 +1,38 @@
+id: notice_channel_store_impl
+name: Notice Channel Store Implementation
+description: >-
+  src/server/review-notices.ts: review-notice-channels.json under the data root, read fresh and
+  replaced under its write lock.
+contract: inotice_channel_store
+sourcePath: src/server/review-notices.ts
+methods:
+  - name: load
+    narrative:
+      - stepNumber: 1
+        description: Read review-notice-channels.json under the data root; absent is empty settings
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Parse it, checking its shape (a file that does not parse raises a storage error naming it)
+        type: local
+      - stepNumber: 3
+        description: Answer the settings
+        type: return
+        outcome: the settings
+  - name: update
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Under the file's write lock, read the settings fresh, apply the change and replace the
+          file with its answer (a change that throws writes nothing)
+        type: call
+        targetComponent: file_write_lock
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the settings written
+        type: return
+        outcome: the settings
+status: complete
+createdAt: '2026-12-21T22:55:54.459Z'
+updatedAt: '2026-12-21T22:55:54.621Z'

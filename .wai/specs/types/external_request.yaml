@@ -16,7 +16,9 @@ fields:
     type: MemberSource
     description: >-
       Where the producer is, in the one location grammar (`../geo-sdk`, `hosted:<id>`, `<git url>`,
-      `<git url>#<commit>`); omitted when the family provides it
+      `<git url>#<commit>`). Omitted, it is filled in from the family: the relative path of the
+      family project on disk that answers to the producer id, so the external is read live like a
+      path dependency; refused when no family project on disk answers to it
     optional: true
   - name: project
     type: string
@@ -52,7 +54,13 @@ fields:
     type: bool
     description: Answer what would be declared and pinned, writing nothing
     optional: true
+  - name: stage
+    type: string
+    description: >-
+      The producer's stage to pin (staging, prod); dev, or none, reads its dev design as today.
+      Refused beside a ref or a `#<ref>` source: the stage names the branch.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-10-06T10:07:50.451Z'
-updatedAt: '2026-10-06T11:12:50.448Z'
+updatedAt: '2026-12-18T22:29:55.820Z'

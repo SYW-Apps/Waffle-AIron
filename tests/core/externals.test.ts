@@ -1,5 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { v5it } from '../helpers/v5-reading.js';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -9,11 +8,16 @@ import { invalidateSpecCache, scanAllSpecs, graph, exportUsage, listProjectRoots
 import { resolveDeclared } from '../../src/core/external-producers.js';
 import { externalsRepository, externalsFileAdapter } from '../../src/core/externals.js';
 import {
-  pinExternals, getExternalsStatus, listExternals, projectOwnSurface, UnknownExternalAliasError,
+  pinExternals, getExternalsStatus, listExternals, UnknownExternalAliasError,
 } from '../../src/core/surfaces.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import { validateProject, type ValidationResult } from '../../src/core/validation.js';
 import { consumedContractInputs } from '../../src/core/specs.js';
 import { contentDigest, ownerOf, producerOf, declares, familyNode } from '../../src/models/index.js';
+import { approveAt, bareFrom, isolateGlobals, pushChange } from '../helpers/stage8-family.js';
+
+// Git-backed fixtures (bare repositories, pins): slow under a loaded full suite.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 // ---------------------------------------------------------------------------
 // Stage 2b — the project graph and declared externals, run against a REAL
@@ -52,7 +56,7 @@ function write(root: string, rel: string, text: string): void {
   fs.writeFileSync(file, text);
 }
 
-function projectYaml(id: string | undefined, name: string, externals?: Record<string, unknown>): string {
+function projectYaml(id: string | undefined, name: string, externals?: Record<string, unknown>, members?: Record<string, unknown>): string {
   return dump({
     ...(id !== undefined ? { id } : {}),
     name,
@@ -60,17 +64,16 @@ function projectYaml(id: string | undefined, name: string, externals?: Record<st
     rules: {},
     extensions: { packs: [], useGlobalPacks: false },
     ...(externals ? { externals } : {}),
+    ...(members ? { members } : {}),
   });
 }
 
 /** The FleetWorks family on disk; answers the root and the two member directories. */
 function fleet(o: FleetOptions = {}): { root: string; billing: string; dispatch: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-ext-'));
-  write(root, '.wai/project.yaml', projectYaml('fleetworks', 'FleetWorks', o.rootExternals));
+  write(root, '.wai/project.yaml', projectYaml('fleetworks', 'FleetWorks', o.rootExternals, { billing: 'packages/billing', dispatch: 'packages/dispatch' }));
   write(root, '.wai/specs/.index.yaml', dump({ name: 'FleetWorks', vision: 'Delivery fleet platform.' }));
   write(root, '.wai/specs/subsystems/operations.yaml', dump({ id: 'operations', name: 'Operations', description: 'The console.', parentSystem: 'FleetWorks' }));
-  write(root, '.wai/specs/subsystems/billing.yaml', dump({ id: 'billing', name: 'Billing', description: 'Chained billing member.', parentSystem: 'FleetWorks', projectPath: 'packages/billing' }));
-  write(root, '.wai/specs/subsystems/dispatch.yaml', dump({ id: 'dispatch', name: 'Dispatch', description: 'Chained dispatch member.', parentSystem: 'FleetWorks', projectPath: 'packages/dispatch' }));
 
   const b = 'packages/billing/.wai';
   write(root, `${b}/project.yaml`, projectYaml(o.billingId ?? 'billing', 'Billing Service'));
@@ -106,7 +109,7 @@ function fleet(o: FleetOptions = {}): { root: string; billing: string; dispatch:
   write(root, `${d}/specs/subsystems/dispatch.yaml`, dump({ id: 'dispatch', name: 'Dispatch', description: 'Routes.', parentSystem: 'DispatchService' }));
   write(root, `${d}/specs/components/route-planner.yaml`, dump({
     id: 'route-planner', name: 'Route Planner', description: 'Plans routes and bills them.', subsystem: 'dispatch',
-    componentType: 'Orchestrator', owns: [], dependsOn: [o.plannerRef ?? 'super::billing::invoice-portal'],
+    componentType: 'Orchestrator', owns: [], dependsOn: [o.plannerRef ?? 'billing::invoicing'],
   }));
   write(root, `${d}/specs/interfaces/iroute-planner.yaml`, dump({
     id: 'iroute-planner', name: 'Route Planner Interface', description: 'Plan.', component: 'route-planner',
@@ -114,7 +117,7 @@ function fleet(o: FleetOptions = {}): { root: string; billing: string; dispatch:
   }));
   write(root, `${d}/specs/implementations/route-planner-impl.yaml`, dump({
     id: 'route-planner-impl', name: 'Route Planner Impl', description: 'Closes routes.', contract: 'iroute-planner',
-    methods: [{ name: 'closeRoute', narrative: [{ stepNumber: 1, type: 'call', description: 'Bill the route.', targetComponent: o.plannerRef ?? 'super::billing::invoice-portal', targetMethod: 'issueInvoice' }] }],
+    methods: [{ name: 'closeRoute', narrative: [{ stepNumber: 1, type: 'call', description: 'Bill the route.', targetComponent: o.plannerRef ?? 'billing::invoicing', targetMethod: 'issueInvoice' }] }],
   }));
   invalidateSpecCache();
   return { root, billing: path.join(root, 'packages', 'billing'), dispatch: path.join(root, 'packages', 'dispatch') };
@@ -132,15 +135,43 @@ const codes = (res: ValidationResult, code: string): string[] =>
 
 describe('stage 2b — the project graph and declared externals', () => {
   const made: string[] = [];
+  const cleanups: (() => void)[] = [];
+  /** Where billing is served from when a test asks for dispatch's `billing` external as a git one. */
+  let served: { bare: string; url: string } | null = null;
+  /**
+   * The family. A dispatch external whose value is the marker 'git' is a git external: billing is served
+   * from a local repository (approved, so a pin can be taken from it), the form of external a pin judges —
+   * a sibling found by its id is read live and never pinned. Its planner then refers to billing by the
+   * public name its pin carries.
+   */
   const family = (o?: FleetOptions): ReturnType<typeof fleet> => {
-    const f = fleet(o);
+    const wantsGit = o?.dispatchExternals?.billing === 'git';
+    const exported = [{ from: o?.viaFacade ? 'billing-api' : 'billing', component: 'invoice-portal', as: 'invoicing', audience: 'instance' }];
+    const f = fleet(wantsGit ? { plannerRef: 'billing::invoicing', billingExports: exported, ...o, dispatchExternals: undefined } : o);
     made.push(f.root);
+    if (wantsGit) {
+      cleanups.push(isolateGlobals(cleanups));
+      served = bareFrom(cleanups, f.billing, 'billing', { approved: true });
+      const externals = { ...o!.dispatchExternals, billing: { source: { git: served.url } } };
+      write(f.root, 'packages/dispatch/.wai/project.yaml', projectYaml('dispatch', 'Dispatch Service', externals));
+      invalidateSpecCache();
+    }
     return f;
+  };
+  /** Release a change to the served billing: approved, committed and pushed. */
+  const releaseBilling = (f: ReturnType<typeof fleet>): void => {
+    approveAt(f.billing);
+    pushChange(f.billing, served!.bare, 'billing changes');
+    invalidateSpecCache();
   };
 
   afterEach(() => {
     setProjectRoot(null);
     invalidateSpecCache();
+    served = null;
+    for (const c of cleanups.splice(0)) {
+      try { c(); } catch { /* win locks */ }
+    }
     for (const dir of made.splice(0)) {
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* win locks */ }
     }
@@ -148,7 +179,7 @@ describe('stage 2b — the project graph and declared externals', () => {
 
   // ---- the scan and the graph -------------------------------------------------
 
-  v5it('the scan records one root per project, bound root first, each with its own L0 qualified into its namespace', () => {
+  it('the scan records one root per project, bound root first, each with its own L0 qualified into its namespace', () => {
     const f = family();
     const roots = at(f.root, () => listProjectRoots());
     expect(roots.map((r) => r.namespace)).toEqual(['', 'billing', 'dispatch']);
@@ -177,7 +208,7 @@ describe('stage 2b — the project graph and declared externals', () => {
     });
   });
 
-  v5it('producerOf, ownerOf and declares read the graph', () => {
+  it('producerOf, ownerOf and declares read the graph', () => {
     const f = family({ dispatchExternals: { billing: {} } });
     at(f.root, () => {
       const fam = graph();
@@ -185,8 +216,6 @@ describe('stage 2b — the project graph and declared externals', () => {
       expect(producerOf(fam, 'billing::invoice-portal')?.namespace).toBe('billing');
       // A missing item still lands in the project whose namespace prefixes it.
       expect(producerOf(fam, 'billing::no-such-thing')?.namespace).toBe('billing');
-      expect(producerOf(fam, 'super::billing::invoice-portal', 'dispatch')?.namespace).toBe('billing');
-      expect(producerOf(fam, 'super::super::x', 'dispatch')).toBeNull();
       expect(declares(fam, 'dispatch', 'billing')).toBe(true);
       expect(declares(fam, '', 'billing')).toBe(true); // a member needs no declaration
       expect(declares(fam, 'billing', 'dispatch')).toBe(false);
@@ -198,7 +227,7 @@ describe('stage 2b — the project graph and declared externals', () => {
     });
   });
 
-  v5it('an edit to a root\'s project.yaml re-scans: the externals join the graph without an invalidate', () => {
+  it('an edit to a root\'s project.yaml re-scans: the externals join the graph without an invalidate', () => {
     const f = family();
     at(f.root, () => expect(familyNode(graph(), 'dispatch')?.externals).toEqual([]));
     write(f.root, 'packages/dispatch/.wai/project.yaml', projectYaml('dispatch', 'Dispatch Service', { billing: {} }));
@@ -208,7 +237,7 @@ describe('stage 2b — the project graph and declared externals', () => {
     runWithProjectRoot(f.root, () => expect(familyNode(graph(), 'dispatch')?.externals.map((e) => e.alias)).toEqual(['billing']));
   });
 
-  v5it('a member project table follows the member\'s own L0; a widening re-export is a problem', () => {
+  it('a member project table follows the member\'s own L0; a widening re-export is a problem', () => {
     const f = family();
     write(f.root, '.wai/specs/.index.yaml', dump({
       name: 'FleetWorks', vision: 'Delivery fleet platform.',
@@ -225,7 +254,7 @@ describe('stage 2b — the project graph and declared externals', () => {
 
   // ---- the findings --------------------------------------------------------------
 
-  v5it('stage 4: a member\'s references are its own gate\'s — the parent never reports them, the member does', () => {
+  it('stage 4: a member\'s references are its own gate\'s — the parent never reports them, the member does', () => {
     const f = family({ plannerRef: 'billing::invoicing' });
     const fromRoot = at(f.root, () => validateProject());
     expect(codes(fromRoot, 'EXTERNAL_UNDECLARED')).toEqual([]);
@@ -234,22 +263,22 @@ describe('stage 2b — the project graph and declared externals', () => {
     expect(codes(fromChild, 'EXTERNAL_UNDECLARED')).toEqual(['error @route-planner', 'error @route-planner-impl']);
     const finding = fromChild.issues.find((i) => i.code === 'EXTERNAL_UNDECLARED')!;
     expect(finding.resolution).toMatchObject({ outcome: 'forbidden', owner: 'dispatch', canonicalTarget: 'billing::invoicing' });
-    // A deprecated form that names no alias is unavailable from the member's own root — never a pass.
-    const legacy = family();
-    expect(codes(at(legacy.dispatch, () => validateProject()), 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual(['warning @route-planner', 'warning @route-planner-impl']);
   });
 
-  v5it('property: not-exported-is-reported — judged against the member\'s own pin, which exports nothing public', () => {
-    const f = family({ dispatchExternals: { billing: {} }, billingExports: [], plannerRef: 'billing::invoice-portal' });
+  it('property: not-exported-is-reported — judged against the producer\'s own pin, which exports nothing public', () => {
+    const f = family({ dispatchExternals: { billing: 'git' }, billingExports: [], plannerRef: 'billing::invoice-portal' });
     const res = at(f.root, () => validateProject());
     expect(codes(res, 'EXTERNAL_UNDECLARED')).toEqual([]);
     expect(codes(res, 'EXTERNAL_NOT_EXPORTED')).toEqual([]);
-    // Unpinned, the member has nothing to judge it against.
-    expect(codes(at(f.dispatch, () => validateProject()), 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual(['warning @route-planner', 'warning @route-planner-impl']);
+    // Unpinned, the member has nothing to judge it against: said once for the alias, never per reference.
+    const unpinned = at(f.dispatch, () => validateProject());
+    expect(codes(unpinned, 'EXTERNAL_CHECK_UNAVAILABLE')).toEqual([]);
+    expect(codes(unpinned, 'EXTERNAL_UNPINNED')).toEqual(['error @-']);
     const pins = at(f.dispatch, () => pinExternals());
     expect(pins[0].outcome).toBe('pinned');
-    expect(pins[0].usedNames).toBe(0);
-    expect(pins[0].unexported.map((r) => r.specId).sort()).toEqual(['dispatch::route-planner', 'dispatch::route-planner-impl']);
+    // The used member the pinned snapshot cannot carry is named, never pinned.
+    expect(pins[0].unexported.map((r) => [r.target, r.member])).toEqual([['billing::invoice-portal', 'issueInvoice']]);
+    expect(pins[0].detail).toContain('cannot be pinned: invoice-portal.issueInvoice');
     // Pinned, its own gate judges the reference against the pin: missing.
     const pinned = at(f.dispatch, () => validateProject());
     expect(codes(pinned, 'EXTERNAL_NOT_EXPORTED')).toEqual(['error @route-planner', 'error @route-planner-impl']);
@@ -259,44 +288,46 @@ describe('stage 2b — the project graph and declared externals', () => {
 
   // ---- pin, status, list -----------------------------------------------------------
 
-  v5it('property: pin-is-a-projection — the pinned snapshot is the producer\'s table projected at the audience ceiling', () => {
-    const f = family({ dispatchExternals: { billing: {} } });
+  it('property: pin-is-a-projection — the pinned snapshot is the producer\'s table projected at the audience ceiling', () => {
+    const f = family({ dispatchExternals: { billing: 'git' } });
     const pins = at(f.dispatch, () => pinExternals());
     expect(pins).toEqual([expect.objectContaining({ alias: 'billing', outcome: 'pinned', project: 'billing', usedNames: 1, unexported: [] })]);
     const pinned = at(f.dispatch, () => externalsRepository.readSnapshot('billing'))!;
-    const projected = at(f.billing, () => ({ ...projectOwnSurface('project'), audience: 'project' }));
+    const projected = at(f.billing, () => ({ ...projectOwnSurface('instance'), audience: 'instance' }));
     expect(contentDigest(pinned)).toBe(contentDigest(projected));
     const lock = at(f.dispatch, () => externalsRepository.readLock())!;
     expect(lock.externals.billing).toMatchObject({ project: 'billing', snapshot: '.wai/externals/billing.yaml', digest: contentDigest(projected) });
     expect(Object.keys(lock.externals.billing.used)).toEqual(['invoicing']);
     expect(Object.keys(lock.externals.billing.used.invoicing)).toEqual(['issueInvoice']);
     // A re-pin of an unchanged producer rewrites nothing.
-    const before = fs.statSync(path.join(f.dispatch, '.wai', 'externals.lock.yaml')).mtimeMs;
+    const before = fs.statSync(path.join(f.dispatch, '.wai', 'inputs.lock.yaml')).mtimeMs;
     expect(at(f.dispatch, () => pinExternals())[0].outcome).toBe('unchanged');
-    expect(fs.statSync(path.join(f.dispatch, '.wai', 'externals.lock.yaml')).mtimeMs).toBe(before);
+    expect(fs.statSync(path.join(f.dispatch, '.wai', 'inputs.lock.yaml')).mtimeMs).toBe(before);
   });
 
-  v5it('property: stale-only-when-used-changes — an unused member drifts, a used one goes stale', () => {
-    const f = family({ dispatchExternals: { billing: {} } });
+  it('property: stale-only-when-used-changes — an unused member drifts, a used one goes stale', () => {
+    const f = family({ dispatchExternals: { billing: 'git' } });
     at(f.dispatch, () => pinExternals());
     expect(at(f.dispatch, () => getExternalsStatus())[0]).toMatchObject({ pinned: true, reachable: true, stale: false, drifted: false });
 
     // voidInvoice is not used: the producer drifted, nothing used moved.
     write(f.root, 'packages/billing/.wai/specs/interfaces/iinvoice-portal.yaml', fs.readFileSync(path.join(f.billing, '.wai', 'specs', 'interfaces', 'iinvoice-portal.yaml'), 'utf8').replace("returns: void", 'returns: boolean'));
+    releaseBilling(f);
     const drifted = at(f.dispatch, () => getExternalsStatus())[0];
     expect(drifted).toMatchObject({ stale: false, drifted: true });
     expect(drifted.uses).toEqual([{ publicName: 'invoicing', member: 'issueInvoice', state: 'unchanged' }]);
 
     // issueInvoice IS used: its return type changed, so the pin is stale.
     write(f.root, 'packages/billing/.wai/specs/interfaces/iinvoice-portal.yaml', fs.readFileSync(path.join(f.billing, '.wai', 'specs', 'interfaces', 'iinvoice-portal.yaml'), 'utf8').replace("returns: string", 'returns: number'));
+    releaseBilling(f);
     const stale = at(f.dispatch, () => getExternalsStatus())[0];
     expect(stale).toMatchObject({ stale: true, drifted: true });
     expect(stale.uses).toEqual([{ publicName: 'invoicing', member: 'issueInvoice', state: 'changed' }]);
-  });
+  }, 120_000); // several git round-trips: slow under a loaded full suite
 
-  v5it('property: reexport-is-transparent — the lock and the verdict are the same through a re-export chain', () => {
-    const direct = family({ dispatchExternals: { billing: {} } });
-    const chained = family({ dispatchExternals: { billing: {} }, viaFacade: true });
+  it('property: reexport-is-transparent — the lock and the verdict are the same through a re-export chain', () => {
+    const direct = family({ dispatchExternals: { billing: 'git' } });
+    const chained = family({ dispatchExternals: { billing: 'git' }, viaFacade: true });
     const lockOf = (f: ReturnType<typeof fleet>) => {
       at(f.dispatch, () => pinExternals());
       return at(f.dispatch, () => externalsRepository.readLock())!.externals.billing.used;
@@ -310,7 +341,7 @@ describe('stage 2b — the project graph and declared externals', () => {
   it('an undeclared alias is refused before anything is written; pruning drops what is no longer declared', () => {
     const f = family({ dispatchExternals: { billing: {} } });
     expect(() => at(f.dispatch, () => pinExternals(['ledger']))).toThrow(UnknownExternalAliasError);
-    expect(fs.existsSync(path.join(f.dispatch, '.wai', 'externals.lock.yaml'))).toBe(false);
+    expect(fs.existsSync(path.join(f.dispatch, '.wai', 'inputs.lock.yaml'))).toBe(false);
     at(f.dispatch, () => pinExternals());
     write(f.root, 'packages/dispatch/.wai/project.yaml', projectYaml('dispatch', 'Dispatch Service'));
     expect(at(f.dispatch, () => pinExternals())).toEqual([]);
@@ -319,22 +350,22 @@ describe('stage 2b — the project graph and declared externals', () => {
     expect(fs.existsSync(path.join(f.dispatch, '.wai', 'externals'))).toBe(false);
   });
 
-  v5it('an unresolved or out-of-reach producer is reported, never read, and keeps its previous pin', () => {
-    const f = family({ dispatchExternals: { billing: {}, ledger: {} } });
+  it('an unresolved or out-of-reach producer is reported, never read, and keeps its previous pin', () => {
+    const f = family({ dispatchExternals: { billing: 'git', ledger: {} } });
     const pins = at(f.dispatch, () => pinExternals());
     expect(pins.map((p) => [p.alias, p.outcome])).toEqual([['billing', 'pinned'], ['ledger', 'unresolved']]);
-    // A request narrowed to the child reads nothing above its root: the sibling is not even found.
+    // A request narrowed to the child reads nothing above its root: the git producer is still fetched, but not within reach.
     const narrowed = runWithProjectBinding(f.dispatch, { topRoot: f.dispatch, parentReach: false }, () => {
       invalidateSpecCache();
       return resolveDeclared();
     });
-    expect(narrowed.map((b) => [b.external.alias, b.external.sourceKind, b.reachable])).toEqual([['billing', 'unresolved', false], ['ledger', 'unresolved', false]]);
+    expect(narrowed.map((b) => [b.external.alias, b.external.sourceKind, b.reachable])).toEqual([['billing', 'git', false], ['ledger', 'unresolved', false]]);
     const status = runWithProjectBinding(f.dispatch, { topRoot: f.dispatch, parentReach: false }, () => getExternalsStatus());
-    expect(status[0]).toMatchObject({ alias: 'billing', pinned: true, reachable: false, stale: false });
-    expect(status[0].uses.every((u) => u.state === 'unavailable' && u.code === 'EXTERNAL_CHECK_UNAVAILABLE')).toBe(true);
+    expect(status[0]).toMatchObject({ alias: 'billing', pinned: true, reachable: true, stale: false });
+    expect(status[0].uses.every((u) => u.state === 'unchanged')).toBe(true);
   });
 
-  it('a source.path external outside the family is pinned at instance; with nothing used, its status compares nothing (stage 8: never the old blanket unavailable)', () => {
+  it('a source.path external outside the family is read live and never pinned; with nothing used, its status compares nothing', () => {
     const f = family();
     // A standalone project next to the family, reached only through source.path.
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-ext-out-'));
@@ -349,33 +380,27 @@ describe('stage 2b — the project graph and declared externals', () => {
     write(outside, '.wai/specs/components/audit-portal.yaml', dump({ id: 'audit-portal', name: 'Audit Portal', description: 'd', subsystem: 'ledger', componentType: 'Portal', transport: 'HTTP', owns: [], dependsOn: [] }));
     write(f.root, '.wai/project.yaml', projectYaml('fleetworks', 'FleetWorks', { ledger: { source: { path: path.relative(f.root, outside) } } }));
     const pins = at(f.root, () => pinExternals());
-    expect(pins[0]).toMatchObject({ alias: 'ledger', outcome: 'pinned', usedNames: 0 });
-    const snapshot = at(f.root, () => externalsRepository.readSnapshot('ledger'))!;
-    // The instance ceiling: the project-audience entry stays inside its family.
-    expect(snapshot.interfaces.map((e) => e.id)).toEqual(['ledger-portal']);
-    expect(snapshot.audience).toBe('instance');
+    expect(pins[0]).toMatchObject({ alias: 'ledger', outcome: 'unchanged', usedNames: 0 });
+    expect(pins[0].detail).toContain('read live, never pinned');
+    expect(at(f.root, () => externalsRepository.readSnapshot('ledger'))).toBeNull();
+    expect(at(f.root, () => externalsRepository.readLock())).toBeNull();
+    // The producer is a node of the scan: its live export table is what a reference into it resolves against.
+    const node = at(f.root, () => familyNode(graph(), 'ledger'));
+    expect(node).toMatchObject({ mountAlias: 'ledger', parent: '' });
     const status = at(f.root, () => getExternalsStatus())[0];
-    expect(status).toMatchObject({ sourceKind: 'path', reachable: true, stale: false });
+    expect(status).toMatchObject({ alias: 'ledger', sourceKind: 'family', reachable: true, stale: false });
     expect(status.uses).toEqual([]);
-    expect(at(f.root, () => listExternals())[0]).toMatchObject({ alias: 'ledger', sourceKind: 'path', audience: 'instance', lock: expect.objectContaining({ project: 'ledger' }) });
-  });
-
-  v5it('the gate inputs cover the pinned externals and the lock, each key naming its kind', () => {
-    const f = family({ dispatchExternals: { billing: {} } });
-    const before = at(f.dispatch, () => consumedContractInputs());
-    at(f.dispatch, () => pinExternals());
-    const after = at(f.dispatch, () => consumedContractInputs());
-    expect(before).toEqual([]);
-    expect(after.map((k) => k.split(':')[0]).sort()).toEqual(['external', 'lock']);
+    expect(at(f.root, () => listExternals())[0]).toMatchObject({ alias: 'ledger', sourceKind: 'family' });
+    expect(at(f.root, () => listExternals())[0].lock).toBeUndefined();
   });
 
   it('a malformed lock is refused naming the file, never read as empty', () => {
     const f = family();
-    write(f.dispatch, '.wai/externals.lock.yaml', 'externals: [not, a, map]\n');
-    expect(() => at(f.dispatch, () => externalsFileAdapter.readLock())).toThrow(/externals\.lock\.yaml/);
+    write(f.dispatch, '.wai/inputs.lock.yaml', 'externals: [not, a, map]\n');
+    expect(() => at(f.dispatch, () => externalsFileAdapter.readLock())).toThrow(/inputs\.lock\.yaml/);
   });
 
-  v5it('exportUsage maps the consumer\'s references onto the producer\'s public names', () => {
+  it('exportUsage maps the consumer\'s references onto the producer\'s public names', () => {
     const f = family({ dispatchExternals: { billing: {} } });
     at(f.root, () => {
       expect(exportUsage('dispatch', 'billing')).toEqual({

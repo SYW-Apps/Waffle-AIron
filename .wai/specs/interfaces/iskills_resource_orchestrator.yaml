@@ -25,11 +25,17 @@ methods:
     description: >-
       Compose the MCP initialize instructions for the bound project — wairon's own SDD briefing plus
       the governing packs' attributed, profile-scoped instruction blocks.
-    signature: 'buildServerInstructions(): string'
+    signature: 'buildServerInstructions(full?: bool): string'
     returns: string
-    params: []
+    params:
+      - name: full
+        type: bool
+        description: >-
+          Compose everything with no budget (the text the wairon-briefing://full resource serves).
+          Absent = the session briefing, held to the host budget.
+        optional: true
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-08T22:02:40.411Z'
-updatedAt: '2026-10-04T10:19:35.140Z'
+updatedAt: '2026-12-24T19:40:14.208Z'

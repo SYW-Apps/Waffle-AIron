@@ -29,7 +29,7 @@ import { listCredentials, createCredential } from '../../src/server/credentials.
 import { queryAuditEvents } from '../../src/server/audit.js';
 import { handleMcpRequest } from '../../src/server/request.js';
 import { migratePermissionModel } from '../../src/server/migration.js';
-import { executeApprovedLock } from '../../src/server/admin.js';
+import { execute as executeApprovedLock } from '../../src/server/hosted-lock.js';
 import { executeApprovedRequest } from '../../src/server/projectlifecycle.js';
 import { createApprovalRequest, decideApprovalRequest } from '../../src/server/approvals.js';
 import * as transaction from '../../src/migrations/transaction.js';
@@ -60,7 +60,7 @@ import type {
 
 const MASTER = 'stage7-master-credential-value-0123456789';
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'WAIRON_ADMIN_TOKEN', 'WAIRON_DATA_DIR'] as const;
-const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create'];
+const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
 const MEMBERS = ['billing', 'payments', 'docs'];
 
 let base: string;
@@ -149,7 +149,7 @@ describe('member-is-a-project', () => {
     });
     expect(projectRepositoryScope(dataDir, 'platform')!.pathspecs).toEqual(['.wai/']);
     // Its own lock: written at its own root, nothing at its parent's.
-    const lock = executeApprovedLock(cfg, 'payments', { id: 'u-approver', source: 'hosted' });
+    const lock = executeApprovedLock(cfg, 'payments', { id: 'u-approver', source: 'hosted' }).record;
     expect(lock.projectId).toBe('payments');
     expect(fs.existsSync(path.join(fam.payments, '.wai', 'lock.json'))).toBe(true);
     expect(fs.existsSync(path.join(fam.billing, '.wai', 'lock.json'))).toBe(false);
@@ -386,8 +386,8 @@ describe('a member-qualified selector or entry binds nothing', () => {
   });
 });
 
-describe('a lock request that carries a member scope an older major recorded', () => {
-  /** An approved project:lock request recorded before stage 7, with a member-qualifier payload. */
+describe('a lock request an older major recorded', () => {
+  /** An approved project:lock request recorded before lock requests were retired, with a member-qualifier payload. */
   const approved = (subproject: string) => {
     const req = createApprovalRequest(dataDir, {
       id: '', kind: 'project:lock', status: 'pending', requestedBy: subjectOf('u-req'), projectId: 'platform',
@@ -397,10 +397,10 @@ describe('a lock request that carries a member scope an older major recorded', (
     return decideApprovalRequest(dataDir, { requestId: req.id, approved: true, decidedBy: subjectOf('u-decider'), decidedAt: new Date().toISOString() });
   };
 
-  it('is refused on execution, locking neither the parent nor the member', () => {
+  it('is never executed: a lock is an action now, so the kind is unsupported, locking neither the parent nor the member', () => {
     upgrade();
     const req = approved('billing::payments');
-    expect(() => executeApprovedRequest(cfg, MASTER, req.id)).toThrow(/carries a payload.*refusing to execute/);
+    expect(() => executeApprovedRequest(cfg, MASTER, req.id)).toThrow(/Unsupported approval kind "project:lock"/);
     expect(fs.existsSync(path.join(fam.payments, '.wai', 'lock.json'))).toBe(false);
     expect(fs.existsSync(path.join(fam.platform, '.wai', 'lock.json'))).toBe(false);
   });

@@ -1,0 +1,9 @@
+schemaVersion: 1.0.0
+id: carrier-client
+name: Carrier Client
+description: Books a pickup with the carrier's API, presenting the API key it reads through the secrets port.
+subsystem: dispatch
+componentType: Adapter
+dependsOn: [secret-vault]
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -101,6 +101,20 @@ export interface CanvasHandle {
   /** Apply a URL route (Stage J) to the engine WITHOUT echoing onViewChange —
    *  used by the shell for browser back/forward that changed the URL. */
   openRoute(route: string): void;
+  /** Mark the components the changes under review touch (the dev page's review); replaces the previous set. */
+  setChanged(ids: string[]): void;
+  /** Mark each component with its highest open agent-review finding (a severity dot); replaces the previous marks. */
+  setFindingMarks(marks: Record<string, 'note' | 'warning' | 'error' | 'critical'>): void;
+  /** Redraw the details sidebar (the host's project actions changed). */
+  refreshPanel(): void;
+  /** Keep these components (and the boxes holding them) and let everything else recede; follows view changes. */
+  highlight(ids: string[]): void;
+  /** Show everything again after highlight. */
+  clearHighlight(): void;
+  /** Set the toolbar's "Changes only" toggle (opts.changesToggle shows it; opts.onChangesOnly hears the reader's clicks). */
+  setChangesOnly(on: boolean): void;
+  /** Select a spec after mount (a component, subsystem, type...) and center on it, as a click does. */
+  select(kind: string, id: string): void;
 }
 
 /** Mount the classic canvas into \`host\`. shadow (default true) isolates its CSS
@@ -159,6 +173,22 @@ ${eng}
       if (selExists) select(prevSel.kind, prevSel.id, false);
     }
   } catch (e) { /* ignore */ }
+  // The reader's pan and zoom survive the remount too: a live update on the view the reader
+  // moved around in keeps their viewport instead of re-fitting the graph, which read as a jump.
+  // A viewport still auto-fitted, or a remount onto another view, fits as a fresh mount does.
+  try {
+    var prevView = host.__waironLastView;
+    delete host.__waironLastView;
+    if (prevView && prevView.route === routeOf(state.view)) {
+      fitting = true;
+      try { cy.viewport({ zoom: prevView.zoom, pan: prevView.pan }); } finally { fitting = false; }
+      // A viewport that was still auto-fitted stays auto-fitted: it starts where the reader saw it
+      // (a fresh fit runs before the chrome around it is laid out, which read as a quick zoom in and
+      // back out) and re-fits once the chrome has settled, which changes nothing when nothing moved.
+      autoFit = !!prevView.autoFit;
+      if (autoFit) setTimeout(function () { try { if (autoFit && cy && !cy.destroyed()) fitView(); } catch (e) { /* ignore */ } }, 80);
+    }
+  } catch (e) { /* ignore */ }
 
   return {
     destroy() {
@@ -170,7 +200,15 @@ ${eng}
         } else {
           delete host.__waironLastSel;
         }
+        // And the viewport, whether the reader moved it or it was auto-fitted, so the next mount
+        // starts from what the reader saw instead of flashing a fresh fit.
+        if (typeof cy !== 'undefined' && cy) {
+          host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom(), pan: { x: cy.pan().x, y: cy.pan().y }, autoFit: autoFit };
+        } else {
+          delete host.__waironLastView;
+        }
       } catch (e) { /* ignore */ }
+      try { if (typeof panelExtrasCleanup === 'function') panelExtrasCleanup(); } catch (e) { /* ignore */ }
       try { if (typeof cy !== 'undefined' && cy) cy.destroy(); } catch (e) { /* ignore */ }
       // The content lives in rootEl — the SHADOW tree when mounted with shadow;
       // host.innerHTML there would only touch the (empty) light DOM.
@@ -198,6 +236,33 @@ ${eng}
     // letting the shell honour browser back/forward without a mount/unmount.
     openRoute(route) {
       try { if (typeof openRoute === 'function') openRoute(route); } catch (e) { /* ignore */ }
+    },
+    // The components the changes under review touch, drawn with a quiet halo (opts.changedComponents seeds it).
+    setChanged(ids) {
+      try { if (typeof setChangedComponents === 'function') setChangedComponents(ids); } catch (e) { /* ignore */ }
+    },
+    // The highest open agent-review finding per component, drawn as a severity dot (the dev page's review).
+    setFindingMarks(marks) {
+      try { if (typeof setFindingSeverities === 'function') setFindingSeverities(marks); } catch (e) { /* ignore */ }
+    },
+    // The host's project actions changed (the approval cockpit): draw the sidebar again.
+    refreshPanel() {
+      try { if (typeof renderPanel === 'function') renderPanel(); } catch (e) { /* ignore */ }
+    },
+    // The host's highlight (the dev page's "Changes only"): these components stay, the rest recedes.
+    highlight(ids) {
+      try { if (typeof setHighlight === 'function') setHighlight(ids || []); } catch (e) { /* ignore */ }
+    },
+    clearHighlight() {
+      try { if (typeof setHighlight === 'function') setHighlight(null); } catch (e) { /* ignore */ }
+    },
+    // The toolbar's "Changes only" toggle, set by the host (a remount keeps the reader's choice).
+    setChangesOnly(on) {
+      try { if (typeof setChangesOnly === 'function') setChangesOnly(!!on); } catch (e) { /* ignore */ }
+    },
+    // Select and center a spec after mount (a deep link's focus arriving while the canvas is open).
+    select(kind, id) {
+      try { if (typeof select === 'function') select(kind, id, true); } catch (e) { /* ignore */ }
     },
   };
 }

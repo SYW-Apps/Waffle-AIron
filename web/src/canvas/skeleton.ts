@@ -75,6 +75,8 @@ export const CANVAS_SKELETON = `<header id="hdr">
       </div>
     </div>
   </div>
+  <button class="tbtn" id="changesBtn" style="display:none" aria-pressed="false" title="Dim everything but the components changed since the approval">Changes only<span class="tcount" id="changesCount"></span></button>
+  <button class="tbtn" id="reachBtn" aria-pressed="false" title="Selecting a box focuses everything it reaches by following its links, callers dimmed">Reach</button>
   <button class="tbtn" id="fitBtn" title="Fit graph to view">Fit</button>
   <button class="tbtn" id="resetBtn" title="Discard this view's saved rearrangement">Reset layout</button>
   <button class="tbtn" id="panelToggle" title="Show or hide the details sidebar">Details</button>
@@ -82,6 +84,7 @@ export const CANVAS_SKELETON = `<header id="hdr">
     <button class="tbtn" id="layoutBtn" title="Choose the auto-layout algorithm">Layout: Layered ▾</button>
     <div class="menu">
       <button id="layoutLayered">Layered <span class="hint">dependency columns (default)</span></button>
+      <button id="layoutTopdown">Top-down <span class="hint">entrypoints on top, each call one row lower</span></button>
       <button id="layoutForce">Force <span class="hint">physics relaxation — untangles crossings</span></button>
       <button id="layoutConcentric">Concentric <span class="hint">most-referenced in the centre, rings outward</span></button>
       <button id="layoutGrid">Grid <span class="hint">compact wrapped rows</span></button>
@@ -109,6 +112,7 @@ export const CANVAS_SKELETON = `<header id="hdr">
     <div id="typesWarn"></div>
     <div class="legend" id="legend"></div>
     <div class="reltip" id="relTip"></div>
+    <div class="refbar" id="refBar"></div>
   </div>
   <div id="panelResizer" title="Drag to resize details sidebar"></div>
   <div id="panel"></div>

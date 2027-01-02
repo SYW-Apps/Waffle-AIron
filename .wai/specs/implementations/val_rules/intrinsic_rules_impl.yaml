@@ -1,0 +1,208 @@
+id: intrinsic_rules_impl
+name: Intrinsic Rules Implementation
+description: The intrinsic rule family's methods, one per rule file under src/core/rules/intrinsic/.
+contract: iintrinsic_rules
+simPath: tests/core/validation.test.ts
+methods:
+  - name: portalFields
+    sourcePath: src/core/rules/intrinsic/portal-fields.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each component, check its Portal-only wire fields against its own stereotype.
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 16
+      - stepNumber: 2
+        label: abstractPortal
+        description: >-
+          Is the component an abstract Portal? An abstraction holds only a contract and binds no
+          transport: each implementer Portal binds its own, so MISSING_PORTAL_TRANSPORT never
+          applies to it, and what it must not declare is abstraction-shape's ABSTRACT_PORTAL_BINDS
+        type: branch
+        condition: comp.componentType is "Portal" and comp.abstract is true
+        onTrueStep: 16
+        onFalseStep: 3
+      - stepNumber: 3
+        description: isDraftCtx = ctx.isComponentDraft(comp.id).
+        type: local
+      - stepNumber: 4
+        description: 'Branch: is the component a Portal?'
+        type: branch
+        condition: comp.componentType is "Portal"
+        onFalseStep: 12
+      - stepNumber: 5
+        description: 'Branch (Portal only): is its transport missing?'
+        type: branch
+        condition: comp.transport is unset
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Report MISSING_PORTAL_TRANSPORT (error; isDraftCtx) naming the component as a Portal with
+          no transport.
+        type: local
+      - stepNumber: 7
+        label: abi
+        description: >-
+          Branch (Portal only): an abi says how a foreign language links a library, so it belongs on
+          an InProcess Portal only
+        type: branch
+        condition: comp.abi is set and comp.transport is not InProcess
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Report UNEXPECTED_PORTAL_FIELD (error; isDraftCtx) naming the component's transport and
+          that abi is for InProcess Portals only.
+        type: local
+      - stepNumber: 9
+        description: >-
+          Branch (Portal only): Custom, the free-form escape hatch, is read as a network transport,
+          an assumption about where its callers are
+        type: branch
+        condition: comp.transport is Custom
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Report CUSTOM_TRANSPORT_AS_NETWORK (notice; isDraftCtx) naming what the network reading
+          means (scopes, the gateway rule, network flows) and the local and in-process transports to
+          state when its callers are not across a network.
+        type: local
+      - stepNumber: 11
+        description: Continue with the next component.
+        type: jump
+        toStep: 16
+      - stepNumber: 12
+        label: nonPortal
+        description: >-
+          Branch (non-Portal): is an abi, basePath, guards or errors set, or a transport on anything
+          but an Adapter (an Adapter may state the transport it calls its target Portal over)?
+        type: branch
+        condition: >-
+          comp.abi or comp.basePath is set, comp.guards or comp.errors is non-empty, or
+          comp.transport is set on a component that is not an Adapter
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Report UNEXPECTED_PORTAL_FIELD (error; isDraftCtx) naming the component's actual
+          componentType and that abi, basePath, guards and errors are Portal-only (a request
+          pipeline and a failure mapping belong to the Portal requests arrive at) and transport is a
+          Portal's (or an Adapter's, as the one it calls over).
+        type: local
+      - stepNumber: 14
+        label: auth
+        description: 'Branch (non-Portal): is auth declared?'
+        type: branch
+        condition: comp.auth is set
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Report AUTH_ON_NON_PORTAL (warning; isDraftCtx) naming the component's componentType and
+          that auth is inbound transport auth, meaningful only on a Portal.
+        type: local
+      - stepNumber: 16
+        label: next
+        description: Continue with the next component.
+        type: local
+    symbol: check
+    exportedVia: portalFieldsRule
+  - name: durabilityDeclaration
+    sourcePath: src/core/rules/intrinsic/durability-declaration.ts
+    narrative:
+      - stepNumber: 1
+        label: ddStart
+        description: For each component, check its durability declaration against its own stereotype.
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 9
+      - stepNumber: 2
+        description: isDraftCtx = ctx.isComponentDraft(comp.id).
+        type: local
+      - stepNumber: 3
+        description: 'Branch: is durability undeclared?'
+        type: branch
+        condition: comp.durability is unset
+        onFalseStep: 7
+      - stepNumber: 4
+        description: >-
+          Branch (no durability declared): is the component a Store that is not abstract? An
+          abstract Store declares no durability, since its contract is realized by implementers that
+          each declare their own
+        type: branch
+        condition: comp.componentType is "Store" and comp.abstract is not true
+        onFalseStep: 9
+      - stepNumber: 5
+        description: >-
+          Report MISSING_DURABILITY (warning; isDraftCtx) naming the Store and the four durability
+          modes it must choose among, and, for a Store held only in memory, which of the two
+          memory-only modes fits: ram-projection when its contents are rebuilt on start, cache when
+          losing them changes nothing (the rule cannot tell whether a Store is held only in memory,
+          so the message says it as a condition the author answers)
+        type: local
+      - stepNumber: 6
+        description: >-
+          Continue with the next component (mirrors the source's unconditional continue after the
+          no-durability branch).
+        type: jump
+        toStep: 9
+      - stepNumber: 7
+        label: ddHasDurability
+        description: 'Branch (durability declared): is the component not a Store?'
+        type: branch
+        condition: comp.componentType is not "Store"
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Report DURABILITY_ON_NON_STORE (error; isDraftCtx) naming the component's componentType
+          and its declared durability value.
+        type: local
+      - stepNumber: 9
+        label: ddEnd
+        description: Continue with the next component.
+        type: local
+    symbol: check
+    exportedVia: durabilityDeclarationRule
+  - name: logicDeclaration
+    sourcePath: src/core/rules/intrinsic/logic-declaration.ts
+    narrative:
+      - stepNumber: 1
+        label: ldStart
+        description: For each component, check its dependencyClass declaration against its own stereotype.
+        type: loop
+        loopKind: forEach
+        over: ctx.components
+        endStep: 5
+      - stepNumber: 2
+        description: isDraftCtx = ctx.isComponentDraft(comp.id).
+        type: local
+      - stepNumber: 3
+        description: >-
+          Branch: does a live component other than an Orchestrator declare a dependencyClass? Only
+          the stereotype is judged: the component schema refuses any value but pure and read before
+          a rule runs, and what a class allows is the logic-dependency-class verdict. A retired
+          component is skipped: a Specialist's STEREOTYPE_RETIRED is its one finding, and its
+          migration sets the class.
+        type: branch
+        condition: >-
+          comp.dependencyClass is set, comp.componentType is not "Orchestrator", and not
+          comp.isRetired()
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Report DEPENDENCY_CLASS_ON_NON_ORCHESTRATOR (error; isDraftCtx) naming the component, its
+          componentType and its declared dependencyClass: a dependencyClass is an Orchestrator
+          property, because logic is an Orchestrator. Drop it, or make the component an
+          Orchestrator.
+        type: local
+      - stepNumber: 5
+        label: ldEnd
+        description: Continue with the next component.
+        type: local
+    symbol: check
+    exportedVia: logicDeclarationRule
+lint:
+  allow: []
+status: complete
+createdAt: '2026-09-14T23:17:12.294Z'
+updatedAt: '2026-12-14T22:19:19.915Z'

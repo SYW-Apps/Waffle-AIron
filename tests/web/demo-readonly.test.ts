@@ -67,9 +67,16 @@ describe('demo mode of the API bridge', () => {
     await expect(api.post('/web/projects/config', { projectType: 'x' })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     await expect(api.postBinary('/web/packs', new Uint8Array([1]))).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     await expect(api.download('/web/export', 'x.zip')).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
-    for (const tool of ['sdd_update_spec', 'sdd_delete_spec', 'sdd_add_component', 'sdd_write_narrative', 'sdd_request_review', 'sdd_rename_method']) {
+    for (const tool of ['sdd_update_spec', 'sdd_delete_spec', 'sdd_add_component', 'sdd_write_narrative', 'sdd_lock', 'sdd_review', 'sdd_rename_method', 'sdd_host_promote_stage', 'sdd_host_stage_prune', 'sdd_host_stage_import', 'sdd_reset_dev']) {
       await expect(api.mcpCall('local', tool, { kind: 'component', id: 'c1', delta: {} })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     }
+  });
+
+  it('refuses taking or removing a checkpoint, and reads the listing from the recording', async () => {
+    const { api, snapshot } = await loadDemoApi();
+    await expect(api.mcpCall('local', 'sdd_checkpoint', { action: 'take' })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
+    await expect(api.mcpCall('local', 'sdd_checkpoint', { action: 'remove', name: 'x' })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
+    await expect(api.mcpCall('local', 'sdd_checkpoint', { action: 'list' })).rejects.toThrow(snapshot.NOT_IN_DEMO_MESSAGE);
   });
 
   it('answers a probe with not found rather than reaching a server', async () => {

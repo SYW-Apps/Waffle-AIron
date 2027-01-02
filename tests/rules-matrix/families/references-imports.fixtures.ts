@@ -130,4 +130,29 @@ export default [
     scenario: 'The Waffly root owns a waffler-error type and imports everything shared exports with `*`.',
     tree: waffly({ shared: ['*'], localError: true }),
   }),
+// -------------------------------------------------------------------------
+  // LOCAL_SHADOWS_IMPORT
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'LOCAL_SHADOWS_IMPORT',
+    severity: 'notice',
+    anchoredTo: 'machine-report',
+    expectFire: true,
+    scenario: 'The machine report names WafflerError bare; the Waffly root owns a waffler-error type and also imports everything shared exports with `*`, so the local type wins and hides the glob-imported name.',
+    tree: waffly({ shared: ['*'], localError: true }),
+  }),
+  defineRuleFixture({
+    code: 'LOCAL_SHADOWS_IMPORT',
+    expectFire: false,
+    reason: 'A NAMED import a local hides is IMPORT_SHADOWED_BY_LOCAL\'s, an error, on the declaration; the notice is for glob imports only.',
+    scenario: 'The Waffly root owns a waffler-error type and also imports waffler-error from shared by name.',
+    tree: waffly({ shared: ['waffler-error'], localError: true }),
+  }),
+  defineRuleFixture({
+    code: 'LOCAL_SHADOWS_IMPORT',
+    expectFire: false,
+    reason: 'No import supplies waffler-error and the local type is the only candidate: nothing is hidden.',
+    scenario: 'The Waffly root owns a waffler-error type and imports nothing from shared.',
+    tree: waffly({ localError: true }),
+  }),
 ];

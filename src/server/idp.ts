@@ -1,6 +1,8 @@
 import * as crypto from 'crypto';
 import { http } from '../io/index.js';
 import { resolveSecret } from '../utils/secrets.js';
+import { WaironError } from '../utils/errors.js';
+import { ProviderGrantRefused } from './errors.js';
 import { providerNotSetUpMessage, providerSetupProblem } from './types.js';
 import type { IdentityProviderConfig, PrincipalSubject, ProviderEndpoints } from './types.js';
 
@@ -28,8 +30,26 @@ import type { IdentityProviderConfig, PrincipalSubject, ProviderEndpoints } from
 // enforcement — an operator may point the back-channel at a VPC-internal host.
 // ---------------------------------------------------------------------------
 
-/** OIDC scopes requested for sign-in: identity + email + basic profile. */
-const REQUESTED_SCOPE = 'openid email profile';
+/** OIDC scopes requested for sign-in: identity + email + basic profile, and
+ *  offline_access so the provider may grant a refresh token the host renews the
+ *  session with. A provider that grants none still signs the user in. */
+const REQUESTED_SCOPE = 'openid email profile offline_access';
+
+/** What one token-endpoint answer gives the host, from a code exchange or a
+ *  refresh. The refresh token is held on the browser session it renews and
+ *  nowhere else; the access token is used once, to read the profile, and
+ *  dropped. No token is ever logged, audited, listed or returned by any API. */
+export interface ProviderGrant {
+  /** The redacted provider response summary (issuer, subject, id_token and its
+   *  decoded claims) resolveSubject verifies; none when the answer had no id_token. */
+  metadata: string | null;
+  /** The provider's refresh token, when it granted one (a refresh may rotate it); null otherwise. */
+  refreshToken: string | null;
+  /** The provider's access token, used once to read the userinfo endpoint; null when none came. */
+  accessToken: string | null;
+  /** The access token's lifetime in seconds, as the provider stated it; null when unstated. */
+  expiresIn: number | null;
+}
 
 /** In-adapter, transient discovery-document cache keyed by issuer. NOT a store:
  *  it holds no authoritative state, is refetchable at any time, and exists only to
@@ -104,6 +124,7 @@ interface ProviderTokenResponse {
   refresh_token?: string;
   id_token?: string;
   token_type?: string;
+  expires_in?: number;
 }
 
 /** Trim a URL to a base without a trailing slash. */
@@ -246,6 +267,7 @@ export function buildAuthorizationUrl(
   endpoints: ProviderEndpoints,
   state: string,
   redirectUri: string,
+  silent?: boolean,
 ): string {
   // Every sign-in start path builds its URL here, so this is where the
   // provider's redirect allowlist is enforced: no start path can skip it.
@@ -257,26 +279,30 @@ export function buildAuthorizationUrl(
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('scope', REQUESTED_SCOPE);
   url.searchParams.set('state', state);
+  // A silent start: the provider answers at once (signing the user in from its
+  // own live session, or login_required) and never shows a page.
+  if (silent) url.searchParams.set('prompt', 'none');
   return url.toString();
 }
 
 /**
- * Exchange an authorization code for provider tokens and return a redacted,
- * serialized summary (the id_token needed for signature verification + its
- * decoded claims + token type) that carries NO raw access/refresh token or client
- * secret.
+ * Exchange an authorization code for provider tokens and answer the grant: a
+ * redacted, serialized summary (the id_token needed for signature verification +
+ * its decoded claims + token type — NO raw access/refresh token or client
+ * secret) beside the refresh token to keep on the session and the access token
+ * to read the profile with once.
  *
  * POSTs a form-encoded grant (grant_type=authorization_code, code, redirect_uri,
  * client_id, resolved client secret) to the resolved back-channel token endpoint
  * (endpoints.tokenEndpoint, possibly VPC-internal) over the provider's TLS
- * channel. The raw code, secret, access/refresh tokens are never logged or returned.
+ * channel. The raw code, secret and tokens are never logged.
  */
 export async function exchangeCode(
   config: IdentityProviderConfig,
   endpoints: ProviderEndpoints,
   code: string,
   redirectUri: string,
-): Promise<string> {
+): Promise<ProviderGrant> {
   const clientId = requireClientId(config);
   const clientSecret = resolveClientSecret(config);
 
@@ -320,26 +346,146 @@ export async function exchangeCode(
     throw new Error(`Identity provider '${config.id}' returned no id_token.`);
   }
 
-  const claims = decodeIdTokenClaims(token.id_token);
-  const summary: RedactedSummary = {
-    idToken: token.id_token,
-    idTokenClaims: {
-      iss: claims.iss,
-      sub: claims.sub,
-      aud: claims.aud,
-      exp: claims.exp,
-      email: claims.email,
-      name: claims.name,
-      preferred_username: claims.preferred_username,
-      given_name: claims.given_name,
-      family_name: claims.family_name,
-      groups: claims.groups,
-    },
-    tokenType: token.token_type ?? 'Bearer',
+  return grantFromToken(token);
+}
+
+/** Summarize one token-endpoint answer into the grant. Only the redacted summary
+ *  carries the id_token (the signed identity assertion, not a bearer); the
+ *  refresh and access tokens ride beside it, never inside it. */
+function grantFromToken(token: ProviderTokenResponse): ProviderGrant {
+  const grant: ProviderGrant = { metadata: null, refreshToken: null, accessToken: null, expiresIn: null };
+  if (token.id_token) {
+    const claims = decodeIdTokenClaims(token.id_token);
+    const summary: RedactedSummary = {
+      idToken: token.id_token,
+      idTokenClaims: {
+        iss: claims.iss,
+        sub: claims.sub,
+        aud: claims.aud,
+        exp: claims.exp,
+        email: claims.email,
+        name: claims.name,
+        preferred_username: claims.preferred_username,
+        given_name: claims.given_name,
+        family_name: claims.family_name,
+        groups: claims.groups,
+      },
+      tokenType: token.token_type ?? 'Bearer',
+    };
+    grant.metadata = JSON.stringify(summary);
+  }
+  if (typeof token.refresh_token === 'string' && token.refresh_token) grant.refreshToken = token.refresh_token;
+  if (typeof token.access_token === 'string' && token.access_token) grant.accessToken = token.access_token;
+  if (typeof token.expires_in === 'number' && Number.isFinite(token.expires_in)) grant.expiresIn = token.expires_in;
+  return grant;
+}
+
+/**
+ * Ask the provider to vouch for a signed-in user again: a refresh_token grant at
+ * the resolved tokenEndpoint, answering the new grant (a rotated refresh token
+ * when the provider rotates, a new access token, an id_token summary when sent).
+ * A refusal — a 400/401 whose error is invalid_grant or unauthorized_client —
+ * throws ProviderGrantRefused, which ends the session; any other failure (the
+ * provider unreachable, a 5xx, an unreadable answer) throws a transient
+ * WaironError, which does not. Never logs a token or the client secret.
+ */
+export async function refreshGrant(
+  config: IdentityProviderConfig,
+  endpoints: ProviderEndpoints,
+  refreshToken: string,
+): Promise<ProviderGrant> {
+  const clientId = requireClientId(config);
+  const clientSecret = resolveClientSecret(config);
+
+  const form = new URLSearchParams();
+  form.set('grant_type', 'refresh_token');
+  form.set('refresh_token', refreshToken);
+  form.set('client_id', clientId);
+  form.set('client_secret', clientSecret);
+
+  let res: Awaited<ReturnType<typeof fetch>>;
+  try {
+    res = await http.request(endpoints.tokenEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: form.toString(),
+    });
+  } catch {
+    throw new WaironError(`Token refresh with identity provider '${config.id}' failed: network error.`);
+  }
+
+  if (!res.ok) {
+    if (res.status === 400 || res.status === 401) {
+      let error: unknown;
+      try {
+        error = ((await res.json()) as { error?: unknown } | null)?.error;
+      } catch {
+        error = undefined;
+      }
+      if (error === 'invalid_grant' || error === 'unauthorized_client') {
+        throw new ProviderGrantRefused(`Identity provider '${config.id}' no longer vouches for this session.`);
+      }
+    }
+    throw new WaironError(
+      `Token refresh with identity provider '${config.id}' failed: provider returned HTTP ${res.status}.`,
+    );
+  }
+
+  let token: ProviderTokenResponse;
+  try {
+    token = (await res.json()) as ProviderTokenResponse;
+  } catch {
+    throw new WaironError(`Token refresh with identity provider '${config.id}' returned an unreadable response.`);
+  }
+  if (!token || typeof token !== 'object' || (!token.access_token && !token.id_token)) {
+    throw new WaironError(`Token refresh with identity provider '${config.id}' returned no token.`);
+  }
+  try {
+    return grantFromToken(token);
+  } catch {
+    throw new WaironError(`Token refresh with identity provider '${config.id}' returned an unreadable id_token.`);
+  }
+}
+
+/**
+ * Complete a verified subject's display name and email from the provider's
+ * userinfo endpoint with the grant's access token, for a provider whose id_token
+ * leaves them out. The answer counts only when its `sub` equals the subject's
+ * external id; otherwise, and when there is no userinfo endpoint or the call
+ * fails, the subject is answered unchanged. A name or email the subject already
+ * carries wins. Never logs the access token.
+ */
+export async function readProfile(
+  config: IdentityProviderConfig,
+  endpoints: ProviderEndpoints,
+  accessToken: string,
+  subject: PrincipalSubject,
+): Promise<PrincipalSubject> {
+  void config; // the contract names the provider; the userinfo endpoint is already resolved
+  if ((subject.displayName && subject.email) || !endpoints.userinfoEndpoint) return subject;
+  let info: (IdTokenClaims & { sub?: string }) | null;
+  try {
+    const res = await http.request(endpoints.userinfoEndpoint, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+    });
+    if (!res.ok) return subject;
+    info = (await res.json()) as IdTokenClaims | null;
+  } catch {
+    return subject;
+  }
+  if (!info || typeof info !== 'object' || !subject.externalSubject || info.sub !== subject.externalSubject) {
+    return subject;
+  }
+  const email = typeof info.email === 'string' ? info.email.trim() : '';
+  const displayName = claimsDisplayName(info);
+  return {
+    ...subject,
+    displayName: subject.displayName || displayName,
+    email: subject.email || email || undefined,
   };
-  // Only the redacted summary crosses this boundary — raw access/refresh tokens
-  // are discarded (the id_token is the signed identity assertion, not a bearer).
-  return JSON.stringify(summary);
 }
 
 // ── id_token signature verification ──────────────────────────────────────────

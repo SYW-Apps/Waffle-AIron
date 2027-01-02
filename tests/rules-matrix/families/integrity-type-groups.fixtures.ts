@@ -1,5 +1,5 @@
 /**
- * Type groups as a tree — src/core/rules/integrity/type-groups.ts.
+ * Groups as a tree of reasoned namespaces — src/core/rules/integrity/groups.ts.
  *
  * Documented intents pinned here (the rule's description):
  *  - TYPE_GROUP_UNKNOWN (error): a type names a group no group spec declares.
@@ -11,7 +11,12 @@
  *  - TYPE_GROUP_MISPLACED (warning): a group file outside its parent's folder,
  *    or a type file outside its group's folder; `wairon doctor --fix` moves it.
  *
- * The shape is a shared-contracts library: a few nested groups
+ *  - GROUP_UNKNOWN (error): a component or subsystem names a group no spec declares.
+ *  - GROUP_HOLDS_MISMATCH (error): a member sits in a group holding another kind.
+ *  - GROUP_UNREASONED (warning): a group without a stated intent and responsibility.
+ *  - GROUP_MISPLACED (warning): a component file outside its group's folder.
+ *
+ * The first shape is a shared-contracts library: a few nested groups
  * (platform > runtime > vm) over many root-level types, no subsystem. Every
  * group and grouped type is written raw under .wai/specs/types, where the
  * loader finds it, so the folders say exactly what the scenario says.
@@ -46,6 +51,35 @@ function typeDoc(id: string, group?: string): string {
 }
 
 const TYPES = '.wai/specs/types';
+const COMPONENTS = '.wai/specs/components';
+
+/** One group of components of the ledger-core subsystem, with its reasoning stated in full. */
+function componentGroupDoc(id: string): string {
+  return groupDoc(id, {
+    holds: 'components',
+    subsystem: 'ledger-core',
+    intent: "'Posting components belong apart from the reporting ones because they change when the booking rules change.'",
+    responsibility: "'Holds the components that turn a payment into balanced ledger entries, and nothing that only reads them.'",
+  });
+}
+
+/** One component document of the ledger-core subsystem, in a group when it names one. */
+function componentDoc(id: string, subsystem: string, group?: string): string {
+  return [
+    'schemaVersion: 1.0.0',
+    `id: ${id}`,
+    `name: ${id}`,
+    'description: The orchestrator that posts a payment to the ledger.',
+    'componentType: Orchestrator',
+    `subsystem: ${subsystem}`,
+    ...(group ? [`group: ${group}`] : []),
+    'dependsOn: []',
+    'owns: []',
+    `createdAt: ${STAMP}`,
+    `updatedAt: ${STAMP}`,
+    '',
+  ].join('\n');
+}
 
 /** The sound platform > runtime > vm tree with a type in the innermost group, every file where its chain names it. */
 function soundFiles(): Record<string, string> {
@@ -180,5 +214,102 @@ export default [
     reason: 'Every group folder sits inside its parent folder and every grouped type beside its group index.',
     scenario: 'The platform > runtime > vm folders mirror the parent chain and the heap-snapshot type sits beside the vm group index.',
     tree: tree(soundFiles()),
+  }),
+
+  // ---- GROUP_UNKNOWN / GROUP_HOLDS_MISMATCH / GROUP_UNREASONED / GROUP_MISPLACED ----
+  // The shape: a payments system with a ledger-core subsystem whose components sit in a "posting" group.
+  defineRuleFixture({
+    code: 'GROUP_UNKNOWN',
+    severity: 'error',
+    anchoredTo: 'posting-orchestrator',
+    expectFire: true,
+    scenario: 'The posting-orchestrator component names the group "postings", a typo of the posting group no group spec declares.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'postings' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_UNKNOWN',
+    expectFire: false,
+    reason: 'The group the component names is declared and holds components of its subsystem.',
+    scenario: 'The posting-orchestrator component names the posting group, declared for components of the ledger-core subsystem.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'posting' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_HOLDS_MISMATCH',
+    severity: 'error',
+    anchoredTo: 'posting-orchestrator',
+    expectFire: true,
+    scenario: 'The posting-orchestrator component sits in the "money" group, which holds types, not components.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'money' }],
+      files: { [`${TYPES}/money/.index.yaml`]: groupDoc('money') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_HOLDS_MISMATCH',
+    expectFire: false,
+    reason: 'The component sits in a group that holds components, homed in its own subsystem.',
+    scenario: 'The posting-orchestrator component sits in the posting group, which holds components of ledger-core.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'posting' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_UNREASONED',
+    severity: 'warning',
+    anchoredTo: 'posting',
+    expectFire: true,
+    scenario: 'The posting group of ledger components was created with a one-word intent and no responsibility, so no reader can tell why it exists.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'posting' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: groupDoc('posting', { holds: 'components', subsystem: 'ledger-core', intent: 'posting' }) },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_UNREASONED',
+    expectFire: false,
+    reason: 'Both the intent and the responsibility are stated in full sentences.',
+    scenario: 'The posting group states why posting components belong apart and what the group holds together.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'posting' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_MISPLACED',
+    severity: 'warning',
+    anchoredTo: 'posting-orchestrator',
+    expectFire: true,
+    scenario: 'The posting-orchestrator component names the posting group but its file was left at the top of the components folder.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      components: [{ id: 'posting-orchestrator', group: 'posting' }],
+      files: { [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting') },
+    },
+  }),
+  defineRuleFixture({
+    code: 'GROUP_MISPLACED',
+    expectFire: false,
+    reason: 'The component file sits beside the index of its group.',
+    scenario: 'The posting-orchestrator component file sits in the posting folder beside the group index.',
+    tree: {
+      subsystems: [{ id: 'ledger-core' }],
+      files: {
+        [`${COMPONENTS}/posting/.index.yaml`]: componentGroupDoc('posting'),
+        [`${COMPONENTS}/posting/posting-orchestrator.yaml`]: componentDoc('posting-orchestrator', 'ledger-core', 'posting'),
+      },
+    },
   }),
 ];

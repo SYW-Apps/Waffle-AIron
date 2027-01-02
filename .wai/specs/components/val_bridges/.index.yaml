@@ -1,0 +1,17 @@
+kind: group
+id: val_bridges
+name: Bridges to sibling subsystems
+description: >-
+  The client adapters through which the validator reaches sdd_core's and the surface-exchange
+  subsystem's published portals.
+holds: components
+intent: >-
+  Each hop from the validator into a sibling subsystem's published portal goes through one of these
+  adapters, and the gates, the code model, the lookups and the memo all use them, so they belong to
+  no one of those; the shared sdd_io adapters are reached directly and are not these.
+responsibility: >-
+  Crossing from the validator into sdd_core and the surface-exchange subsystem through their
+  published portals, one client adapter each, so each such boundary has one place to change.
+subsystem: sdd_validator
+createdAt: '2026-12-22T02:01:25.489Z'
+updatedAt: '2026-12-22T02:07:28.985Z'

@@ -1,0 +1,58 @@
+id: iinput_recorder
+name: Input Recorder Interface
+description: Writes of the project's inputs at the bound root.
+component: input_recorder
+methods:
+  - name: saveLock
+    description: Replace the inputs lock.
+    signature: 'saveLock(lock: InputsLock): void'
+    returns: void
+    params:
+      - name: lock
+        type: InputsLock
+    effect: write
+  - name: savePin
+    description: Replace the pinned snapshot file of an alias.
+    signature: 'savePin(alias: string, snapshot: SurfaceSnapshot): void'
+    returns: void
+    params:
+      - name: alias
+        type: string
+      - name: snapshot
+        type: SurfaceSnapshot
+    effect: write
+  - name: removePin
+    description: Remove the pinned snapshot file of an alias; whether one existed.
+    signature: 'removePin(alias: string): bool'
+    returns: bool
+    params:
+      - name: alias
+        type: string
+    effect: write
+  - name: saveExcerpt
+    description: Replace a part's pinned parent excerpt.
+    signature: 'saveExcerpt(excerpt: ParentExcerpt): void'
+    returns: void
+    params:
+      - name: excerpt
+        type: ParentExcerpt
+    effect: write
+  - name: saveForeignSurface
+    description: Upsert an imported foreign surface snapshot; its stored file name.
+    signature: 'saveForeignSurface(snapshot: SurfaceSnapshot): string'
+    returns: string
+    params:
+      - name: snapshot
+        type: SurfaceSnapshot
+    effect: write
+  - name: removeForeignSurface
+    description: Delete a producing project's imported foreign surface; whether one existed.
+    signature: 'removeForeignSurface(projectName: string): bool'
+    returns: bool
+    params:
+      - name: projectName
+        type: string
+    effect: write
+status: complete
+createdAt: '2026-12-17T21:34:28.821Z'
+updatedAt: '2026-12-17T21:46:37.289Z'

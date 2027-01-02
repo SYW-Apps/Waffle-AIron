@@ -120,4 +120,20 @@ describe('sdd_update_rules, sdd_carry_findings and sdd_configure_project', () =>
     expect(configOf()).toMatchObject({ name: 'courier-tracking', description: 'Parcel tracking.', composition: { requireApprovedMembers: true } });
     expect(await refusal('sdd_configure_project', { executionTier: 'turbo' })).toMatch(/execution\.tier/);
   }, 60_000);
+
+  it('sdd_update_member sets and clears a member\'s description, outside the approval', async () => {
+    const raw0 = fs.readFileSync(path.join(projDir, '.wai', 'project.yaml'), 'utf-8');
+    fs.writeFileSync(path.join(projDir, '.wai', 'project.yaml'), raw0.replace('targets: []', 'targets: []\nmembers:\n  depot: services/depot'));
+    expect(await refusal('sdd_update_member', { alias: 'nowhere', description: 'x' })).toMatch(/declares no such alias/);
+    const dry = await call('sdd_update_member', { alias: 'depot', description: 'Stores parcels.', dryRun: true });
+    expect(dry.structuredContent).toMatchObject({ alias: 'depot', after: 'Stores parcels.', written: false });
+    expect(configOf().members.depot).toBe('services/depot');
+    const text = 'Stores parcels.\n\nSecond paragraph.';
+    const set = await call('sdd_update_member', { alias: 'depot', description: text });
+    expect(set.structuredContent).toMatchObject({ written: true, approvalMoves: [] });
+    expect(set.content[0].text).toMatch(/outside every approval/);
+    expect(configOf().members.depot).toEqual({ source: 'services/depot', description: text });
+    await call('sdd_update_member', { alias: 'depot', description: '' });
+    expect(configOf().members.depot).toBe('services/depot');
+  }, 60_000);
 });

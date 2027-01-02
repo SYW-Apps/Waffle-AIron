@@ -904,6 +904,31 @@ describe('same-named functions in one file are judged as the bodies they are', (
     } finally { proj.cleanup(); }
   });
 
+  it('reads a body several components realize as the caller\'s own, whatever order the specs load in', () => {
+    // One module function realizes the caller's own `refresh` AND another component's
+    // `invalidate`: a call to it is the caller's own body, so no boundary is crossed —
+    // and the answer must not flip with which spec loads first (a group move reorders them).
+    for (const registry of ['aaa-registry', 'zzz-registry']) {
+      const proj = createTempProject();
+      proj.component('loader-a', 'Orchestrator', `dependsOn: [${registry}]`);
+      proj.contract('loader-a', ['saveThing', 'refresh']);
+      proj.component(registry, 'Registry');
+      proj.contract(registry, ['invalidate']);
+      proj.impl(registry, 'sourcePath: src/specs.ts\nmethods:\n  - name: invalidate\n    symbol: registryInvalidate\n    detail: intent\n    intent: Drops every cached entry so the next read goes back to the files; never fails.');
+      proj.impl('loader-a', ['sourcePath: src/specs.ts', 'methods:',
+        '  - name: saveThing', '    narrative:', LOCAL_STEP,
+        '  - name: refresh', '    symbol: registryInvalidate', '    detail: intent', '    intent: Drops the cache so the next read sees the files; never fails.'].join('\n'));
+      proj.source('src/specs.ts', [
+        'export function registryInvalidate(): void {}',
+        'export function saveThing(): void { registryInvalidate(); }',
+      ].join('\n'));
+      proj.activate();
+      try {
+        expect(byCode(validateProject(), 'UNDECLARED_COLOCATED_CALL'), registry).toHaveLength(0);
+      } finally { proj.cleanup(); }
+    }
+  });
+
   it('still accuses the facade when it makes the colocated call itself', () => {
     const proj = facadeProject([LOCAL_STEP], [
       'export function registryInvalidate(): void {}',

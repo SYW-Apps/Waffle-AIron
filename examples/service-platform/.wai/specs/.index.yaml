@@ -1,0 +1,11 @@
+schemaVersion: 1.0.0
+name: ParcelDispatch
+vision: Book carrier pickups for parcels on the day a shop asks for, replayably, with every platform need behind a port.
+targetLanguage: typescript
+boundaries:
+  - name: carrier-api
+    description: The carrier's pickup booking API, reached by the carrier client with an API key read through the secrets port.
+globalRequirements:
+  - Logic never reads the clock or randomness directly; it depends on the clock port or takes the value as a parameter.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

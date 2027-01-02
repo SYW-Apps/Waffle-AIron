@@ -1,0 +1,19 @@
+kind: value-object
+id: transfer_link_taken
+name: TransferLinkTaken
+description: >-
+  A link taken out of the store for redemption: its record, and for a download the archive kept with
+  it.
+subsystem: sdd_host
+fields:
+  - name: record
+    type: transfer_link_record
+    optional: false
+  - name: archive
+    type: bytes
+    description: 'download only: the archive kept when the link was issued'
+    optional: true
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T18:35:19.025Z'
+updatedAt: '2026-12-14T18:35:19.391Z'

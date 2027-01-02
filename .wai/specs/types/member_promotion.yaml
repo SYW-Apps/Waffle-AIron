@@ -1,0 +1,150 @@
+kind: value-object
+id: member_promotion
+name: MemberPromotion
+description: >-
+  What a family root's promotion does with one project member below it, at any depth (the whole
+  family below the promoted root moves with it): the member moved into the stage (its stage store's
+  promotion and its own consumer impact), left as it is because its stage already holds the release
+  key its parent's version records for it, verified only because its stages are git branches of its
+  own repository (promoted there first), travelling with a parent so verified, or why it refuses the
+  whole promotion. Matched by release key: the version the member's stage below holds must carry the
+  key its parent's version records for its project id. `wairon stage check` answers the same shape
+  for each member it verifies at the checked commit (verified or refusing). The walk-internal fields
+  (root, repository, folder: disk paths of the gate's walk; asked) are handed from a parent's entry
+  to its members and to write only: promote and check take them out of every entry they answer, so
+  no answer to a caller (CLI, MCP, hosted) carries a disk path of the walk.
+subsystem: sdd_core
+fields:
+  - name: alias
+    type: string
+    description: >-
+      The alias of the declaration this entry is for, in its parent's `members`: entries exist only
+      for declarations. For a declaration that cannot be opened, the alias alone, with no projectId
+      (none is guessed). A project id no declaration stands for (recorded but no longer declared,
+      authorized but no longer in the family, or not accounted for by the readable members) never
+      gets an entry: it is named in a refusal's text, the root's (FamilyJudgement.refusal) or a
+      deeper parent's own entry's
+    optional: false
+  - name: projectId
+    type: string
+    description: The member's effective project id, when it has one
+    optional: true
+  - name: key
+    type: string
+    description: >-
+      The id of the release key its parent's version records for its project id
+      (ReleaseKey.members); absent when it records none, which refuses
+    optional: true
+  - name: promotion
+    type: StagePromotion
+    description: >-
+      The member's stage store promotion, as a dry run or written (held when its stage already holds
+      the key); absent for a member verified on its git branches or refused before its store was
+      asked
+    optional: true
+  - name: impact
+    type: StageImpact
+    description: >-
+      The consumer impact of the member's key at the stage, judged against its own consumers; absent
+      when it was refused before, its stage already holds the key, or it is verified only
+    optional: true
+  - name: verified
+    type: bool
+    description: >-
+      True for a member whose stages are git branches of its own repository: the root never moves it
+      and only verified that its stage already holds the recorded key; true too for a member
+      travelling with such a parent (contained in it, or a `../` member in its repository); at a
+      stage check, true for every member verified at the stage (a member in its parent's repository,
+      contained or `../`, verified at the checked commit: its lock holding there with the recorded
+      key)
+    optional: true
+  - name: refusal
+    type: string
+    description: >-
+      Why this member refuses the family's promotion (or fails the stage check), naming the fix for
+      where its version comes from: no key recorded, or from dev not releasable (lock it at its own
+      root, re-lock its parent and every project above it, then promote from dev); no such stage in
+      its ladder; its stage below holding another version than recorded (promote it there first);
+      its version recording other project members than it now declares (moved up or put back: the
+      family changed since that version, promote from dev; from dev: lock its members and it,
+      re-lock its parent and every project above, promote from dev); a git member, or a `../` member
+      in a repository of its own, whose stage does not hold the recorded key (promote it in its own
+      repository first), is not checked out beside its parent, whose stage branch could not be read
+      (could not read <alias>'s stage branch), or that could not be compared offline; a declaration
+      that cannot be opened (keyed by its alias: not present in this checkout, refused or skipped by
+      the loader with its reason, or cannot be read, naming why), which refuses its parent's family
+      as members unreadable without a family-changed comparison, its text also naming each recorded
+      project id the parent's readable members do not account for; a project several parents record
+      different keys for; a project the caller was not authorized for; at a stage check, a member in
+      its parent's repository (contained or `../`) whose ladder differs from the root's or whose
+      lock does not hold at the checked commit, and a hosted member, which a local check does not
+      read; or its store's refusal
+    optional: true
+  - name: parent
+    type: string
+    description: >-
+      The project id of the project that declares it; absent for a direct member of the promoted
+      root
+    optional: true
+  - name: members
+    type: map<string, string>
+    description: >-
+      The members of the release key its version carries (ReleaseKey.members): what its own project
+      members are matched by; absent when it is refused, or records none
+    optional: true
+  - name: verifiedBy
+    type: MemberVerification
+    description: >-
+      With verified: how it was verified (at the checked commit, on its own branches, or travelling
+      with its parent), which the members below it read from this entry when it is handed to them as
+      their parent's
+    optional: true
+  - name: repository
+    type: string
+    description: >-
+      Walk-internal, local runs only: with verified, the repository its verified version was read
+      from (the root's checkout at the checked commit, a `../` member's own repository, a git
+      source's mirror, or, travelling, its parent's); taken out of every answer promote and check
+      give
+    optional: true
+  - name: commit
+    type: string
+    description: >-
+      Local runs only: with verified, the commit it was verified at (the checked commit, its stage's
+      version commit, or, travelling, its parent's), which a member below it that travels with it
+      reads its own lock at
+    optional: true
+  - name: folder
+    type: string
+    description: >-
+      Walk-internal, local runs only: with verified, its root's folder in that repository (empty at
+      its root), which a member below it joins its declared path to; taken out of every answer
+      promote and check give
+    optional: true
+  - name: root
+    type: string
+    description: >-
+      Walk-internal: the member's own root as the walk opened it (the node's directory), set on
+      every entry the walk judged (moved, left, verified or travelling), which a member below it
+      reads its declaration in (its parent's root) and write binds to write its stage store; taken
+      out of every answer promote and check give
+    optional: true
+  - name: depth
+    type: int
+    description: >-
+      For a member whose dry run would write: its deepest occurrence in the family as family's walk
+      computed it and handed to member (a member several projects declare counts at the deepest),
+      which write orders the moves by, deepest first
+    optional: true
+  - name: asked
+    type: PromotionRequest
+    description: >-
+      For a member whose dry run would write: the request its stage store's dry run took (the root's
+      request with the member's own surface snapshot, or on a revert the number to put back), which
+      write writes as it is; promote takes it out of the outcome it answers (after write), so no
+      snapshot is returned
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T13:08:30.280Z'
+updatedAt: '2026-12-19T22:00:37.265Z'

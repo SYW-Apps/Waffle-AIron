@@ -1,0 +1,20 @@
+id: identity_portal
+name: Identity Portal
+description: >-
+  Draft control-plane HTTP entrypoint for hosted users, project grants, user-bound MCP/API tokens,
+  and admin-only audit queries. Kept separate from the completed admin_portal so the new
+  professional-use identity surface can evolve without invalidating existing admin workflows.
+subsystem: sdd_host
+group: host_identity
+componentType: Portal
+owns: []
+dependsOn:
+  - host_server
+  - identity_orchestrator
+transport: HTTP
+invokedBy:
+  kind: entry
+  caller: Clients served through the listener admin_portal under "/identity"
+status: complete
+createdAt: '2026-07-08T20:19:33.494Z'
+updatedAt: '2026-12-22T01:35:48.202Z'

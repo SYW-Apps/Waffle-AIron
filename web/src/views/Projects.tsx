@@ -17,6 +17,7 @@ import {
 import { UnitSelect } from '../components/UnitSelect';
 import { familyOrder, PackImpactSummary, type FamilyRow } from './ProjectOps';
 import type { GovernedProjectCreation, OrganizationUnitRecord, ProjectRecord } from '../types';
+import { lockAnswerText, type LockAnswer } from './reviewLogic';
 
 function statusTone(status: string): 'ok' | 'warn' | 'neutral' {
   if (status === 'ready') return 'ok';
@@ -126,10 +127,10 @@ export function Projects() {
   const [placing, setPlacing] = useState<ProjectRecord | null>(null);
 
   async function lock(id: string) {
-    const outcome = await post<{ status?: string }>('/web/projects/lock', { projectId: id });
-    toast.ok(outcome?.status === 'pending-approval'
-      ? `Approval requested for ${id}; someone with approval rights decides it`
-      : `Locked ${id}`);
+    // The lock carries out an approval made on the review page; it is refused, naming what is missing, until then.
+    const answer = await post<LockAnswer>('/web/projects/lock', { projectId: id });
+    // What the lock did: written, the record kept, or nothing to approve.
+    toast.ok(lockAnswerText(id, answer));
     projects.reload();
   }
   async function destroy(id: string) {
@@ -205,6 +206,9 @@ export function Projects() {
                     </Button>
                     <Button size="sm" onClick={() => nav(`/projects/${encodeURIComponent(p.id)}`)}>
                       Ops
+                    </Button>
+                    <Button size="sm" onClick={() => nav(`/projects/${encodeURIComponent(p.id)}/review`)} title="Review the design and approve it, then lock">
+                      Review
                     </Button>
                     <AsyncButton size="sm" action={() => lock(p.id)} onError={toast.bad}>
                       Lock

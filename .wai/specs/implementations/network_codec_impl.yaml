@@ -42,7 +42,6 @@ methods:
           allowed)
         type: return
         outcome: markdown document
-    detail: full
   - name: encodePolicy
     narrative:
       - stepNumber: 1
@@ -89,7 +88,6 @@ methods:
           refused
         type: return
         outcome: kubernetes-network-policy document
-    detail: full
 status: complete
 createdAt: '2026-10-06T13:12:03.794Z'
-updatedAt: '2026-10-07T06:19:45.634Z'
+updatedAt: '2026-12-07T18:27:46.490Z'

@@ -23,8 +23,16 @@ fields:
     type: bool
     description: Whether formatVersion and minWaironVersion are compatible with the running wairon
     optional: false
+  - name: rootsWithFiles
+    type: list<string>
+    description: >-
+      The manifest's roots the archive carries .wai file entries for, read from the entry listing
+      without inflating anything. A root the manifest lists with none (its .wai held only
+      machine-local or derived files) takes no part in an import: the stage does not judge it and
+      the commit does not move it
+    optional: false
 methods: []
 componentClass: tree_codec
 sourcePath: sdk/src/types.ts
 createdAt: '2026-08-12T17:18:20.118Z'
-updatedAt: '2026-10-07T06:28:18.696Z'
+updatedAt: '2026-12-12T14:19:02.492Z'

@@ -1,0 +1,138 @@
+id: iapproval_store
+name: Approval Store Interface
+description: >-
+  Private store contract for redacted hosted approval requests: read-through file I/O over
+  approvals.json. Every read parses the file fresh; there is no bare write - every change is an
+  update that reads the set and persists the replacement under the file's write lock, so a writer in
+  another process is never lost.
+component: approval_store
+methods:
+  - name: load
+    description: >-
+      Read the persisted approval-request set fresh from approvals.json under the server data root
+      (no in-memory copy). A missing file yields an empty set; an unreadable file or structurally
+      invalid JSON fails with a storage error naming the path.
+    signature: 'load(): list<ApprovalRequest>'
+    returns: list<ApprovalRequest>
+    params: []
+  - name: update
+    description: >-
+      Read the approval-request set fresh and persist what the change makes of it, holding
+      approvals.json's write lock (file_write_lock) across both, so a writer in another process that
+      reads and writes the same file in between is never lost; a change that throws writes nothing;
+      a file that exists but cannot be read or parsed throws, so a change is never applied to a set
+      read as empty. Answers the set written.
+    signature: 'update(change: (requests: ApprovalRequest[]) => ApprovalRequest[]): ApprovalRequest[]'
+    returns: list<ApprovalRequest>
+    effect: write
+  - name: create
+    description: >-
+      Persist a new approval request with status pending, stamping its id, createdAt, and pending
+      status via write-temp-then-rename.
+    signature: 'create(request: ApprovalRequest): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: request
+        type: ApprovalRequest
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iapproval_registry.create
+  - name: decide
+    description: >-
+      Record an approval or denial decision on a pending, unexpired request, stamping decidedBy,
+      decidedAt, and decisionReason and setting the approved or denied status. Rejects a request
+      that is not pending or already expired. Authorization, including the self-approval check, is
+      enforced by the orchestrator, not here.
+    signature: 'decide(decision: ApprovalDecision): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: decision
+        type: ApprovalDecision
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iapproval_registry.decide
+  - name: markCompleted
+    description: >-
+      Transition an approved request to completed after its privileged workflow has executed
+      successfully; only an approved request may become completed. When the workflow reports what it
+      changed (an executed project:init's executionSummary), the summary is stored on the completed
+      request in the same write.
+    signature: 'markCompleted(id: string, executionSummary?: string): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: id
+        type: string
+      - name: executionSummary
+        type: string
+        description: >-
+          What the executed workflow changed, recorded on the completed request (a project:init's
+          applied packs and governing profile)
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iapproval_registry.markCompleted
+  - name: expirePending
+    description: >-
+      Flip every pending request whose expiresAt is at or before the supplied now-timestamp to
+      expired and return the number expired.
+    signature: 'expirePending(now: string): int'
+    returns: int
+    params:
+      - name: now
+        type: string
+    effect: write
+    previousNames:
+      - iapproval_registry.expirePending
+  - name: withdraw
+    description: >-
+      Transition a request that is PENDING at the moment of the write to cancelled, recording the
+      supplied summary as its executionSummary in the same write: the requester's withdrawal. Any
+      other status (approved, denied, completed, expired, cancelled) is refused as a validation
+      error naming it, and an absent id is a not-found error. The status check runs on the set read
+      under the store lock, so a concurrent decide cannot interleave: either the withdrawal wins and
+      the decision is then refused as not pending, or the decision wins and the withdrawal is
+      refused. Who may withdraw is the orchestrator's check, not the registry's. A withdrawn request
+      is final: it is never decided or executed, and the requester asks again.
+    signature: 'withdraw(id: string, summary: string): ApprovalRequest'
+    returns: ApprovalRequest
+    params:
+      - name: id
+        type: string
+      - name: summary
+        type: string
+        description: Why the request was withdrawn, recorded on it as its executionSummary
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iapproval_registry.withdraw
+lint:
+  allow:
+    - code: UNUSED_METHOD
+      at: load
+      reason: >-
+        The read-through store's hydration is called by the repository FACADE, not by a member:
+        every exported facade function in src/server/approvals.ts constructs the store, calls
+        load(), and only then forwards to the registry or index. A Repository facade narrative is
+        held to a single call step (FACADE_FORWARDING), so that hydration call has nowhere to live
+        in the model and load has no modelled caller. Modelling the hydration as a facade method of
+        its own that forwards to the read-back (or letting the facade doctrine carry a
+        hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
+        would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references approval_store.load: 0 design refs; only a syntactic code import
+          (projectlifecycle.ts)
+        - >-
+          code: src/server/approvals.ts:334 and :347 (getApprovalRequestById, listApprovalRequests)
+          do new ApprovalStore(dataDir); store.load(); return new ApprovalIndex(store)... - the
+          facade function calls load() then forwards to the index
+status: complete
+createdAt: '2026-07-09T19:30:32.368Z'
+updatedAt: '2026-12-23T21:50:49.223Z'

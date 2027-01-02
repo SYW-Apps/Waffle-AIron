@@ -1,0 +1,51 @@
+id: input_recorder_impl
+name: Input Recorder Implementation
+description: Each write forwards to the data facade that holds it.
+contract: iinput_recorder
+sourcePath: src/core/input-recorder.ts
+methods:
+  - name: saveLock
+    narrative:
+      - stepNumber: 1
+        description: Write the inputs lock
+        type: call
+        targetComponent: externals_repository
+        targetMethod: saveLock
+  - name: savePin
+    narrative:
+      - stepNumber: 1
+        description: Write the alias's snapshot file
+        type: call
+        targetComponent: externals_repository
+        targetMethod: saveSnapshot
+  - name: removePin
+    narrative:
+      - stepNumber: 1
+        description: Remove the alias's snapshot file
+        type: call
+        targetComponent: externals_repository
+        targetMethod: removeSnapshot
+  - name: saveExcerpt
+    narrative:
+      - stepNumber: 1
+        description: Write the parent excerpt
+        type: call
+        targetComponent: externals_repository
+        targetMethod: saveExcerpt
+  - name: saveForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Write the foreign surface snapshot
+        type: call
+        targetComponent: surface_repository
+        targetMethod: saveSnapshot
+  - name: removeForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Remove the foreign surface snapshot
+        type: call
+        targetComponent: surface_repository
+        targetMethod: removeSnapshot
+status: complete
+createdAt: '2026-12-17T21:34:42.556Z'
+updatedAt: '2026-12-17T21:46:38.674Z'

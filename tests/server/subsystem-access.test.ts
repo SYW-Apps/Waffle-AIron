@@ -440,7 +440,7 @@ describe('the permission admin plane at a subsystem scope', () => {
 
   it('refuses any capability other than project:write, refuses approval, and refuses a malformed scope id', () => {
     user('u-x');
-    for (const capability of ['project:read', 'project:admin', 'project:create', 'approval:decide', 'share:create']) {
+    for (const capability of ['project:read', 'project:admin', 'project:create', 'approval:decide', 'share:create', 'stage:promote']) {
       expect(() => setAssignment(cfg, MASTER, at(capability, 'yes'))).toThrow(/a subsystem scope carries only project:write/);
     }
     expect(() => setAssignment(cfg, MASTER, at('project:write', 'approval'))).toThrow(/only project:write, yes or no/);
@@ -553,7 +553,7 @@ describe('a key minted without write is read-only, whatever its owner may do', (
     const principal = authenticate(dataDir, readOnlyKey());
     expect(principal.keyReadOnly).toBe(true);
     expect(authorize(dataDir, principal, 'project:read', 'project', 'platform').value).toBe('yes');
-    for (const capability of ['project:write', 'project:admin', 'approval:decide', 'share:create'] as const) {
+    for (const capability of ['project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'] as const) {
       expect(authorize(dataDir, principal, capability, 'project', 'platform')).toEqual({ value: 'no', source: 'key-read-only' });
     }
     expect(authorize(dataDir, principal, 'project:write', 'subsystem', 'platform/payments')).toEqual({ value: 'no', source: 'key-read-only' });

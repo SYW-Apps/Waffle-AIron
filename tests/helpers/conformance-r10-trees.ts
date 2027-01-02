@@ -149,7 +149,7 @@ export function checkInTree(o: CheckInOptions): FixtureTree {
     implementations: [{
       id: 'checkin_portal_impl', contract: 'icheckin_portal', sourcePath: 'src/checkin-portal.ts',
       injectedParams: o.injectedParams ?? ['authorization'],
-      methods: [{ name: 'checkIn', detail: 'intent', intent: 'Performs its one thing; failures surface as thrown errors.' }],
+      methods: [{ name: 'checkIn', intent: 'Performs its one thing; failures surface as thrown errors.' }],
     }],
     files: {
       '.wai/project.yaml': projectYaml('habitly'),

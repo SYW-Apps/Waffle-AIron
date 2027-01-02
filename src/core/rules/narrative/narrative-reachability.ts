@@ -21,7 +21,7 @@ export const narrativeReachabilityRule: SddRule = {
   description:
     'Every step of an L5 narrative must be reachable from the first step following fall-through and jumps, and the loop/try/parallel regions it declares must nest or stay disjoint — interleaved regions map onto no structured code. Judged over the step graph, and only for a narrative whose step configuration is sound (narrative-step-config reports the rest).',
   codes: [
-    { code: 'UNREACHABLE_STEP', defaultSeverity: 'warning', summary: 'Step not reachable from the first step following fall-through and jumps' },
+    { code: 'UNREACHABLE_STEP', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Step not reachable from the first step following fall-through and jumps' },
     { code: 'REGION_OVERLAP', defaultSeverity: 'error', summary: 'loop/try regions interleave — regions must nest or be disjoint to map onto structured code' },
   ],
   check(ctx) {

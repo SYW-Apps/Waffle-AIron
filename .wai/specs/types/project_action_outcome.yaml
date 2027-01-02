@@ -2,10 +2,12 @@ kind: value-object
 id: project_action_outcome
 name: ProjectActionOutcome
 description: >-
-  The standardized result of a project lifecycle action (initialize/lock). Execute-primary: when the
-  caller is authorized the action runs and status is 'completed' with the natural result; when the
-  caller's effective permission is 'approval' the action is not run and status is 'pending-approval'
-  carrying the created request. A 'no' permission never returns this — it raises Forbidden.
+  The standardized result of a project lifecycle action (initialize/clone/lock). Execute-primary:
+  when the caller is authorized the action runs and status is 'completed' with the natural result;
+  when the caller's effective permission for an initialization or a clone is 'approval' the action
+  is not run and status is 'pending-approval' carrying the created request. A lock is never pending:
+  it completes, or it is refused naming what is missing. A 'no' permission never returns this — it
+  raises Forbidden.
 subsystem: sdd_host
 fields:
   - name: status
@@ -19,16 +21,20 @@ fields:
   - name: summary
     type: string
     description: >-
-      Human-readable outcome (for completed, the result detail; for pending-approval, that a request
-      was submitted).
+      Human-readable outcome (for completed, the result detail; for pending-approval, that an init
+      or a clone request was submitted).
     optional: false
   - name: approval
     type: ApprovalRequest
-    description: The pending approval request, present only when status is 'pending-approval'.
+    description: >-
+      The pending approval request, present only when status is 'pending-approval' (a project:init
+      or a project:clone).
     optional: true
   - name: lock
     type: LockRecord
-    description: The lock record, present when a project:lock completed.
+    description: >-
+      The lock record of a project:lock that completed with one: the one written, or the one kept
+      (kept). Absent when the lock found nothing to approve (nothingToApprove)
     optional: true
   - name: creation
     type: GovernedProjectCreation
@@ -37,7 +43,26 @@ fields:
       and of the governing-profile step the init applied, so a caller sees what the unattended
       policy write changed. Absent for a pending approval and for every other action.
     optional: true
+  - name: clone
+    type: hosted_clone_result
+    description: >-
+      A project:clone executed in this call only: the new record, the plan applied and the packs the
+      policy installed. Absent for a pending approval and for every other action.
+    optional: true
+  - name: kept
+    type: bool
+    description: >-
+      A project:lock that kept the record on file, nothing written: the record already certified the
+      design and is published, and either it already names the approver this lock would record (the
+      same approval) or it stands as its own approval while the settings are not satisfied
+    optional: true
+  - name: nothingToApprove
+    type: bool
+    description: >-
+      A project:lock of a tree holding the L0 and nothing below it, never approved: there was
+      nothing to approve and nothing was written (no lock record)
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-10-04T23:40:20.475Z'
+updatedAt: '2026-12-25T09:52:36.565Z'

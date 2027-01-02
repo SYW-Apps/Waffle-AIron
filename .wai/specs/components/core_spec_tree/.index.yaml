@@ -1,0 +1,18 @@
+kind: group
+id: core_spec_tree
+name: Spec repository
+description: >-
+  The spec tree itself: loading (from the work tree or a git source), indexing, writing and hashing
+  the specs, the core orchestrator over them, their published read and write faces, and the views
+  derived straight from the tree.
+holds: components
+intent: >-
+  Everything else in wairon reads or writes the spec tree through this repository; its files,
+  indexes, export tables and write faces are the product's state boundary and change together.
+responsibility: >-
+  Holding the spec tree: its files and the git sources parts are read from, the index, export index
+  and registry over them, the core orchestrator, the raw and mechanical write portals, the published
+  reads, the content identity, and the derived signature, status and project-graph views.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:20.067Z'
+updatedAt: '2026-12-22T02:01:20.898Z'

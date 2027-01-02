@@ -1,0 +1,203 @@
+id: ihosted_lock
+name: Hosted Lock Interface
+description: >-
+  Contract of the hosted lock workflow: the lock itself, the build inputs it refreshes first, and
+  the read-only checks the lock is made with. Every method is pre-authorized: its callers
+  (project_lifecycle_orchestrator, which authenticates the caller and requires the approval the
+  project's settings ask for first) authenticate and authorize first, and nothing here does. Never
+  exposed on any portal.
+component: hosted_lock
+methods:
+  - name: execute
+    description: >-
+      Lock the project's OWN record, holding its tree write lock throughout: the project's lock,
+      promotion, prune and spec writes run one at a time, so a promotion never reads a lock record
+      and an inputs lock half written. The lock itself is certify's: the owed build inputs refreshed
+      first, the approval identity captured before validation and confirmed before the record is
+      written, `expected` honoured, the design half gating, a format-4 record naming the approver
+      and the agent's label as lockedVia, composition.requireApprovedMembers honoured, and the
+      project's own .wai/ published through its family repository. It answers a HostedLockOutcome:
+      the persisted record, the pin outcomes of the refresh (a refused one included) and the input
+      debts that remain. Nothing is ever written below the bound project.
+    signature: >-
+      execute(projectId: string, approver: ApproverIdentity, expected?: string, via?: string):
+      HostedLockOutcome
+    returns: HostedLockOutcome
+    params:
+      - name: projectId
+        type: string
+      - name: approver
+        type: ApproverIdentity
+        description: >-
+          Who approved, as requireApproval answered it: the human approver locking themselves, or
+          the human whose approval of exactly this design the readiness read (source hosted),
+          whatever the approver setting, or else the agent's own label (source agent) under approver
+          agent, or the instance master credential when no subject was resolved. Recorded as the
+          record's lockedBy. Pre-authorized callers resolve it; nothing here re-authenticates.
+      - name: expected
+        type: string
+        description: >-
+          The approval identity (`<algorithm>:<digest>`) the caller's readiness was read for; absent
+          for a lock not about a particular design.
+        optional: true
+      - name: via
+        type: string
+        description: >-
+          The label of the agent whose token ran the lock, recorded as the record's lockedVia;
+          absent when a human's own credential did.
+        optional: true
+    previousNames:
+      - iadmin_orchestrator.executeApprovedLock
+      - ihosted_lock.executeApprovedLock
+  - name: identity
+    description: >-
+      The approval identity (own design plus own policy) a lock of this project's own record would
+      certify NOW, rendered `<algorithm>:<digest>`. Read-only: no sync, no validation, no write.
+      project_lifecycle_orchestrator captures it to review, approve and lock the design as it
+      stands, so a review, an approval and the lock are bound to one identity.
+    signature: 'identity(projectId: string): string'
+    returns: string
+    params:
+      - name: projectId
+        type: string
+    guarantees:
+      - idempotent
+    previousNames:
+      - iadmin_orchestrator.gateIdentity
+      - ihosted_lock.gateIdentity
+  - name: assertApprovable
+    description: >-
+      Validate the tree of this project's own record the way an approved lock would (as-complete,
+      the design half), and refuse with a LockValidationError naming the error count and each
+      error's code when it has errors. Warnings and notices never refuse, matching the local `wairon
+      lock`. When the caller passes the approval identity its page's review showed, a design that
+      moved since is refused first (REVIEW_STATE_MOVED, a ReviewStateMovedError naming the identity
+      as it now stands): a lock the human runs from a review is of the design they saw. Read-only:
+      no sync, no lock record, no write. project_lifecycle_orchestrator calls it before it reads the
+      readiness, so a tree the lock would refuse is refused first with its errors named.
+    signature: 'assertApprovable(projectId: string, expectedStateId?: string): void'
+    returns: void
+    params:
+      - name: projectId
+        type: string
+      - name: expectedStateId
+        type: string
+        description: The approval identity the caller's page showed in its review, when it showed one
+        optional: true
+    guarantees:
+      - idempotent
+    previousNames:
+      - iadmin_orchestrator.checkLockable
+      - ihosted_lock.checkLockable
+  - name: refreshInputs
+    description: >-
+      Refresh the bound project's owed build inputs before a hosted lock judges it, exactly as the
+      local lock does: pin the owed aliases from their hosted or git producers' approved states
+      (every other pin stays as it is) and record the packs the project applies as they resolve, or
+      leave the recorded ones alone when the packs cannot be loaded at all. A refused pin keeps its
+      previous pin and comes back as an outcome to report: inputs never block the approval. Writes
+      the bound project's .wai/inputs.lock.yaml and its snapshots only.
+    signature: 'refreshInputs(owed: list<string>): list<ExternalPin>'
+    returns: list<ExternalPin>
+    params:
+      - name: owed
+        type: list<string>
+        description: >-
+          The aliases the own approval entry owes (input debts of kind unpinned or unrecorded);
+          empty pins nothing and still records the packs
+    effect: write
+    previousNames:
+      - iadmin_orchestrator.refreshInputs
+  - name: requireApproval
+    description: >-
+      Answer the approval the lock of this project's own record carries out, or refuse. Captures the
+      approval identity and reads the record on file at the project's root. A tree holding the L0
+      and nothing below it, never approved (no record on file), has no design to approve: answered
+      as nothing to approve, so nothing is executed or written — the local lock's rule. A human
+      approver's own lock (human passed: the caller holding approval:decide, no agent label, a page
+      that showed a review) is their approval, as a local `wairon lock` is: the design as it stands
+      with that human as approver, no review required — and when the record on file already
+      certifies this identity and names that human, it is answered to keep, byte for byte. Any other
+      lock reads the settings in force for the project (approval_policy_orchestrator.settings) and
+      the lock readiness of that identity (host_core_adapter.lockReadiness, the session reported
+      against a review it recorded): not ready, a record on file that certifies this identity stands
+      as its own approval and is answered to keep, its approver carried; not ready otherwise refuses
+      with an error naming each missing piece and how to supply it (an approver approves the design
+      on the project's review page; an agent review when the settings ask), executing nothing.
+      Ready, the approver is the human whose approval of exactly this design the readiness reads
+      (source hosted; a ratified record of this identity reads as that approval), whatever the
+      approver setting, else under approver agent the agent's own label with source agent; a record
+      on file that already certifies this identity and names that approver is the same approval,
+      answered to keep, byte for byte. A record is kept only once it is published: on a git-backed
+      project a record whose push failed carries no commitSha, so the lock runs again and publishes
+      it instead of keeping it. Read-only: no sync, no validation, no write. Pre-authorized: its
+      callers authorize first.
+    signature: >-
+      requireApproval(projectId: string, session?: string, agent?: string, human?:
+      ApproverIdentity): HostedLockApproval
+    returns: HostedLockApproval
+    params:
+      - name: projectId
+        type: string
+      - name: session
+        type: string
+        description: The caller's token id or session id, so a review it recorded itself is reported as such
+        optional: true
+      - name: agent
+        type: string
+        description: The label of the agent whose token runs the lock; the approver's name under approver agent
+        optional: true
+      - name: human
+        type: ApproverIdentity
+        description: >-
+          A human approver's own lock: the caller holding approval:decide, locking with no agent
+          label from a page that showed a review. Their lock is their approval, so no settings or
+          readiness are read
+        optional: true
+    effect: read
+  - name: certify
+    description: >-
+      The lock itself, called only by execute, which holds the bound project's tree write lock
+      around it: the project's OWN record is locked; a member is a record since stage 7, so its own
+      tree is bound (derived from its parent's root and memberPath) and no qualifier exists. Git
+      goes through the project's family repository: sync at the family root's repository root, and
+      publish ONLY the project's own .wai/ pathspec there, so a member's lock reaches the remote
+      without sweeping its parent's or siblings' trees (its stage store lives outside the tree and
+      is never published). The owed build inputs are refreshed first (refreshInputs), exactly as the
+      local lock does, and never block the approval, a pin that changes an effect a contract
+      inherits from its producer's method aside (interface_spec.designView): it moves the identity,
+      so a lock made for the earlier one is refused. The approval identity is CAPTURED before
+      validation and confirmed unchanged before the record is written (refused otherwise, no record
+      written); when `expected` is given the captured identity must equal it, so a lock never
+      certifies a design other than the one approved; the lock gates on the design half of the
+      as-complete run only; the record is format 4 and names the approver and, when an agent's token
+      ran it, the label it ran under as lockedVia; and with composition.requireApprovedMembers it
+      refuses while a direct member is drifted or never approved, naming each. It answers a
+      HostedLockOutcome: the persisted record, the pin outcomes of the refresh (a refused one
+      included) and the input debts that remain. Nothing is ever written below the bound project.
+    signature: >-
+      certify(projectId: string, approver: ApproverIdentity, expected?: string, via?: string):
+      HostedLockOutcome
+    returns: HostedLockOutcome
+    params:
+      - name: projectId
+        type: string
+      - name: approver
+        type: ApproverIdentity
+        description: Who approved, as the caller resolved it; recorded as the record's lockedBy
+      - name: expected
+        type: string
+        description: >-
+          The approval identity the caller's readiness was read for; absent for a lock not about a
+          particular design
+        optional: true
+      - name: via
+        type: string
+        description: >-
+          The label of the agent whose token ran the lock, recorded as lockedVia; absent when a
+          human's own credential did
+        optional: true
+    effect: write
+status: complete
+createdAt: '2026-11-20T00:38:27.764Z'
+updatedAt: '2026-12-26T18:57:57.982Z'

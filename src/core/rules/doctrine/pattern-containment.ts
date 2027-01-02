@@ -1,7 +1,8 @@
 import { SddRule } from '../types.js';
+import { maintainedRegistries } from './entrypoint-dependencies.js';
 
-/** What a Repository may own: its Store, the Registry that writes it, its read faces, and optionally the Adapter serving it. */
-const REPOSITORY_MEMBERS: ReadonlySet<string> = new Set(['Store', 'Registry', 'Index', 'Query', 'Adapter']);
+/** What a Repository may own: its Store, its read faces, and optionally the Adapter serving it. */
+const REPOSITORY_MEMBERS: ReadonlySet<string> = new Set(['Store', 'Index', 'Query', 'Adapter']);
 
 /** What a Supervisor may own: its supervision state — the Stores and Registries that are its own. */
 const SUPERVISION_STATE: ReadonlySet<string> = new Set(['Store', 'Registry']);
@@ -17,9 +18,9 @@ export const patternContainmentRule: SddRule = {
   name: 'pattern-containment',
   judges: 'design',
   description:
-    'Holds each owner to the containment its definition prescribes. A Repository may own only Store, Registry, Index, Query and (optionally) Adapter, judged member by member. A Supervisor may own only its supervision state — Stores and Registries that are its own, one hop — judged member by member too. A FeatureComponent owns exactly one Orchestrator (the logic side) and one or more Views (its faces — list, detail, form — sharing the one logic component), and nothing else. A RouterComponent owns exactly one Portal as its facade and at least one other child to route to. A counting pattern that still owns a retired member is not judged until that member is migrated: its counts change with the migration, and STEREOTYPE_RETIRED is the one finding.',
+    'Holds each owner to the containment its definition prescribes. A Repository may own only Store, Index, Query and (optionally) Adapter, judged member by member, and never a Registry: a Registry member that is a write path (it depends on a Store, or no Supervisor keeps it) is registry-shape\'s REGISTRY_WRITE_PATH and never also this rule\'s finding, while one a Supervisor keeps and that depends on no Store is a directory inside a data facade and is reported here, since a directory belongs to its Supervisor. A Supervisor may own only its supervision state — Stores and Registries that are its own, one hop — judged member by member too. A FeatureComponent owns exactly one Orchestrator (the logic side) and one or more Views (its faces — list, detail, form — sharing the one logic component), and nothing else. A RouterComponent owns exactly one Portal as its facade and at least one other child to route to. A counting pattern that still owns a retired member is not judged until that member is migrated: its counts change with the migration, and STEREOTYPE_RETIRED is the one finding.',
   codes: [
-    { code: 'REPOSITORY_CONTAINMENT', defaultSeverity: 'error', summary: 'Repository owning a non Store/Registry/Index/Query/Adapter member' },
+    { code: 'REPOSITORY_CONTAINMENT', defaultSeverity: 'error', summary: 'Repository owning a member that is not a Store, Index, Query or Adapter — a Registry a Supervisor keeps included (a write-path Registry member is REGISTRY_WRITE_PATH\'s finding)' },
     { code: 'FEATURE_COMPONENT_CONTAINMENT', defaultSeverity: 'error', summary: 'FeatureComponent not owning exactly one Orchestrator + one or more Views' },
     { code: 'SUPERVISOR_CONTAINMENT', defaultSeverity: 'error', summary: 'Supervisor owning anything but a Store or Registry — a Supervisor owns only its supervision state' },
     { code: 'ROUTER_COMPONENT_CONTAINMENT', defaultSeverity: 'error', summary: 'RouterComponent not owning exactly one Portal facade, or owning no children to route to' },
@@ -28,14 +29,23 @@ export const patternContainmentRule: SddRule = {
     // 1. Repository containment, member by member: a retired member is skipped
     //    (the upgrade moves it), a live member's mistake
     //    still reports. A retired Repository is skipped entirely, as
-    //    everywhere in this family.
+    //    everywhere in this family. A Registry member is never sanctioned: a
+    //    write path (a Store dependency, or no Supervisor keeping it) is
+    //    registry-shape's one finding, a kept directory is this rule's.
+    const kept = new Set([...maintainedRegistries(ctx).values()].flat());
+    const writesAStore = (id: string): boolean =>
+      (ctx.componentMap.get(id)?.dependsOn ?? []).some((d) => ctx.componentMap.get(d)?.componentType === 'Store');
     for (const comp of ctx.components) {
       if (comp.componentType !== 'Repository') continue;
       const isDraftCtx = ctx.isComponentDraft(comp.id);
       for (const memberId of comp.owns) {
         const member = ctx.componentMap.get(memberId);
         if (!member || REPOSITORY_MEMBERS.has(member.componentType)) continue;
-        ctx.addIssue('error', 'REPOSITORY_CONTAINMENT', `Repository "${comp.id}" owns "${memberId}" of type ${member.componentType}; a Repository may own only Store, Registry, Index, Query, and (optionally) Adapter.`, comp.id, isDraftCtx);
+        const registry = member.componentType === 'Registry';
+        if (registry && (!kept.has(memberId) || writesAStore(memberId))) continue;
+        ctx.addIssue('error', 'REPOSITORY_CONTAINMENT', registry
+          ? `Repository "${comp.id}" owns the Registry "${memberId}", which a Supervisor keeps: a directory of live things belongs to its Supervisor, not inside a data facade — let the Supervisor own it (or keep it standalone), and leave the Repository its Store, Indexes, Queries and Adapter.`
+          : `Repository "${comp.id}" owns "${memberId}" of type ${member.componentType}; a Repository may own only Store, Index, Query, and (optionally) Adapter.`, comp.id, isDraftCtx);
       }
     }
 

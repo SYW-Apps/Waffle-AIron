@@ -6,7 +6,6 @@
  * and a component carries its transport, Portal-level entry, patterns and external links.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { v5it } from '../helpers/v5-reading.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -44,7 +43,7 @@ function patch(file: string, mutate: (raw: any) => void): void {
 }
 
 describe('the design export across project boundaries', () => {
-  v5it('lists in-tree subdirectory members and a legacy mount as member dependencies, with the names the project uses', () => {
+  it('lists in-tree subdirectory members and a legacy mount as member dependencies, with the names the project uses', () => {
     family = buildReferenceFamily();
     const d = exportAt(family.top);
     expect(DesignExportSchema.parse(d)).toBeTruthy();
@@ -73,19 +72,23 @@ describe('the design export across project boundaries', () => {
     expect(JSON.stringify(d)).not.toContain('core::engine-portal');
   });
 
-  it('carries the digest the externals lock pins for a dependency, and none for one never pinned', () => {
+  it('takes no digest from a lock entry alone: a family external is read live, never pinned', () => {
+    // The digest comes from the pinned inputs (design_exporter.dependencies step
+    // 5), which hold git and hosted inputs only, each with its snapshot; a held
+    // pin's digest is covered in design-export-dependencies.test.ts.
     family = buildReferenceFamily();
-    writeYamlFile(path.join(family.core, '.wai', 'externals.lock.yaml'), {
+    writeYamlFile(path.join(family.core, '.wai', 'inputs.lock.yaml'), {
       externals: { shared: { project: 'shared', snapshot: '.wai/externals/shared.yaml', digest: 'sha256:abc123', used: {} } },
     });
     const d = exportAt(family.core);
-    expect(d.dependencies.find((x) => x.alias === 'shared')).toMatchObject({ role: 'external', digest: 'sha256:abc123' });
+    expect(d.dependencies.find((x) => x.alias === 'shared')).toMatchObject({ role: 'external' });
+    expect(d.dependencies.find((x) => x.alias === 'shared')).not.toHaveProperty('digest');
     expect(d.dependencies.find((x) => x.alias === 'transpiler')).not.toHaveProperty('digest');
   });
 
   it('leaves the digests out when the lock cannot be read', () => {
     family = buildReferenceFamily();
-    fs.writeFileSync(path.join(family.core, '.wai', 'externals.lock.yaml'), 'externals: [not, a, map]\n');
+    fs.writeFileSync(path.join(family.core, '.wai', 'inputs.lock.yaml'), 'externals: [not, a, map]\n');
     const d = exportAt(family.core);
     expect(d.dependencies.every((x) => x.digest === undefined)).toBe(true);
   });

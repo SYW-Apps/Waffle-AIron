@@ -1,0 +1,26 @@
+kind: enum
+id: finding_severity
+name: FindingSeverity
+description: >-
+  How much an agent reviewer's finding weighs, lowest first: the order is the design, because the
+  review gate in force (ApprovalSettings.reviewGate) blocks approval on every open finding at or
+  above one of these values. The reviewer assigns it by the sdd-review skill's rubric; whether a
+  finding is about security is a separate tag (ReviewFinding.security), never a level.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: FindingSeverity
+values:
+  - name: note
+    description: 'Wording, naming or style: worth reading, never wrong'
+  - name: warning
+    description: A gap, an ambiguity or an unstated decision an implementer would have to guess
+  - name: error
+    description: A contradiction between specs, a broken contract, or a doctrine rule the design breaks
+  - name: critical
+    description: >-
+      The design would ship broken or unsafe: data loss, a security hole, a contract that cannot be
+      met
+createdAt: '2026-12-21T00:00:14.427Z'
+updatedAt: '2026-12-21T00:00:15.115Z'

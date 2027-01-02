@@ -75,8 +75,8 @@ describe('an empty subsystem profile means no profile — the project type gover
   it("gates by the project type profile's design depth", () => {
     const issues: ValidationIssue[] = [];
     const ctx = context(issues);
-    ctx.addIssue('warning', 'MISSING_NARRATIVE', 'no narrative', 'pick-orchestrator');
-    ctx.addIssue('warning', 'MISSING_NARRATIVE', 'no narrative', 'refund-orchestrator');
+    ctx.addIssue('warning', 'UNUSED_COMPONENT', 'unreached', 'pick-orchestrator');
+    ctx.addIssue('warning', 'UNUSED_COMPONENT', 'unreached', 'refund-orchestrator');
     expect(issues).toEqual([]);
   });
 });

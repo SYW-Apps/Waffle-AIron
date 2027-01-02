@@ -1,4 +1,4 @@
-import { pathKey } from '../../../models/index.js';
+import { implementationReaches, isRuntimeSystem, pathKey } from '../../../models/index.js';
 import type { RuleContext, SddRule } from '../types.js';
 
 // ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ export const integrationSimWiringRule: SddRule = {
   name: 'integration-sim-wiring',
   judges: 'code',
   description:
-    'A committed integration harness\'s import graph — closed transitively over the analyzed module set, exact grade only — must reach at least one of the component\'s own source modules (its implementation\'s or a method\'s) and at least one source module of each direct dependsOn/owns component (technology-boundary dependencies exempt: their contract-faithful fakes are sanctioned). Execution is CI\'s job — this proves wiring, never that the sim passes.',
+    "A committed integration harness's import graph — closed transitively over the analyzed module set and the project files its imports pull in that no spec names, exact grade only — must reach at least one of the component's own source modules (its implementation's or a method's) and at least one source module of each direct dependsOn/owns component (a dependency whose implementations reach an external system that is not a runtime entry is exempt: its contract-faithful fake stands in for the external system and is sanctioned; a reach of a runtime entry documents the stack and exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.",
   codes: [
     { code: 'UNWIRED_INTEGRATION_SIM', defaultSeverity: 'warning', summary: 'Sim file does not import the real modules it claims to wire' },
   ],
@@ -33,6 +33,27 @@ export const integrationSimWiringRule: SddRule = {
     // closed set of the shared import graph. Imports realize wiring;
     // export-from barrels republish it; both count as traces.
     const graph = ctx.importGraph();
+
+    // A harness may wire through a module no spec names (a composition root):
+    // the type checker read what it imports (code_model.reachedImports), so the
+    // walk goes on through it, and only through it.
+    const checked = ctx.codeModel.reachedImports ?? {};
+    const wiredFrom = (start: string): Set<string> => {
+      const reached = new Set<string>();
+      const queue = [start];
+      while (queue.length > 0) {
+        for (const at of graph.reachFrom(queue.pop()!)) {
+          if (reached.has(at)) continue;
+          reached.add(at);
+          // A file the run analyzed has its own edges above: only the ones into an unowned module are added.
+          const owned = code.factsAt(at) !== undefined;
+          // A type-only import is erased at run time: a file that fakes a module may still name its type.
+          const erased = new Set(checked[at]?.typeOnly ?? []);
+          queue.push(...(checked[at]?.files ?? []).filter(file => !reached.has(file) && !erased.has(file) && !(owned && code.factsAt(file) !== undefined)));
+        }
+      }
+      return reached;
+    };
 
     // A named file is a module only when it exists: a missing or escaped file
     // is structural conformance's finding alone, and no harness can reach it.
@@ -51,11 +72,14 @@ export const integrationSimWiringRule: SddRule = {
     const modulesOf = (compId: string): string[] => realization.filesOf(compId).filter(exists);
     const modulesIn = (subsystemId: string): string[] => realization.filesIn(subsystemId).filter(exists);
 
-    // A dependency whose implementations declare technologies is a technology
-    // boundary — its contract-faithful fake is sanctioned, so the sim need
-    // not import its real module.
-    const isTechBoundary = (compId: string): boolean =>
-      realization.implementationsOf(compId).some(i => (i.technologies ?? []).length > 0);
+    // A dependency an implementation of which reaches an external system
+    // stands for it — its contract-faithful fake is sanctioned, so the sim need
+    // not import its real module. A runtime entry is no such system: reaching
+    // one documents the stack and exempts nothing. A reach the catalogue lacks
+    // still counts (external-reaches reports it).
+    const reachesExternal = (compId: string): boolean =>
+      realization.implementationsOf(compId).some(i =>
+        implementationReaches(i).some(r => !isRuntimeSystem(ctx.externalSystemOf(i.id, r.system))));
 
     for (const impl of ctx.implementations) {
       if (!impl.simPath) continue;
@@ -74,14 +98,14 @@ export const integrationSimWiringRule: SddRule = {
       if (facts.analysisGrade !== 'exact') continue;
 
       const deps = [...new Set([...comp.dependsOn, ...comp.owns])].filter(d => ctx.componentMap.has(d));
-      const reach = graph.reachFrom(simPath);
+      const reach = wiredFrom(simPath);
       const ownFiles = modulesOf(comp.id);
       const missing: string[] = [];
       if (ownFiles.length > 0 && !ownFiles.some(f => reach.has(f))) {
         missing.push(`the component's own module (${ownFiles.join(' | ')})`);
       }
       for (const dep of deps) {
-        if (isTechBoundary(dep)) continue;
+        if (reachesExternal(dep)) continue;
         const depComp = ctx.componentMap.get(dep)!;
         // Cross-subsystem: any reached module of the target subsystem proves
         // the real wiring exists; where it lands is portal-imports' question.

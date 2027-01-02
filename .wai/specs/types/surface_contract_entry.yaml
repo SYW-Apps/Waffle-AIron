@@ -36,13 +36,20 @@ fields:
     type: list<any>
     description: >-
       Full contract methods: name, description, signature, params, returns, guarantees, effect,
-      endpoint.
+      endpoint, deadline and scopes. The deadline's POLICY (none, optional, required; an absent
+      deadline read as none) is part of the method's digested shape (memberDigest, contentDigest),
+      so a policy change breaks a pinned consumer; its LIMIT is a carried fact (carriedFactChanges),
+      never digested, so a limit that moved is named as drift without breaking the pin. The scopes
+      (what a caller's credential must grant) are a carried fact, carried on every entry — an
+      abstract Portal's and an extension point's included, not only as a Portal's pipeline fact — so
+      IMPLEMENTS_MISMATCH reads an extension point's scopes from its entry.
     optional: false
   - name: dispatch
     type: list<DispatchBinding>
     description: >-
       The backing portal's capability dispatch table, when it is a generic-dispatch portal — carries
-      the per-capability typing.
+      the per-capability typing and each capability's scopes (dispatch_binding.scopes), read by a
+      consumer and the codec as that capability's scopes.
     optional: true
   - name: details
     type: string
@@ -123,6 +130,47 @@ fields:
       Provenance: it enters no digest, no carried fact and no drift comparison; a fresh projection
       never carries it.
     optional: true
+  - name: verbSecurity
+    type: map<string, list<PortalAuth>>
+    description: >-
+      Per verb (or dispatch capability), the schemes of the backing Portal's authenticating guards
+      (guards carrying auth) that run for it, in pipeline order; a verb absent from the map is
+      secured by the entry's auth. The scopes each requires are its method's scopes for a verb and
+      its dispatch entry's scopes (dispatch_binding.scopes) for a capability, read beside these
+      schemes as one security requirement. Derived from `guards` at projection, kept so a consumer
+      reads each operation's security without walking the pipeline. A carried fact, never digested
+    optional: true
+  - name: errors
+    type: list<ErrorMapping>
+    description: >-
+      The backing Portal's failure mapping: each failure value of a verb's result failure type, of
+      the method a dispatch capability of the Portal targets, or of a guard method that runs for a
+      verb or capability, mapped to the transport status it answers with. The codec writes it as the
+      failure responses of the operations that answer each value and as x-wairon-errors. A carried
+      fact, never digested
+    optional: true
+  - name: guards
+    type: list<SurfaceGuard>
+    description: >-
+      The backing Portal's request pipeline, in pipeline order: each guard with the verbs (and
+      dispatch capabilities) it runs for, its auth when it authenticates, and its method's failure
+      type and values (surface_guard), so the codec maps a guard's failures to the responses of each
+      verb it runs for and writes every guard on the document (x-wairon-guards), a guard narrowed to
+      capabilities included, and an import rebuilds which scheme is the Portal's own and which a
+      guard's. A guard whose failure type another project owns carries that type by reference only —
+      failureType its `alias::name` (or the bare name a `*` import supplies, kept as written) — and
+      no failure values, never copied from the producer. Absent when the Portal lists no guards. A
+      carried fact, never digested
+    optional: true
+  - name: capabilities
+    type: list<SurfaceCapability>
+    description: >-
+      For a generic dispatch Portal, one entry per capability of its dispatch table: the failure
+      type and values of the method the capability targets, and the verbs that dispatch it, so the
+      codec writes a capability's mapped failures (and those of guards that run only for
+      capabilities) as responses of the operations that reach it. Derived at projection. A carried
+      fact, never digested; absent when the Portal has no dispatch table
+    optional: true
 methods:
   - name: sameContract
     signature: 'sameContract(other: SurfaceContractEntry): boolean'
@@ -133,4 +181,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-10-08T18:47:56.734Z'
+updatedAt: '2026-12-15T02:44:42.339Z'

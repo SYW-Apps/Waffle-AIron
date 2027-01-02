@@ -1,0 +1,50 @@
+kind: value-object
+id: alias_source
+name: AliasSource
+description: >-
+  One alias of the referring project as the reference resolver reads it: what it declares and the
+  one source that may answer for it. A declared alias resolves only through its own source, never
+  through another step.
+subsystem: sdd_core
+fields:
+  - name: alias
+    type: string
+    description: The alias as project.yaml declares it
+    optional: false
+    key: primary
+  - name: part
+    type: bool
+    description: >-
+      A part's alias: it names no namespace (its specs are the referrer's own), so `part::x` binds
+      nothing
+    optional: false
+  - name: pinnedKind
+    type: bool
+    description: 'A git or hosted member or external: it is judged against its pin, never read live'
+    optional: false
+  - name: table
+    type: ResolvedExportTable
+    description: >-
+      The live L0 table of a producer the scan read (a contained or `../` member, a path external);
+      absent for a pinned kind or a producer not in reach
+    optional: true
+  - name: pin
+    type: PinnedExternal
+    description: >-
+      The pinned input of a pinned kind, lock-gated (reference_resolver.pins); absent at the scan,
+      which reads no pins
+    optional: true
+  - name: uses
+    type: list<string>
+    description: The public names its `use` imports, `*` for every name; empty when it imports none
+    optional: false
+  - name: section
+    type: AliasSection
+    description: >-
+      Where project.yaml declares it, so an answer's hint can name the `use` line as it is written
+      (`externals.shared.use: [x]`)
+    optional: false
+methods: []
+sourcePath: src/models/references.ts
+createdAt: '2026-12-17T21:29:22.355Z'
+updatedAt: '2026-12-18T03:06:36.476Z'

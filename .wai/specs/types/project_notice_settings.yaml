@@ -1,0 +1,24 @@
+kind: value-object
+id: project_notice_settings
+name: ProjectNoticeSettings
+description: >-
+  One project's review notice settings: who its notices go to, replacing the default, and its own
+  webhook, replacing the instance's.
+subsystem: sdd_host
+fields:
+  - name: recipients
+    type: list<string>
+    description: >-
+      The user record ids every notice of the project goes to, in place of the default (the user
+      whose agent waited when they may approve, else every user who may)
+    optional: true
+  - name: webhook
+    type: WebhookChannel
+    description: >-
+      The project's own webhook, in place of the instance's; set only by an instance administrator
+      (project:admin at instance scope)
+    optional: true
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:54:01.618Z'
+updatedAt: '2026-12-21T23:04:52.048Z'

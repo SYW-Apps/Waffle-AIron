@@ -1,0 +1,24 @@
+kind: enum
+id: relay_outcome
+name: RelayOutcome
+description: >-
+  What the relay did with a session: the shared wairon serves it, or the caller serves it here
+  through the full bundle's serveHere.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayOutcome
+values:
+  - name: relayed
+    description: >-
+      The shared wairon served the session until the AI tool ended it; the caller has nothing more
+      to do
+  - name: serve_here
+    description: >-
+      Shared mode is off, or the session was never relayed or was lost and cannot be relayed again:
+      the caller serves it here with the journal the relay answered, exactly as before when the
+      journal is empty
+createdAt: '2026-12-25T19:30:23.995Z'
+updatedAt: '2026-12-25T21:20:35.456Z'

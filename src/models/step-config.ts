@@ -64,9 +64,9 @@ export interface StepConfigVerdict {
  */
 export const STEP_TYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   local:    [],
-  call:     ['targetComponent', 'targetMethod', 'auth', 'detach'],
+  call:     ['targetComponent', 'targetMethod', 'auth', 'detach', 'catches', 'assertsGuarantees'],
   register: ['targetComponent', 'targetMethod'],
-  dispatch: ['targetComponent', 'capability', 'auth', 'detach'],
+  dispatch: ['targetComponent', 'capability', 'auth', 'detach', 'assertsGuarantees'],
   branch:   ['condition', 'onTrueStep', 'onFalseStep'],
   switch:   ['on', 'cases', 'defaultStep'],
   loop:     ['loopKind', 'over', 'condition', 'endStep'],
@@ -84,7 +84,7 @@ export const STEP_TYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
  * anchor other steps address it by.
  */
 export const STEP_COMMON_FIELDS: readonly string[] = [
-  'stepNumber', 'label', 'description', 'type', 'assertsGuarantees', 'assertsInvariants',
+  'stepNumber', 'label', 'title', 'description', 'type', 'assertsInvariants', 'settings',
 ];
 
 /** The transient `*Label` twin of each jump-by-number field, resolved and dropped at write time. */
@@ -214,7 +214,8 @@ export function stepConfigVerdict(method: Pick<MethodImplementation, 'narrative'
       case 'call':
       case 'register':
       case 'dispatch': {
-        const extra = flowConfigOn(s);
+        // A call's own `catches` is the one flow field a simple step may carry.
+        const extra = flowConfigOn(s).filter(f => !(f === 'catches' && s.type === 'call'));
         if (extra.length) {
           malformed(s.stepNumber, `step ${s.stepNumber} (${s.type}) carries flow config (${extra.join(', ')}) — use a flow step type instead.`);
           for (const f of extra) alreadyNamed.add(f);

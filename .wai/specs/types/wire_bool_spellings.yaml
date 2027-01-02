@@ -1,0 +1,19 @@
+kind: value-object
+id: wire_bool_spellings
+name: WireBoolSpellings
+description: >-
+  How the wire spells the two values of a bool named scalar (`{ true: "Y", false: "N" }`): only on a
+  wire format whose named scalar holds bool (WIRE_FORMAT_INVALID otherwise).
+fields:
+  - name: 'true'
+    type: string
+    description: The wire spelling of true
+    optional: false
+  - name: 'false'
+    type: string
+    description: The wire spelling of false
+    optional: false
+methods: []
+sourcePath: src/models/specs.ts
+createdAt: '2026-12-14T22:18:10.483Z'
+updatedAt: '2026-12-14T22:18:10.641Z'

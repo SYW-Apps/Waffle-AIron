@@ -1,0 +1,34 @@
+kind: value-object
+id: review_link_target
+name: ReviewLinkTarget
+description: >-
+  Where an opened review link leads: the project whose review page to show, the design the notice
+  named, and whether that design moved since.
+subsystem: sdd_host
+fields:
+  - name: projectId
+    type: string
+    description: The project whose review page opens
+    optional: false
+  - name: stateId
+    type: string
+    description: The approval identity the notice named
+    optional: false
+  - name: kind
+    type: ReviewNoticeKind
+    description: What the notice said the human holds
+    optional: false
+  - name: reason
+    type: string
+    description: The notice's sentence
+    optional: false
+  - name: moved
+    type: bool
+    description: >-
+      True when the design as it stands is no longer the one the notice named: the page says so and
+      shows the design as it stands
+    optional: false
+methods: []
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:54:14.654Z'
+updatedAt: '2026-12-21T22:54:15.255Z'

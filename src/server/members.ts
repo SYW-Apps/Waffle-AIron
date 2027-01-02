@@ -20,6 +20,7 @@ import { remapScope, listAssignments, setAssignment } from './permissions.js';
 import { deletePlacement, listProjectPlacements, placeProject } from './organization.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { relink, compare, narrowing, carryPlan } from './member-reach.js';
+import * as reviewNotices from './review-notices.js';
 
 /** The subject a carry plan names for everyone without settings of their own. */
 const EVERYONE = 'everyone';
@@ -541,12 +542,25 @@ export function reconcile(cfg: Pick<HostConfig, 'dataDir' | 'auditPolicy'>, prin
   };
 }
 
+/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
+function projectStageFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'stages', id);
+}
+
+/** A hosted record's checkpoint folder: <dataDir>/checkpoints/<id>/, outside every project tree and its git repository. */
+function projectCheckpointFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'checkpoints', id);
+}
+
 /**
  * Steps 6-12: a member a project rename gave a new id. Its OWN-scope settings
  * and the key entries naming it move to the new id and the old record is
- * deleted — nothing inherited is stored on it, so nothing else moves. Refused
- * (an operator moves them by hand; the old record is disabled as departed)
- * when the new id already holds settings of its own, or either id is also an
+ * deleted, its stage folder and checkpoint folder moved to the new id's —
+ * nothing inherited is stored on it, so nothing else moves. Refused (an
+ * operator moves them by hand; the old record is disabled as departed, its
+ * stage and checkpoint folders with it) when the new id already holds settings
+ * of its own, a stage folder or a checkpoint folder (moving the old one would
+ * merge two projects' versions or checkpoints), or either id is also an
  * organization unit id: the scope remaps are kind-blind.
  */
 function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordLike[], m: PlannedMemberRecord): MembershipChange {
@@ -554,7 +568,9 @@ function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordL
   const newId = m.record.id;
   // Step 7.
   const unitIds = new Set(world.units.map((u) => u.id));
-  const refused = hasOwnSettings(world, users, newId) || unitIds.has(oldId) || unitIds.has(newId);
+  const refused = hasOwnSettings(world, users, newId) || files.exists(projectStageFolder(dataDir, newId))
+    || files.exists(projectCheckpointFolder(dataDir, newId))
+    || unitIds.has(oldId) || unitIds.has(newId);
   if (refused) {
     // Step 7: refused, it goes straight on to registering the new id.
     return { kind: 'registered', id: newId, detail: { parent: m.record.parentProjectId, memberPath: m.record.memberPath, rekeyRefused: oldId } };
@@ -573,8 +589,12 @@ function rekey(dataDir: string, world: PermissionWorld, users: HostedUserRecordL
   // Steps 10-11: the key entries naming the old id.
   const keys = listCredentials(dataDir, oldId).filter((k) => k.projects.includes(oldId));
   for (const k of keys) renarrowCredential(dataDir, k.id, [...new Set(k.projects.map((e) => (e === oldId ? newId : e)))]);
-  // Step 12: the old record; its children are relocated under the new id as the loop reaches them.
-  removeProjectRecord(dataDir, oldId);
+  // Step 11: the member's review notices, notice settings and webhook secret, carried to the new
+  // id so the renamed project keeps them and a project created later under the old id inherits none.
+  reviewNotices.rename(dataDir, oldId, newId);
+  // Step 12: the old record, its stage and checkpoint folders moved to the new id's (its released
+  // versions and checkpoints follow the project); its children are relocated under the new id as the loop reaches them.
+  removeProjectRecord(dataDir, oldId, newId);
   return { kind: 'renamed', id: newId, previousId: oldId, detail: { ...moved, keys: keys.map((k) => k.id) } };
 }
 

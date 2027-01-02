@@ -236,7 +236,7 @@ describe('property: deviation-is-visible-not-blocking', () => {
       rules.sddRuleSeverity = { UNUSED_COMPONENT: 'warning', UNUSED_LINT_ALLOW: 'off' };
       // A rule set below its default carries its reason, or the run warns.
       rules.severityReasons = { UNUSED_LINT_ALLOW: 'The member keeps no lint allows.' };
-      rules.designDepth = 'narratives';
+      rules.designDepth = 'implementations';
       rules.naming = { components: 'kebab-case', stereotypes: { Orchestrator: { suffix: 'workflow' } } };
       rules.complexity = { maxMethodParams: 9 };
       rules.documentation = { minDescriptionLength: 3 };

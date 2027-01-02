@@ -1,0 +1,104 @@
+id: external_catalogue_store_impl
+name: External Catalogue Store Implementation
+description: >-
+  File-backed catalogue of external systems: one YAML document per entry, parsed with the entry
+  schema (strict, so an unknown key is a problem rather than a silent drop).
+contract: iexternal_catalogue_store
+sourcePath: src/core/external-catalogue-store.ts
+methods:
+  - name: read
+    narrative:
+      - stepNumber: 1
+        description: Check whether the folder exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Folder absent?
+        type: branch
+        condition: the folder does not exist
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer no entries; when the folder is required, one problem naming it and saying to create
+          it or correct `catalogue` in project.yaml
+        type: return
+        outcome: empty catalogue
+      - stepNumber: 4
+        label: list
+        description: List the folder's files, keeping the `*.yaml` ones directly in it, sorted by name
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 5
+        description: For each file
+        type: loop
+        loopKind: forEach
+        over: the catalogue files
+        endStep: 7
+      - stepNumber: 6
+        description: Read the file's text
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 7
+        label: settle
+        description: >-
+          Parse it as YAML and with the strict entry schema; a parse failure, a refused document, an
+          id that differs from the file's name or an id an earlier file holds is a problem naming
+          the file and what to write, and the entry is left out
+        type: local
+      - stepNumber: 8
+        description: Answer the folder, the entries ordered by id and the problems ordered by file
+        type: return
+        outcome: catalogue read
+  - name: write
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Serialize the entry to YAML and parse it back with the entry schema; refuse, writing
+          nothing, when it does not read back as the entry
+        type: local
+      - stepNumber: 2
+        description: Make the folder when it is absent
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 3
+        description: Write `<id>.yaml`, replacing a file of that id wholesale
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 4
+        description: Answer the file written
+        type: return
+        outcome: file path
+  - name: remove
+    narrative:
+      - stepNumber: 1
+        description: Check whether `<id>.yaml` exists in the folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Absent?
+        type: branch
+        condition: no file of that id
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer false, writing nothing
+        type: return
+        outcome: not there
+      - stepNumber: 4
+        label: remove
+        description: Remove the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFile
+      - stepNumber: 5
+        description: Answer true
+        type: return
+        outcome: removed
+status: complete
+createdAt: '2026-12-02T17:33:54.447Z'
+updatedAt: '2026-12-02T17:40:12.921Z'

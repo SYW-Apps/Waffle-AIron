@@ -1,0 +1,62 @@
+kind: entity
+id: review_notice
+name: ReviewNotice
+description: >-
+  One notice that a hosted project's design waits for a human: an inbox entry for each recipient
+  and, by its id, the review link. Raised once per project, design identity and kind while
+  unexpired, so an agent waiting again never repeats it. The link carries no permission of its own:
+  whoever opens it still signs in and needs project:read to see the review, and approval:decide to
+  approve.
+subsystem: sdd_host
+fields:
+  - name: id
+    type: string
+    description: >-
+      32 random bytes in base64url: the notice's identity and the token of its review link (`<public
+      url>/r/<id>`); unguessable, and worth nothing without a sign-in
+    optional: false
+  - name: projectId
+    type: string
+    description: The hosted project record the design belongs to
+    optional: false
+  - name: stateId
+    type: string
+    description: The approval identity of the design that waits
+    optional: false
+  - name: kind
+    type: ReviewNoticeKind
+    description: 'What the human holds: an approval, or a stopped review series'
+    optional: false
+  - name: reason
+    type: string
+    description: 'One sentence for the recipient: what waits and, for a stopped series, why it stopped'
+    optional: false
+  - name: recipients
+    type: list<string>
+    description: The user record ids it is addressed to
+    optional: false
+  - name: raisedBy
+    type: string
+    description: The label of the approver identity of the subject whose agent waited (ApproverIdentity.label)
+    optional: false
+  - name: via
+    type: string
+    description: The agent label of the call that waited, when it named one or held a token
+    optional: true
+  - name: at
+    type: datetime
+    description: When it was raised
+    optional: false
+  - name: expiresAt
+    type: datetime
+    description: 'Seven days after it was raised: past it, the inbox hides it and its link answers not found'
+    optional: false
+  - name: dismissedBy
+    type: list<string>
+    description: The recipients who dismissed it from their inbox
+    optional: false
+methods: []
+componentClass: review_notice_store
+sourcePath: src/server/review-notices.ts
+createdAt: '2026-12-21T22:53:54.044Z'
+updatedAt: '2026-12-21T22:53:54.679Z'

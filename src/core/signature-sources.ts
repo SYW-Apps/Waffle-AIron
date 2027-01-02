@@ -1,5 +1,7 @@
 import {
   deriveMethodSignature,
+  qualifiedTypeId,
+  refTail,
   typeMatchesRef,
   type AuthoredReference,
   type ComponentSpec,
@@ -10,7 +12,6 @@ import {
   type StoredTypeSpec,
   type TypeSpec,
 } from '../models/index.js';
-import type { TypedSpecKind } from '../models/type-grammar.js';
 
 // ---------------------------------------------------------------------------
 // signature_resolver — every method signature of one scan, resolved.
@@ -66,7 +67,8 @@ export interface SignatureSourceFact {
 export interface StaleSignatureText {
   /** The interface or type holding the method. */
   specId: string;
-  kind: TypedSpecKind;
+  /** Only ever interface or type: the kinds that hold method signatures. */
+  kind: 'interface' | 'type';
   /** The method whose text is stale. */
   method: string;
   /** The text the file holds. */
@@ -107,6 +109,14 @@ interface ResolutionTables {
   methodsOf: Map<string, MethodSignature[]>;
   componentKeys: Set<string>;
   types: TypeSpec[];
+  /**
+   * The types by the last segment of their qualified id, each bucket in the
+   * types' order: a reference matches a type only when their last segments are
+   * equal, so a reading compares one bucket, never every type.
+   */
+  typesByTail: Map<string, TypeSpec[]>;
+  /** Each type's position in `types`, to keep a reading's matches in that order. */
+  typeOrder: Map<TypeSpec, number>;
   /** `<interface key>|<authored text>` → the key the scan bound that type reference to. */
   boundTypes: Map<string, string>;
   /** Component key → the subsystem it belongs to: where a contract's type references are read from first. */
@@ -154,7 +164,17 @@ function tablesOf(
     if (ref.position !== 'type' || ref.binding === 'outside' || ref.binding === 'unresolved') continue;
     boundTypes.set(`${ref.specId}|${ref.authored}`, ref.resolved);
   }
-  return { methodsOf, componentKeys: new Set(components.map((c) => c.id)), types, boundTypes, exportMethods, subsystemOf: new Map(components.map((c) => [c.id, c.subsystem])) };
+  const typesByTail = new Map<string, TypeSpec[]>();
+  const typeOrder = new Map<TypeSpec, number>();
+  types.forEach((t, i) => {
+    typeOrder.set(t, i);
+    const tail = refTail(qualifiedTypeId(t));
+    if (tail === undefined) return;
+    const bucket = typesByTail.get(tail);
+    if (bucket) bucket.push(t);
+    else typesByTail.set(tail, [t]);
+  });
+  return { methodsOf, componentKeys: new Set(components.map((c) => c.id)), types, typesByTail, typeOrder, boundTypes, exportMethods, subsystemOf: new Map(components.map((c) => [c.id, c.subsystem])) };
 }
 
 /** Step 3, the method reading: the head a component in the owning interface's namespace, the tail a method on its contracts. */
@@ -194,7 +214,7 @@ function typeReading(tables: ResolutionTables, intf: InterfaceSpec, value: strin
   const bound = value.includes('::') ? tables.boundTypes.get(`${intf.id}|${value}`) : undefined;
   const named = bound !== undefined
     ? tables.types.filter((t) => t.id === bound)
-    : tables.types.filter((t) => t.id === value || typeMatchesRef(t, value));
+    : namedTypes(tables, value);
   // The referrer's own subsystem first (type_ref_resolution.resolve): its types settle a bare name.
   const from = tables.subsystemOf.get(intf.component);
   const own = bound === undefined && from !== undefined ? named.filter((t) => t.subsystem === from) : [];
@@ -203,6 +223,18 @@ function typeReading(tables: ResolutionTables, intf: InterfaceSpec, value: strin
   const local = (t: TypeSpec): number => (namespaceOf(t.id) === ns ? 0 : 1);
   const ranked = [...candidates].sort((a, b) => local(a) - local(b));
   return { signature: ranked.find((t) => t.kind === 'signature'), other: ranked.find((t) => t.kind !== 'signature') };
+}
+
+/**
+ * The types a written value names, in the types' order: those whose id is the
+ * value, and those the value matches as a type reference — read from the
+ * value's tail bucket, the only types it can match.
+ */
+function namedTypes(tables: ResolutionTables, value: string): TypeSpec[] {
+  const tail = refTail(value);
+  const matched = new Set(tail === undefined ? [] : (tables.typesByTail.get(tail) ?? []).filter((t) => typeMatchesRef(t, value)));
+  for (const t of tables.types) if (t.id === value) matched.add(t);
+  return [...matched].sort((a, b) => tables.typeOrder.get(a)! - tables.typeOrder.get(b)!);
 }
 
 /** The qualified id a fact names a signature type by. */
@@ -259,12 +291,23 @@ function resolveSourced(tables: ResolutionTables, intf: InterfaceSpec, stored: M
   // Step 7, the effect: it travels with the signature from a method source (local
   // or another project's export): a verb forwarding a pure method is itself
   // pure unless it declares otherwise. A signature type carries no effect.
-  if (stored.effect === undefined && hit?.method.effect !== undefined) resolved.effect = hit.method.effect;
+  // Marked as inherited, so no save writes it down as the method's own.
+  if (stored.effect === undefined && hit?.method.effect !== undefined) {
+    resolved.effect = hit.method.effect;
+    resolved.effectInherited = true;
+  }
   if (params) resolved.params = params.map((p) => ({ ...p }));
   else delete resolved.params;
   // A prose source shows its own prose under this method's name.
   if (!params && hit) resolved.signature = hit.method.signature.replace(new RegExp(`^\\s*${hit.method.name}\\b`), stored.name);
   return resolved;
+}
+
+/** A copy of a method without an effect it only inherited, and without the mark. */
+function asStated(method: MethodSignature): MethodSignature {
+  const { effectInherited, ...copy } = method;
+  if (effectInherited) delete copy.effect;
+  return copy;
 }
 
 /** Step 13 for one method: its derived text, a stale fact recorded where a stored one differed. */
@@ -299,7 +342,8 @@ export function resolveTree(
   exportMethods: ReadonlyMap<string, MethodSignature> = new Map(),
 ): SignatureResolution {
   // Step 1: copies, so nothing the caller holds is mutated, and the lookups over them.
-  const intfs = interfaces.map((i) => ({ ...i, methods: i.methods.map((m) => ({ ...m })) })) as InterfaceSpec[];
+  // An effect inherited by an earlier resolution is resolved afresh, never read as stated.
+  const intfs = interfaces.map((i) => ({ ...i, methods: i.methods.map((m) => asStated(m as MethodSignature)) })) as InterfaceSpec[];
   const typeCopies = types.map((t) => ({ ...t, methods: t.methods.map((m) => ({ ...m })) })) as TypeSpec[];
   const tables = tablesOf(intfs, [...components], typeCopies, references, exportMethods);
   const facts = emptySignatureFacts();

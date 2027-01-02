@@ -5,7 +5,6 @@ contract: irecord-store
 methods:
   - name: readRow
     narrative: []
-    detail: intent
     intent: >-
       Fetches the raw row through the adapter and maps it into a scenario record; unknown ids yield
       the empty record marker.
@@ -13,7 +12,6 @@ methods:
       - sheets-adapter.fetchRow
   - name: writeRow
     narrative: []
-    detail: intent
     intent: >-
       Serializes the record into a row shape and appends or updates it through the adapter in a
       single operation.

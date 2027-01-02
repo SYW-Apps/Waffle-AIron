@@ -15,6 +15,8 @@ dependsOn:
   - mcp_surfaces_adapter
   - mcp_migration_orchestrator
   - session_practice_store
+  - process_adapter
+  - desktop_notice_adapter
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-11-06T21:46:58.449Z'
+updatedAt: '2026-12-21T07:30:55.422Z'

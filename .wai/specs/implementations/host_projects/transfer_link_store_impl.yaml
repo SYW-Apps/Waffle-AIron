@@ -1,0 +1,40 @@
+id: transfer_link_store_impl
+name: Transfer Link Store Implementation
+description: >-
+  Read-through file I/O over the data-dir file transfer-links.json and the folder transfer-links/
+  holding each kept export archive as <tokenDigest>.waitree. Every change holds the file's write
+  lock across a fresh read and an atomic replacement (a temporary sibling, then a rename), as the
+  project store does.
+contract: itransfer_link_store
+sourcePath: src/server/transfer-link-store.ts
+injectedParams:
+  - dataDir
+methods:
+  - name: keep
+    narrative: []
+    intent: >-
+      Writes the archive, when given, to transfer-links/<tokenDigest>.waitree first; then, under the
+      file's write lock (file_write_lock.run, a bounded wait after which it throws), reads the set
+      fresh (absent = empty; unreadable throws, so nothing is written over it), drops the records
+      past their expiry and removes their archive files, appends the record and replaces the file
+      atomically. A failure after the archive was written removes that archive again.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+      - files_adapter.writeBytes
+      - files_adapter.removeFileIfPresent
+  - name: take
+    narrative: []
+    intent: >-
+      Under the file's write lock, reads the set fresh, drops the expired records (removing their
+      archive files), finds the record with this token digest and operation; when found, reads its
+      archive file (download), removes the record and replaces the file atomically, then removes the
+      archive file, and answers the record with the archive. Not found: replaces the file only when
+      pruning changed it, and answers nothing. A record for the other operation is left in place.
+    calls:
+      - file_write_lock.run
+      - files_adapter.readBytes
+      - files_adapter.removeFileIfPresent
+status: complete
+createdAt: '2026-12-14T18:36:00.459Z'
+updatedAt: '2026-12-14T20:00:39.950Z'

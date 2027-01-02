@@ -1,0 +1,58 @@
+kind: value-object
+id: origin_record
+name: OriginRecord
+description: >-
+  What a clone recorded about its origin at clone time, kept in its .wai/origin.json: where the
+  source was, every source spec with its digest in the source and in the clone as the clone wrote
+  it, and the implementations listed for review. Written once by the clone and never approved: like
+  lock.json it records rather than designs, so no approval digest covers it. The source and the
+  clone are compared by approval key, so a spec moved to another file on either side reads as
+  removed there and added under its new key.
+fields:
+  - name: source
+    type: string
+    description: >-
+      Where the source project is, as a location: its root folder relative to the clone's root
+      (absolute only when no relative form exists), written by a clone given no hosted records, or
+      `hosted:<record id>`, written by a hosted clone
+    optional: false
+  - name: specs
+    type: map<string, origin_spec>
+    description: Every spec the source held at the cloned state, by its approval key
+    optional: false
+  - name: toReview
+    type: map<string, list<string>>
+    description: >-
+      The clone plan's implementationsToReview: each kept implementation reaching a library, with
+      those libraries
+    optional: false
+methods:
+  - name: compare
+    signature: 'compare(cloneNow: map<string, spec_digest>, sourceNow: map<string, spec_digest>?): origin_diff'
+    params:
+      - name: cloneNow
+        type: map<string, spec_digest>
+        description: The clone's own specs now, by approval key
+      - name: sourceNow
+        type: map<string, spec_digest>?
+        description: The source's own specs now, by approval key; none when the source is out of reach
+    returns: origin_diff
+    description: >-
+      Sort every recorded and current spec into exactly one of the origin diff's lists, from the
+      digests the clone and the source hold now (the source's absent when it is out of reach). A
+      recorded spec with no start digest (the depth dropped it) is droppedByDepth while the clone
+      does not hold its key. Once the clone holds it again (the author wrote it back) it is
+      unchanged when the source's digest now equals the clone's, else both when the source moved it
+      since the clone (changed or removed), else addedHere (the source left it as it was, or is out
+      of reach). A kept spec is here-moved when the clone no longer holds it or its digest differs
+      from its start, and there-moved when the source's digests are given and the source lacks it or
+      its digest differs from its source digest. Both moves is both, whichever side removed it. A
+      here-move alone is removedHere when the clone no longer holds it, else divergedHere; a
+      there-move alone is removedAtSource when the source no longer holds it, else movedAtSource;
+      neither counts as unchanged. A current key the record lacks is addedHere when only the clone
+      holds it and addedAtSource when only the source does; when both hold it, it counts as
+      unchanged when their digests are equal (added alike) and is both when they differ. Each list
+      is sorted by key.
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:16:57.301Z'
+updatedAt: '2026-12-14T07:29:14.248Z'

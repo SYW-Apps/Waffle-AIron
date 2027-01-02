@@ -8,7 +8,6 @@ sourcePath: src/commands/agent-plugins.ts
 methods:
   - name: detectPlugin
     narrative: []
-    detail: intent
     intent: >-
       For claude and codex, runs the tool's `plugin list --json` through the process adapter with a
       time limit of a few seconds, and answers enabled when an entry names the wairon plugin (name
@@ -21,4 +20,4 @@ methods:
       - process_adapter.run
 status: complete
 createdAt: '2026-11-15T02:13:05.747Z'
-updatedAt: '2026-11-15T02:13:06.443Z'
+updatedAt: '2026-12-07T18:26:34.245Z'

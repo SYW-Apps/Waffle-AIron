@@ -78,8 +78,7 @@ function supervisedThroughRegistryTree(): FixtureTree {
     components: sub([
       { id: 'job-dispatch-orchestrator', componentType: 'Orchestrator', description: 'Sends each render job to the worker it is assigned to.', dependsOn: ['worker-handle-registry', 'render-worker-actor'] },
       { id: 'render-farm-supervisor', componentType: 'Supervisor', description: 'Starts, restarts and stops the render worker processes.', dependsOn: ['render-worker-actor', 'worker-handle-registry'] },
-      { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers, by worker id.', dependsOn: ['worker-handle-store'] },
-      { id: 'worker-handle-store', componentType: 'Store', durability: 'ram-projection', description: 'Holds the live worker handles.' },
+      { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers, by worker id, held by the directory itself.' },
       WORKER_ACTOR,
     ]),
     interfaces: [
@@ -221,8 +220,7 @@ export default [
       components: sub([
         { id: 'render-queue-orchestrator', componentType: 'Orchestrator', description: 'Runs queued render jobs on the worker each is assigned to.', dependsOn: ['worker-handle-registry', 'render-worker-actor'] },
         { id: 'render-pool-supervisor', componentType: 'Supervisor', description: 'Spawns render workers and restarts crashed ones.', dependsOn: ['render-worker-actor', 'worker-handle-registry'] },
-        { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers, by worker id.', dependsOn: ['worker-handle-store'] },
-        { id: 'worker-handle-store', componentType: 'Store', durability: 'ram-projection', description: 'Holds the live worker handles.' },
+        { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers, by worker id, held by the directory itself.' },
         WORKER_ACTOR,
       ]),
       interfaces: [
@@ -408,7 +406,7 @@ export default [
       components: sub([
         { id: 'render-farm-supervisor', componentType: 'Supervisor', description: 'Starts, restarts and stops the render worker processes.', owns: ['restart-count-store', 'worker-handle-registry'] },
         { id: 'restart-count-store', componentType: 'Store', durability: 'ram-projection', description: 'Each worker\'s restart count in the current window.' },
-        { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers.', dependsOn: ['restart-count-store'] },
+        { id: 'worker-handle-registry', componentType: 'Registry', description: 'The live handles of the running render workers.' },
       ]),
     },
   }),

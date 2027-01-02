@@ -7,8 +7,8 @@ import type { SddRule } from '../types.js';
 // a non-call step, or a call that leaves the pattern means the facade contains
 // logic, and logic belongs inside a member (Registry/Index/Query/Store). Scoped
 // to the Repository, the backend pattern whose facade semantics §7 defines;
-// methods without an authored narrative are the detail dial's business, not
-// this rule's.
+// methods without an authored narrative are not judged: where a design stops
+// above its steps is its author's choice.
 // ---------------------------------------------------------------------------
 
 export const facadeForwardingRule: SddRule = {
@@ -17,7 +17,7 @@ export const facadeForwardingRule: SddRule = {
   description:
     'A Repository facade method with an authored narrative must be pure 1:1 forwarding: exactly one call step, targeting one of the pattern\'s owned members. Anything else is logic living on the facade — move it into a member block, or acknowledge a deliberate exception via lint.allow.',
   codes: [
-    { code: 'FACADE_FORWARDING', defaultSeverity: 'warning', summary: 'Pattern facade narrative is not a single call to an owned member' },
+    { code: 'FACADE_FORWARDING', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Pattern facade narrative is not a single call to an owned member' },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {
@@ -33,7 +33,11 @@ export const facadeForwardingRule: SddRule = {
         if (steps.length === 0) continue;
 
         let problem: string | undefined;
-        if (steps.length !== 1) {
+        let trailingReturn = false;
+        if (steps.length === 2 && steps[0].type === 'call' && (!steps[0].targetComponent || owned.has(steps[0].targetComponent)) && steps[1].type === 'return') {
+          problem = 'has 2 steps (call, return): a trailing return';
+          trailingReturn = true;
+        } else if (steps.length !== 1) {
           problem = `has ${steps.length} steps (${steps.map(s => s.type).join(', ')})`;
         } else if (steps[0].type !== 'call') {
           problem = `is a single "${steps[0].type}" step, not a call`;
@@ -41,10 +45,13 @@ export const facadeForwardingRule: SddRule = {
           problem = `forwards outside the pattern — its call targets "${steps[0].targetComponent}", which "${comp.id}" does not own`;
         }
         if (problem) {
+          const advice = trailingReturn
+            ? 'Drop the return step: a facade\'s single call already answers.'
+            : 'Move the logic into a member block, or lint.allow a deliberate exception.';
           ctx.addIssue(
             'warning',
             'FACADE_FORWARDING',
-            `Facade method "${method.name}" of ${comp.componentType} "${comp.id}" (implementation "${impl.id}") must be pure 1:1 forwarding — exactly one call step to an owned member (${comp.owns.join(', ') || 'none declared'}) — but its narrative ${problem}. Move the logic into a member block, or lint.allow a deliberate exception.`,
+            `Facade method "${method.name}" of ${comp.componentType} "${comp.id}" (implementation "${impl.id}") must be pure 1:1 forwarding — exactly one call step to an owned member (${comp.owns.join(', ') || 'none declared'}) — but its narrative ${problem}. ${advice}`,
             impl.id,
             isDraftCtx,
             undefined,

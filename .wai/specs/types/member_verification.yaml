@@ -1,0 +1,25 @@
+kind: enum
+id: member_verification
+name: MemberVerification
+description: >-
+  How a verified family member was verified, carried on its MemberPromotion so the members below it
+  read it from the entry handed to them, never from anything the promotion gate keeps.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/stages.ts
+values:
+  - name: commit
+    description: >-
+      At the checked commit, in the root's own repository (a stage check): its lock held there with
+      the recorded key
+  - name: branches
+    description: >-
+      On its own git branches (a `../` member's repository, a git source's mirror): its stage holds
+      a passing version with the recorded key
+  - name: travel
+    description: >-
+      Travelling on its parent's branches (in its parent's repository or pinned commit): its lock at
+      its parent's commit records the recorded key
+createdAt: '2026-12-19T21:51:48.186Z'
+updatedAt: '2026-12-19T21:51:48.586Z'

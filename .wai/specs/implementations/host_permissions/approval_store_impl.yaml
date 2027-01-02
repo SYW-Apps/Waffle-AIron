@@ -1,0 +1,81 @@
+id: approval_store_impl
+name: Approval Store Implementation
+description: >-
+  Read-through file I/O over the redacted approval-request set at approvals.json under the server
+  data root: load parses the file fresh per call; update holds the file's write lock across a fresh
+  read and the replacement.
+contract: iapproval_store
+sourcePath: src/server/approvals.ts
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Read and parse approvals.json fresh from disk (no in-memory copy), returning the requests. A
+      missing file yields an empty set; an unreadable file or structurally invalid JSON fails with a
+      storage error naming the path - the store never silently drops persisted approvals, because a
+      lost pending request would silently deny a legitimate action or strand an approved one.
+  - name: update
+    narrative: []
+    intent: >-
+      Under approvals.json's write lock (file_write_lock.run), read the set fresh - an absent file
+      is the empty set, a file that exists but cannot be read or parsed throws and nothing is
+      written - apply the change, replace the file with the result atomically (a temporary sibling
+      named for this writer, then renamed over the file), and release the lock, also when the change
+      throws, which writes nothing. Answers the set written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+  - name: create
+    narrative: []
+    intent: >-
+      In one store update: stamp the new request's id, createdAt, and status pending - preserving
+      the caller-supplied redacted summary and payload, and rejecting (before the update) a payload
+      that smells like a raw secret or bearer token - and append it to the set read under the lock;
+      return the stored request. A failure leaves the previous set intact and surfaces as a storage
+      error.
+    calls:
+      - approval_store.update
+  - name: decide
+    narrative: []
+    intent: >-
+      In one store update: locate the request by the decision's requestId - failing with a not-found
+      error when absent - and reject with a validation error any request that is not currently
+      pending or whose expiresAt has already passed. Stamp decidedBy, decidedAt, and decisionReason
+      from the decision and set status to approved or denied accordingly. Authorization - including
+      the self-approval check that decidedBy differ from requestedBy - is enforced by the
+      orchestrator, not here; the registry owns only the pending-and-unexpired state invariant and
+      the decision stamping. The state check runs on the set read under the lock, so two concurrent
+      decisions cannot both succeed.
+    calls:
+      - approval_store.update
+  - name: markCompleted
+    narrative: []
+    intent: >-
+      In one store update: locate the request by id - failing with a not-found error when absent -
+      and transition it to completed only from an approved status (any other status is a validation
+      error), setting the supplied executionSummary on it when one is given. Records that the
+      approved privileged action has executed exactly once.
+    calls:
+      - approval_store.update
+  - name: expirePending
+    narrative: []
+    intent: >-
+      In one store update: flip every pending request whose expiresAt is at or before the supplied
+      now-timestamp to expired, and return the count flipped. A set with no overdue pending requests
+      changes nothing and returns zero; a failure leaves the previous set intact.
+    calls:
+      - approval_store.update
+  - name: withdraw
+    narrative: []
+    intent: >-
+      In one store update: locate the request by id - failing with a not-found error when absent -
+      and transition it to cancelled only when it is pending in the set read under the lock (any
+      other status is a validation error naming it), recording the supplied summary as its
+      executionSummary. Because the check and the write share one store update, a concurrent decide
+      cannot interleave. A withdrawn request is final and is never decided or executed.
+    calls:
+      - approval_store.update
+    symbol: withdraw
+status: complete
+createdAt: '2026-07-09T19:30:56.124Z'
+updatedAt: '2026-12-23T20:46:24.420Z'

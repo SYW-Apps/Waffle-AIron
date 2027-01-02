@@ -11,20 +11,24 @@ fields:
     description: >-
       not-a-member | not-an-external | not-a-project | not-contained | member-absent |
       family-partial | subsystem-denied | id-collision | alias-taken | id-moved | already-member |
-      name-collision | reference-unwritable | audience-too-narrow | transaction-pending |
-      <verb>-refused (attach-refused, detach-refused, adopt-refused, rename-refused,
-      rename-alias-refused, internalize-refused, externalize-refused, chaining-refused: a writer's
-      refusal met on the rehearsal, carrying its message) | and, for the chaining migration, each of
-      its blocking finding kinds passed through as it is: project-absent, mount-field-conflict,
-      mount-field-unhomed (family-partial and member-absent as above). family-partial: a project the
-      plan must write lies above the highest root in reach, or a member it must write is absent or
-      out of reach — each named. subsystem-denied: a project the plan must write holds a subsystem
-      the request may not change (a hosted subsystem rule) — a family migration reshapes its
-      projects whole, so it needs write on every subsystem of every project it changes; one refusal
-      per denied subsystem, naming it and the rung that decided. audience-too-narrow: a detach
-      without --widen would leave a family consumer using an export the member exports only to the
-      family — one per export, naming its users (or an export no L0 entry names directly, which
-      --widen cannot widen).
+      name-collision | reference-unwritable | audience-too-narrow | stages-held | stages-unread |
+      transaction-pending | <verb>-refused (attach-refused, detach-refused, adopt-refused,
+      rename-refused, rename-alias-refused, internalize-refused, externalize-refused: a writer's
+      refusal met on the rehearsal, carrying its message). family-partial: a project the plan must
+      write lies above the highest root in reach, or a member it must write is absent or out of
+      reach — each named. subsystem-denied: a project the plan must write holds a subsystem the
+      request may not change (a hosted subsystem rule) — a family migration reshapes its projects
+      whole, so it needs write on every subsystem of every project it changes; one refusal per
+      denied subsystem, naming it and the rung that decided. audience-too-narrow: a detach without
+      --widen would leave a family consumer using an export the member exports only to the family —
+      one per export, naming its users (or an export no L0 entry names directly, which --widen
+      cannot widen). stages-held: a demote or an internalize would end the boundary of a member
+      whose stages above dev hold versions (a stage record holding one, or a stage branch, fetched
+      from origin, carrying its lock record) — naming each stage: a released version stays with the
+      project that released it, which its consumers pin, so the member keeps its boundary while any
+      stage of it holds one. stages-unread: the member's stages are git branches and fetching them
+      failed (offline, no origin) — naming the stage branch: its released stages could not be read,
+      so the boundary is kept rather than ended on a stale view.
     optional: false
   - name: project
     type: string
@@ -37,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/migrations/types.ts
 createdAt: '2026-09-30T20:24:12.010Z'
-updatedAt: '2026-10-03T13:35:55.469Z'
+updatedAt: '2026-12-19T17:22:32.548Z'

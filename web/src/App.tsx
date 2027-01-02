@@ -8,6 +8,7 @@ import { ToastProvider } from './ui';
 import { TooltipLayer } from './components/TooltipLayer';
 import { HeaderMenu } from './HeaderMenu';
 import { Login } from './views/Login';
+import { forgetSignIn } from './signin';
 import { Home } from './views/Home';
 import { Users } from './views/Users';
 import { Roles } from './views/Roles';
@@ -27,12 +28,19 @@ import { ThemeBuilder } from './views/ThemeBuilder';
 import { CanvasView } from './views/CanvasView';
 import { SpecsTab } from './views/SpecsEditor';
 import { FamilyPanel } from './views/FamilyPanel';
+import { OriginPanel } from './views/OriginPanel';
+import { hasOrigin } from './views/originLogic';
 import { DevBanner } from './views/DevBanner';
-import { ApprovalBanner, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useScopeNodes } from './views/DevCockpit';
-import { parseMoved, subsystemOfRoute } from './views/devCockpitLogic';
+import { UpgradeGate } from './views/UpgradeGate';
+import { InboxBell, ReviewLinkRoute } from './views/ReviewNotices';
+import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useDevFindingRuling, useProjectActions, useReviewState } from './views/DevCockpit';
+import { markedSpecs, parseMoved } from './views/devCockpitLogic';
+import { gateOf, shownAgentReview } from './views/reviewLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
-import { post, raw } from './api';
+import { get, post, raw } from './api';
+import type { DevStatus, OriginReport } from './types';
+import { AsyncView, useAsync } from './ui';
 
 /** The one project a `wairon dev` server ever serves: the cwd, registered as 'local'. */
 const DEV_PROJECT_ID = 'local';
@@ -129,8 +137,13 @@ function DevCanvas() {
   const splat = useParams()['*'] ?? '';
   const segments = splat.split('/').filter(Boolean);
   const route = (segments[0] === DEV_PROJECT_ID ? segments.slice(1) : segments).join('/');
-  const nodes = useScopeNodes();
   const nav = useNavigate();
+  const reviewState = useReviewState();
+  const changedComponents = reviewState?.changedComponents;
+  const agentReview = useMemo(() => shownAgentReview(reviewState), [reviewState]);
+  const ruleFindings = useDevFindingRuling(reviewState);
+  const copyRef = useCopyRef();
+  const projectActions = useProjectActions();
   // The network view is the app's own, beside the engine, as on the hosted canvas.
   if (route === 'network') {
     return (
@@ -141,10 +154,19 @@ function DevCanvas() {
   }
   return (
     <div className="canvas-view">
-      <div className="lock-inplace">
-        <LockInPlaceButton viewSubsystem={subsystemOfRoute(route, nodes)} />
-      </div>
-      <CanvasView projectId={DEV_PROJECT_ID} route={route} />
+      <CanvasView
+        projectId={DEV_PROJECT_ID}
+        route={route}
+        changedComponents={changedComponents}
+        changesToggle
+        agentReview={agentReview}
+        reviewGate={gateOf(reviewState?.readiness.settings)}
+        ruleFindings={ruleFindings}
+        onCopyRef={(t) => void copyRef(t)}
+        projectActions={projectActions.projectActions}
+        onProjectAction={projectActions.onProjectAction}
+        projectActionsKey={projectActions.projectActionsKey}
+      />
     </div>
   );
 }
@@ -168,7 +190,8 @@ function DevSpecs() {
     nav(`/specs/${sel.kind}/${idPath}`);
   };
   const approval = useApproval();
-  const changedSpecs = useMemo(() => parseMoved(approval?.verdict.moved), [approval]);
+  const reviewState = useReviewState();
+  const changedSpecs = useMemo(() => markedSpecs(parseMoved(approval?.verdict.moved), reviewState?.changedComponents), [approval, reviewState]);
   return (
     <div className="view-pad view-pad-wide">
       <SpecsTab
@@ -178,6 +201,15 @@ function DevSpecs() {
         approvalBanner={<ApprovalBanner />}
         changedSpecs={changedSpecs}
       />
+    </div>
+  );
+}
+
+function DevOrigin() {
+  const report = useAsync<OriginReport>(() => get<OriginReport>('/web/dev/origin?fields=1'), [], ['project:local']);
+  return (
+    <div className="view-pad">
+      <AsyncView state={report}>{(r) => <OriginPanel report={r} />}</AsyncView>
     </div>
   );
 }
@@ -197,9 +229,11 @@ function useDevProjectName(): string {
 
 function DevShell() {
   return (
-    <CockpitProvider>
-      <DevFrame />
-    </CockpitProvider>
+    <UpgradeGate>
+      <CockpitProvider>
+        <DevFrame />
+      </CockpitProvider>
+    </UpgradeGate>
   );
 }
 
@@ -210,9 +244,11 @@ function DevFrame() {
   }, [projectName]);
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const tab = pathname.startsWith('/specs') ? 'specs' : pathname.startsWith('/family') ? 'family' : 'canvas';
+  const status = useAsync<DevStatus | null>(() => get<DevStatus>('/web/dev/status').catch(() => null), [], ['project:local', 'projects']);
+  const tabs = hasOrigin(status.data?.clonedFrom) ? [...DEV_TABS, { id: 'origin', label: 'Origin' }] : DEV_TABS;
+  const tab = pathname.startsWith('/specs') ? 'specs' : pathname.startsWith('/family') ? 'family' : pathname.startsWith('/origin') ? 'origin' : 'canvas';
 
-  const go = (id: string) => nav(id === 'specs' ? '/specs' : id === 'family' ? '/family' : '/canvas');
+  const go = (id: string) => nav(id === 'specs' ? '/specs' : id === 'family' ? '/family' : id === 'origin' ? '/origin' : '/canvas');
   return (
     <div className="shell">
       <div className="main-col">
@@ -224,12 +260,14 @@ function DevFrame() {
           <span className="dev-project" title={projectName}>
             {projectName}
           </span>
-          <Tabs label="Workspace" className="dev-tabs" tabs={DEV_TABS} active={tab} onSelect={go} />
+          <Tabs label="Workspace" className="dev-tabs" tabs={tabs} active={tab} onSelect={go} />
           <span className="dev-nav-select">
-            <Select value={tab} onChange={go} options={DEV_TABS.map((t) => ({ value: t.id, label: t.label }))} />
+            <Select value={tab} onChange={go} options={tabs.map((t) => ({ value: t.id, label: t.label }))} />
           </span>
           <span className="syw-header__spacer" />
+          <LockInPlaceButton />
           <BranchChip />
+          <ApprovalToggles />
           <RealtimeStatus />
           <SettingsCog />
         </header>
@@ -239,6 +277,7 @@ function DevFrame() {
             <Route path="/canvas/*" element={<DevCanvas />} />
             <Route path="/specs/*" element={<DevSpecs />} />
             <Route path="/family" element={<DevFamily />} />
+            <Route path="/origin" element={<DevOrigin />} />
             <Route path="*" element={<Navigate to="/canvas" replace />} />
           </Routes>
         </main>
@@ -258,6 +297,8 @@ function Shell() {
   }, [ctx?.local, hostedProject]);
 
   async function signOut() {
+    // A deliberate sign-out must not be undone by a silent re-sign-in.
+    forgetSignIn();
     try {
       await post('/web/logout');
     } finally {
@@ -275,6 +316,7 @@ function Shell() {
       <div className="main-col">
         <header className="syw-header topbar">
           <span className="syw-header__spacer" />
+          <InboxBell />
           <RealtimeStatus />
           {ctx && <HeaderMenu ctx={ctx} onSignOut={signOut} />}
         </header>
@@ -285,6 +327,7 @@ function Shell() {
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:projectId/*" element={<ProjectOps />} />
             <Route path="/agents" element={<Tokens />} />
+            <Route path="/r/:token" element={<ReviewLinkRoute />} />
             <Route path="/themes" element={<ThemeBuilder />} />
             <Route path="/admin/users" element={<Users />} />
             <Route path="/admin/roles" element={<Roles />} />

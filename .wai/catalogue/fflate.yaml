@@ -1,0 +1,6 @@
+id: fflate
+name: fflate
+kind: library
+docs: https://github.com/101arrowz/fflate
+packages:
+  - fflate

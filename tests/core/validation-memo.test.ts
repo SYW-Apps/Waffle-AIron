@@ -2,17 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { validateProject, validateAsComplete } from '../../src/core/validation.js';
+import { validateProject } from '../../src/core/validation.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, saveSystemSpec, saveSpec, saveComponentSpec } from '../../src/core/specs.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
 
-// The validation memo, wired to its real collaborators (the spec loader, the
-// files adapter, the source fingerprint and the owner's gate). The memo compares
-// files by path, size and modification time, so a remembered answer is proven
-// by swapping a spec's content for one of the same size with its old
-// modification time: a remembered run still names the old content, a fresh one
-// the new.
+// The validation memo's entries and its result file, wired to its real
+// collaborators. The memory hits, proven by counting the gate's runs, are in
+// validation-memo-hits.test.ts.
 
 // Result files go to a throwaway cache folder, never the user's.
 process.env.WAIRON_CACHE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-memo-cache-'));
@@ -52,90 +49,10 @@ function workerFile(root: string): string {
   return path.join(root, '.wai', 'specs', 'dom', 'worker', '.index.yaml');
 }
 
-/** Rename the worker's missing dependency in place, keeping the file's size and modification time. */
-function swapUnseen(root: string): void {
-  const file = workerFile(root);
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('ghostaaa').join('ghostbbb'));
-  fs.utimesSync(file, FIXED, FIXED);
-  invalidateSpecCache();
-}
-
 /** Whether the run's findings name this dependency id. */
 function names(result: ReturnType<typeof validateProject>, id: string): boolean {
   return result.issues.some((i) => i.message.includes(id));
 }
-
-describe('validation memo', () => {
-  let root: string;
-
-  beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-memo-'));
-    makeProject(root);
-  });
-  afterEach(() => {
-    try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* windows file locks */ }
-  });
-
-  const run = (options?: Parameters<typeof validateProject>[0]) =>
-    runWithProjectRoot(root, () => validateProject(options));
-
-  it('answers an identical run from memory while nothing it reads changed, as a copy', () => {
-    const first = run({ projectType: 'backend' });
-    expect(names(first, 'ghostaaa')).toBe(true);
-    swapUnseen(root);
-    const second = run({ projectType: 'backend' });
-    expect(names(second, 'ghostaaa')).toBe(true);
-    expect(second).toEqual(first);
-    expect(second).not.toBe(first);
-    second.issues.length = 0;
-    expect(run({ projectType: 'backend' }).issues.length).toBe(first.issues.length);
-  });
-
-  it('runs the gate again for other options', () => {
-    run({ projectType: 'backend' });
-    swapUnseen(root);
-    expect(names(run({ projectType: 'backend', treatAllAsComplete: true }), 'ghostbbb')).toBe(true);
-  });
-
-  it('runs the gate again once a file under .wai/ changed', () => {
-    run({ projectType: 'backend' });
-    swapUnseen(root);
-    const later = new Date(Date.now() + 5000);
-    fs.utimesSync(workerFile(root), later, later);
-    expect(names(run({ projectType: 'backend' }), 'ghostbbb')).toBe(true);
-  });
-
-  it('remembers the as-complete gate apart from the owner\'s gate', () => {
-    const asComplete = () => runWithProjectRoot(root, () => validateAsComplete({ projectType: 'backend' }));
-    const first = asComplete();
-    expect(names(first, 'ghostaaa')).toBe(true);
-    swapUnseen(root);
-    // The as-complete run is remembered, as a copy ...
-    const second = asComplete();
-    expect(names(second, 'ghostaaa')).toBe(true);
-    expect(second).not.toBe(first);
-    // ... but never answers the owner's gate, which runs fresh.
-    expect(names(run({ projectType: 'backend' }), 'ghostbbb')).toBe(true);
-    // A change under .wai/ runs the as-complete gate again.
-    const later = new Date(Date.now() + 5000);
-    fs.utimesSync(workerFile(root), later, later);
-    expect(names(asComplete(), 'ghostbbb')).toBe(true);
-  });
-
-  it('runs the gate again once a declared member folder changed', () => {
-    const member = path.join(root, 'services', 'part');
-    fs.mkdirSync(path.join(member, '.wai'), { recursive: true });
-    fs.writeFileSync(path.join(member, '.wai', 'note.txt'), 'one');
-    const config = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8'));
-    fs.writeFileSync(path.join(root, '.wai', 'project.yaml'), JSON.stringify({ ...config, members: { part: 'services/part' } }));
-    invalidateSpecCache();
-    run({ projectType: 'backend' });
-    swapUnseen(root);
-    expect(names(run({ projectType: 'backend' }), 'ghostaaa')).toBe(true);
-    fs.writeFileSync(path.join(member, '.wai', 'note.txt'), 'two, longer');
-    expect(names(run({ projectType: 'backend' }), 'ghostbbb')).toBe(true);
-  });
-});
 
 describe('validation memo: memory entries and the result file', () => {
   let root: string;
@@ -157,7 +74,7 @@ describe('validation memo: memory entries and the result file', () => {
   });
 
   const entry = (n: number) => ({
-    optionsKey: 'owner:k', treeFingerprint: `t${n}`, codeFingerprint: `c${n}`,
+    optionsKey: 'owner:k', treeFingerprint: `t${n}`, codeFingerprint: `c${n}`, inputs: { paths: [], listed: [] }, inputsFingerprint: 'none',
     result: { valid: true, issues: [], validatorVersion: String(n) },
   }) as never;
 
@@ -168,6 +85,53 @@ describe('validation memo: memory entries and the result file', () => {
     expect(memo.get(root, 'owner:k', 't2', 'c2')).toBeDefined();
     expect(memo.get(root, 'owner:k', 't9', 'c2')).toBeUndefined();
     expect(memo.get(root, 'owner:k', 't9', 'c9')).toBeDefined();
+  });
+
+  it('remembers no rehearsal, neither in memory nor in a result file', () => {
+    const results = path.join(cacheDir, 'validation-results');
+    runWithProjectRoot(root, () => validateProject({ projectType: 'backend', rehearsal: true }));
+    expect(fs.existsSync(results) ? fs.readdirSync(results) : []).toEqual([]);
+  });
+
+  it('removes the results older than 30 days with the first it writes, and renews one still in use', async () => {
+    const results = path.join(cacheDir, 'validation-results');
+    fs.mkdirSync(results, { recursive: true });
+    const old = path.join(results, `${'a'.repeat(32)}.json`);
+    const recent = path.join(results, `${'b'.repeat(32)}.json`);
+    const other = path.join(results, 'notes.json');
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    for (const [file, age] of [[old, 40], [recent, 10], [other, 40]] as const) {
+      fs.writeFileSync(file, '[]');
+      fs.utimesSync(file, daysAgo(age), daysAgo(age));
+    }
+    vi.resetModules();
+    const memo = await import('../../src/core/validation-memo.js');
+    memo.filePut(root, entry(1));
+    await vi.waitFor(() => expect(fs.existsSync(old)).toBe(false));
+    expect(fs.existsSync(recent) && fs.existsSync(other)).toBe(true);
+
+    // A result of this root last written two days ago is written again, unchanged.
+    const own = path.join(results, fs.readdirSync(results).find((n) => ![recent, other].includes(path.join(results, n)))!);
+    const text = fs.readFileSync(own, 'utf8');
+    fs.utimesSync(own, daysAgo(2), daysAgo(2));
+    memo.renew(root);
+    expect(Date.now() - fs.statSync(own).mtimeMs).toBeLessThan(60_000);
+    expect(fs.readFileSync(own, 'utf8')).toBe(text);
+    // A root with no result file is left without one.
+    const count = fs.readdirSync(results).length;
+    memo.renew(path.join(root, 'none'));
+    expect(fs.readdirSync(results)).toHaveLength(count);
+  });
+
+  it('does not answer from an entry written by another build of the same release', async () => {
+    const memo = await import('../../src/core/validation-memo.js');
+    memo.filePut(root, entry(1));
+    expect(memo.fileGet(root, 'owner:k', 't1', 'c1')).toBeDefined();
+    const file = path.join(cacheDir, 'validation-results', fs.readdirSync(path.join(cacheDir, 'validation-results'))[0]);
+    const rows = JSON.parse(fs.readFileSync(file, 'utf8')) as { release: string }[];
+    rows[0].release = rows[0].release.split('|')[0] + '|1|1';
+    fs.writeFileSync(file, JSON.stringify(rows));
+    expect(memo.fileGet(root, 'owner:k', 't1', 'c1')).toBeUndefined();
   });
 
   it('answers a fresh process from the result file, and a corrupt file is a miss', async () => {

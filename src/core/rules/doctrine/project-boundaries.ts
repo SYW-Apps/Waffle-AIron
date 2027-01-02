@@ -9,6 +9,7 @@ import {
   nameKey,
   type AuthoredReference,
   type ProjectNode,
+  type ReferenceResolution,
 } from '../../../models/index.js';
 
 // ---------------------------------------------------------------------------
@@ -130,13 +131,14 @@ export const projectBoundariesRule: SddRule = {
   name: 'project-boundaries',
   judges: 'design',
   description:
-    "The one judge of every cross-project reference the bound project writes (every project is a crate of its own, reached only through its L0 exports and only as a dependency it declared). It reads each of the project's own references from the project graph — `::` forms and bare names bound through `use` imports alike — takes its resolution from resolveCrossProject, decided before any severity from the project's own files alone, and reports every outcome but resolved once, carrying the resolution: forbidden is EXTERNAL_UNDECLARED (the reference reaches a project the referrer declares neither as a member nor as an external, or names a first segment that is none of its subsystems, aliases or foreign providers); missing is EXTERNAL_NOT_EXPORTED (the producer's table — a contained member's live one, or the external's pin — has no public name covering the referrer, or not the used method, or exports the type only inside a signature's closure); an ambiguous import is IMPORT_AMBIGUOUS (two imports supply one bare name: two explicit `use` names, or two `*` with no explicit one — name it `alias::name` or narrow a `use`); unavailable is EXTERNAL_CHECK_UNAVAILABLE (no pin, an unreadable pin, a member absent on disk, or a deprecated form naming no alias — never a pass). A bare name no import supplies is not this rule's: it is the unresolved-reference finding it always was, with rule_context.importHint appended. A trustedLinks entry naming a subsystem of another project (`alias::sub`) is TRUSTED_LINK_CROSSES_PROJECT: a sanctioned fast lane stays inside one project. An undeclared, unexported or ambiguous reference is an error, since the owner's gate judges it exactly; a reference is never left to a parent's verdict.",
+    "The one judge of every cross-project reference the bound project writes (every project is a crate of its own, reached only through its L0 exports and only as a dependency it declared). It reads each of the project's own references from the project graph — `::` forms and bare names bound through `use` imports alike — takes its resolution from resolveCrossProject, decided before any severity from the project's own files alone, and reports every outcome but resolved once, carrying the resolution: forbidden is EXTERNAL_UNDECLARED (the reference reaches a project the referrer declares neither as a member nor as an external, or names a first segment that is none of its subsystems, aliases or foreign providers); missing is EXTERNAL_NOT_EXPORTED (the producer's table — a contained member's live one, or the external's pin — has no public name covering the referrer, or not the used method, or exports the type only inside a signature's closure); an ambiguous import is IMPORT_AMBIGUOUS (two imports supply one bare name: two explicit `use` names, or two `*` with no explicit one — name it `alias::name` or narrow a `use`); unavailable is EXTERNAL_CHECK_UNAVAILABLE (a member absent on disk, or a deprecated form naming no alias — never a pass); unpinned (an alias holding no pin: never pinned, or its lock entry's snapshot file missing or unreadable) is not reported per reference: this rule reports EXTERNAL_UNPINNED (error) once per alias, with the problem and the specs using it, so the owner's gate alone says it and the family composition reports no second one. A bare name no import supplies is not this rule's: it is the unresolved-reference finding it always was, with rule_context.importHint appended. A trustedLinks entry naming a subsystem of another project (`alias::sub`) is TRUSTED_LINK_CROSSES_PROJECT: a sanctioned fast lane stays inside one project. An undeclared, unexported or ambiguous reference is an error, since the owner's gate judges it exactly; a reference is never left to a parent's verdict.",
   codes: [
     { code: 'EXTERNAL_UNDECLARED', defaultSeverity: 'error', summary: "A reference reaches another project the referring project declares neither as a member nor as an external, or names a first segment that is none of its subsystems, aliases or foreign providers" },
     { code: 'EXTERNAL_NOT_EXPORTED', defaultSeverity: 'error', summary: "A reference reaches another project at anything but a public name, or a member of one, whose audience covers the referrer" },
     { code: 'TRUSTED_LINK_CROSSES_PROJECT', defaultSeverity: 'error', summary: "A trustedLinks entry names a subsystem of another project" },
-    { code: 'EXTERNAL_CHECK_UNAVAILABLE', defaultSeverity: 'warning', summary: "A reference into another project has nothing to be judged against: no pin, an unreadable pin, a member absent on disk, or a deprecated form naming no alias" },
+    { code: 'EXTERNAL_CHECK_UNAVAILABLE', defaultSeverity: 'warning', summary: "A reference into another project has nothing to be judged against: a member absent on disk, or a deprecated form naming no alias" },
     { code: 'IMPORT_AMBIGUOUS', defaultSeverity: 'error', summary: "Two `use` imports supply one bare name: two explicit names, or two `*` imports with no explicit one" },
+    { code: 'EXTERNAL_UNPINNED', defaultSeverity: 'error', summary: "A project uses a git or hosted external or member that holds no pin (never pinned, or its snapshot file missing or unreadable): nothing records what its design is judged against" },
   ],
   check(ctx) {
     // Step 1: the graph.
@@ -147,14 +149,20 @@ export const projectBoundariesRule: SddRule = {
     // `::`, and every bare name it binds through a `use` import — a contained
     // member's references are its own gate's.
     const judged = new Set<string>();
+    const unpinned = new Map<string, UnpinnedAlias>();
     for (const ref of family.authoredReferences) {
       if ((family.owners.get(ref.specId) ?? '') !== '') continue;
       const key = `${ref.specId}|${ref.position}|${ref.authored}`;
       if (judged.has(key)) continue;
       judged.add(key);
-      // Step 5: the resolution, decided before any severity.
+      // Step 5: the resolution, decided before any severity; an unpinned one is
+      // gathered under its alias and judged once after the references.
       const resolution = ctx.resolveCrossProject(ref.specId, ref.position, ref.authored);
       if (!resolution) continue;
+      if (resolution.outcome === 'unpinned') {
+        gatherUnpinned(unpinned, ref, resolution);
+        continue;
+      }
       const draft = draftOf(ctx, ref.specId);
       const where = `"${ref.specId}" writes "${ref.authored}" (${ref.position})`;
       // Step 6: what did it resolve to?
@@ -221,7 +229,7 @@ export const projectBoundariesRule: SddRule = {
         }
       }
     }
-    // Steps 15-19: a trusted link stays inside its project.
+    // Steps 17-21: a trusted link stays inside its project.
     for (const sub of ctx.subsystems) {
       const home = ownerOf(family, sub.id);
       if (!home || home.namespace !== '') continue;
@@ -246,6 +254,39 @@ export const projectBoundariesRule: SddRule = {
         );
       }
     }
-    // Step 20: judged.
+    // Step 22: EXTERNAL_UNPINNED once per gathered alias, on the bound project's L0.
+    for (const [alias, gathered] of unpinned) {
+      const specs = [...gathered.specs].map((s) => `"${s}"`).join(', ');
+      ctx.addIssue(
+        'error',
+        'EXTERNAL_UNPINNED',
+        `This project uses "${alias}", which holds no pin: ${gathered.problem}. Nothing records what its design is judged against, so the references of ${specs} into it cannot be judged. Pin it: \`wairon externals pin ${alias}\`.`,
+        undefined,
+        false,
+        gathered.resolution,
+      );
+    }
+    // Step 23: every boundary is judged.
   },
 };
+
+/** One alias holding no pin, gathered across the references that use it. */
+interface UnpinnedAlias {
+  problem: string;
+  specs: Set<string>;
+  resolution: ReferenceResolution;
+}
+
+/** The alias an unpinned resolution went through: the first segment of `alias::name`, or the import that supplied a bare name. */
+function unpinnedAlias(ref: AuthoredReference, resolution: ReferenceResolution): string {
+  if (ref.form === 'import' && resolution.importedVia) return resolution.importedVia.split(' (')[0];
+  return ref.authored.split('::')[0];
+}
+
+/** Step 5: gather an unpinned resolution under its alias, with the pin's problem and the referring spec. */
+function gatherUnpinned(unpinned: Map<string, UnpinnedAlias>, ref: AuthoredReference, resolution: ReferenceResolution): void {
+  const alias = unpinnedAlias(ref, resolution);
+  const gathered = unpinned.get(alias);
+  if (gathered) gathered.specs.add(ref.specId);
+  else unpinned.set(alias, { problem: resolution.reason, specs: new Set([ref.specId]), resolution });
+}

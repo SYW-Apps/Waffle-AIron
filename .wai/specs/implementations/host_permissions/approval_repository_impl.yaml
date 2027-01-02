@@ -1,0 +1,70 @@
+id: approval_repository_impl
+name: Approval Repository Implementation
+description: >-
+  Facade over the owned approval store, registry, and index. Pure 1:1 forwarding —
+  create/decide/markCompleted/withdraw/expirePending go to the registry, getById/list go to the
+  index; no logic lives here.
+contract: iapproval_repository
+sourcePath: src/server/approvals.ts
+injectedParams:
+  - dataDir
+methods:
+  - name: create
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval registry
+        type: call
+        targetComponent: approval_store
+        targetMethod: create
+    symbol: createApprovalRequest
+  - name: decide
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval registry
+        type: call
+        targetComponent: approval_store
+        targetMethod: decide
+    symbol: decideApprovalRequest
+  - name: markCompleted
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval registry
+        type: call
+        targetComponent: approval_store
+        targetMethod: markCompleted
+    symbol: markApprovalCompleted
+  - name: expirePending
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval registry
+        type: call
+        targetComponent: approval_store
+        targetMethod: expirePending
+    symbol: expirePendingApprovals
+  - name: getById
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval index
+        type: call
+        targetComponent: approval_index
+        targetMethod: getById
+    symbol: getApprovalRequestById
+  - name: list
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval index
+        type: call
+        targetComponent: approval_index
+        targetMethod: list
+    symbol: listApprovalRequests
+  - name: withdraw
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval registry
+        type: call
+        targetComponent: approval_store
+        targetMethod: withdraw
+    symbol: withdrawApprovalRequest
+status: complete
+createdAt: '2026-07-09T19:31:12.411Z'
+updatedAt: '2026-12-23T20:46:24.751Z'

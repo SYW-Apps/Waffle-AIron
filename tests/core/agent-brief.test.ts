@@ -55,6 +55,7 @@ function createTempProject(execution?: Record<string, unknown>) {
   return {
     writeSpec,
     writeFile,
+    root: tempDir,
     activate: () => { vi.spyOn(process, 'cwd').mockReturnValue(tempDir); },
     cleanup: () => {
       invalidateSpecCache();
@@ -62,6 +63,14 @@ function createTempProject(execution?: Record<string, unknown>) {
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* win file locks */ }
     },
   };
+}
+
+/** Declare `geo` a hosted external (judged against its pin) and write its snapshot file — no lock entry. */
+function declareHostedGeo(proj: ReturnType<typeof createTempProject>): void {
+  const configFile = path.join(proj.root, '.wai', 'project.yaml');
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  proj.writeFile('.wai/project.yaml', JSON.stringify({ ...config, externals: { geo: { source: { hosted: 'geo-rec' } } } }));
+  proj.writeFile('.wai/externals/geo.yaml', "projectName: geo-sdk\norigin: exchanged\ngeneratedAt: '2026-08-08T10:00:00Z'\ninterfaces:\n  - id: distance\n    name: distance\n    component: distance\n    transport: InProcess\n    abi: c\n    methods: []\n");
 }
 
 describe('composeAgentBrief (live delegation briefs)', () => {
@@ -185,7 +194,9 @@ describe('composeAgentBrief (live delegation briefs)', () => {
     proj.writeSpec('implementation', 'planner_impl', 'id: planner_impl\nname: Planner\ndescription: d\ncontract: iplanner\nsourcePath: src/beta/planner.ts\nmethods: []');
     proj.writeFile('package.json', '{"name":"x"}');
     proj.writeFile('tsconfig.json', '{}');
-    proj.writeFile('.wai/externals/geo.yaml', 'projectName: geo-sdk\ninterfaces:\n  - id: distance\n    transport: InProcess\n    abi: c\n    methods: []\n');
+    // geo is a hosted external, judged against its pin: the snapshot counts with its lock entry.
+    declareHostedGeo(proj);
+    proj.writeFile('.wai/inputs.lock.yaml', 'externals:\n  geo:\n    project: geo-sdk\n    snapshot: .wai/externals/geo.yaml\n    digest: sha256:1\n    used: {}\npacks: {}\n');
     proj.activate();
     try {
       const owner = composeAgentBrief('beta-owner');
@@ -200,6 +211,23 @@ describe('composeAgentBrief (live delegation briefs)', () => {
       // The setup is shared for an implementer too (its module setup must not stop it), never its fence.
       expect(planner.codeFence).not.toContain('package.json');
       expect(planner.sharedPaths).toEqual(expect.arrayContaining(['package.json', 'tsconfig.json']));
+    } finally { proj.cleanup(); }
+  });
+
+  it('a pinned snapshot without its lock entry is named unpinned and joins no readPaths', () => {
+    const proj = createTempProject();
+    proj.writeSpec('subsystem', 'beta', SUB.replace(/alpha/g, 'beta').replace('Alpha', 'Beta'));
+    proj.writeSpec('component', 'planner', 'id: planner\nname: Planner\ndescription: d\nsubsystem: beta\ncomponentType: Orchestrator\ndependsOn: [geo::distance]');
+    proj.writeSpec('interface', 'iplanner', 'id: iplanner\nname: IPlanner\ndescription: d\ncomponent: planner\nmethods: []');
+    proj.writeSpec('implementation', 'planner_impl', 'id: planner_impl\nname: Planner\ndescription: d\ncontract: iplanner\nsourcePath: src/beta/planner.ts\nmethods: []');
+    declareHostedGeo(proj);
+    proj.activate();
+    try {
+      const planner = composeAgentBrief('planner');
+      expect(planner.instructions).toContain('## Externals used');
+      expect(planner.instructions).toContain('not pinned yet');
+      expect(planner.instructions).not.toContain('(transport InProcess, abi c)');
+      expect(planner.readPaths).not.toContain('.wai/externals/geo.yaml');
     } finally { proj.cleanup(); }
   });
 
@@ -406,10 +434,9 @@ describe('briefs carry a code write fence, and every component has a brief witho
     ].join('\n'));
     proj.writeSpec('implementation', 'billing_impl', [
       'id: billing_impl', 'name: Billing', 'description: d', 'contract: ibilling', 'sourcePath: src/alpha/billing.ts', 'methods:',
-      '  - name: charge', '    detail: full', '    narrative:',
+      '  - name: charge', '    narrative:',
       '      - stepNumber: 1', '        type: call', '        description: Post the charge', '        targetComponent: ledger', '        targetMethod: post',
-      '  - name: refund', '    narrative:',
-      '      - stepNumber: 1', '        type: call', '        description: Reverse the charge', '        targetComponent: ledger', '        targetMethod: reverse',
+      '  - name: refund', '    intent: Reverses the charge on the ledger and records the refund, failing when the order was never charged.',
     ].join('\n'));
     for (const id of ['ledger', 'audit']) {
       proj.writeSpec('component', id, `id: ${id}\nname: ${id}\ndescription: d\nsubsystem: alpha\ncomponentType: Orchestrator`);
@@ -418,10 +445,10 @@ describe('briefs carry a code write fence, and every component has a brief witho
     try {
       const brief = composeAgentBrief('billing');
       expect(brief.instructions).toContain('## What the design fixes and what it leaves open');
-      // Stated detail: binding.
+      // Written steps: binding.
       expect(brief.instructions).toContain('- `billing.charge`: binding — make exactly the calls its narrative name (ledger).');
-      // Unstated: the narrative's collaborators, and every other one the component depends on, open.
-      expect(brief.instructions).toContain('- `billing.refund`: open — its narrative names ledger; it may also call audit');
+      // Neither steps nor declared calls: open, every collaborator the component depends on is a route.
+      expect(brief.instructions).toContain('- `billing.refund`: open — it has no steps and declares no calls; it may call ledger, audit');
     } finally { proj.cleanup(); }
   });
 
@@ -558,7 +585,7 @@ describe('briefs carry a code write fence, and every component has a brief witho
     } finally { proj.cleanup(); }
   });
 
-  it('the gateway variant\'s guidance lets the gateway check the credential its auth declares, and sends policy to Orchestrators', () => {
+  it('the gateway variant\'s guidance lists its admission checks as guards, and keeps the Portal\'s auth for verbs no guard covers', () => {
     const proj = createTempProject();
     proj.writeSpec('subsystem', 'routing', 'schemaVersion: 1.0.0\nid: routing\nname: Routing\ndescription: d\nparentSystem: TestSystem');
     proj.writeSpec('component', 'route_portal', 'id: route_portal\nname: Route Portal\ndescription: d\nsubsystem: routing\ncomponentType: Portal\ntransport: HTTP\nvariant: gateway');
@@ -566,7 +593,8 @@ describe('briefs carry a code write fence, and every component has a brief witho
     try {
       const brief = composeAgentBrief('route_portal');
       expect(brief.instructions).not.toContain('hold NO verification logic');
-      expect(brief.instructions).toContain('the gateway\'s own admission step');
+      expect(brief.instructions).toContain('List its admission checks as the Portal\'s `guards`');
+      expect(brief.instructions).toContain('The Portal\'s own `auth` is the scheme of every verb no authenticating guard covers');
     } finally { proj.cleanup(); }
   });
 

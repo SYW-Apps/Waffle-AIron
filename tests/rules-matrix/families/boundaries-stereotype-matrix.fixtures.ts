@@ -31,10 +31,10 @@
  *    may use pure logic.
  *  - A Store may depend only on another Store, a backend Adapter or pure logic
  *    (ARCHITECTURE_VIOLATION_STORE_DEP).
- *  - A Registry is the write path to its Store: only that Store, a backend
- *    Adapter, or pure logic validating the write (the standard §7
- *    validate→write path); warning while the check is new
- *    (ARCHITECTURE_VIOLATION_REGISTRY_DEP).
+ *  - A Registry is a directory of live things a Supervisor keeps, never a
+ *    write path: one depending on a Store is REGISTRY_WRITE_PATH (registry-
+ *    shape, since 7.0; ARCHITECTURE_VIOLATION_REGISTRY_DEP is retired). Its
+ *    other edges carry no consumer-side code.
  *  - An Adapter is a sink toward the system: pure logic at most, never a Store
  *    or any other Orchestrator (ARCHITECTURE_VIOLATION_ADAPTER_DEP).
  *  - An Index is a read projection and a Query a computed read over its Store:
@@ -68,7 +68,7 @@ const PORTAL_DEP = 'ARCHITECTURE_VIOLATION_PORTAL_DEP';
 const PORTAL_FORBIDDEN_DEP = 'ARCHITECTURE_VIOLATION_PORTAL_FORBIDDEN_DEP';
 const CLASS_VIOLATION = 'DEPENDENCY_CLASS_VIOLATION';
 const STORE_DEP = 'ARCHITECTURE_VIOLATION_STORE_DEP';
-const REGISTRY_DEP = 'ARCHITECTURE_VIOLATION_REGISTRY_DEP';
+const REGISTRY_WRITE_PATH = 'REGISTRY_WRITE_PATH';
 const ADAPTER_DEP = 'ARCHITECTURE_VIOLATION_ADAPTER_DEP';
 const INDEX_DEP = 'ARCHITECTURE_VIOLATION_INDEX_DEP';
 const QUERY_DEP = 'ARCHITECTURE_VIOLATION_QUERY_DEP';
@@ -139,18 +139,18 @@ const CONSUMERS: Record<Exclude<MatrixType, 'View'>, MatrixRole> = {
     'Read projection answering open-slot availability queries.'),
   Query: role('overdue-follow-up-query', 'Query', 'the overdue follow-up query',
     'Computed read listing the visits past their follow-up date.'),
-  Registry: role('appointment-registry', 'Registry', 'the appointment write registry',
-    'Validated write path for appointment records.'),
+  Registry: role('booking-worker-registry', 'Registry', 'the booking worker directory',
+    'Directory of the live booking workers, looked up by id.'),
   Adapter: role('sms-notify-adapter', 'Adapter', 'the SMS notification adapter',
     'Wraps the SMS provider API behind a notification interface.'),
   Observer: role('cancellation-observer', 'Observer', 'the cancellation event observer',
     'Subscribes to cancellation events on the clinic message bus.'),
   Repository: role('patient-chart-repository', 'Repository', 'the patient-chart repository facade',
-    'Facade over the patient chart store and its write registry.',
-    { owns: ['patient-chart-store', 'patient-chart-registry'] },
+    'Facade over the patient chart store and its lookup index.',
+    { owns: ['patient-chart-store', 'patient-chart-index'] },
     [
       { id: 'patient-chart-store', componentType: 'Store', description: 'Holds the patient chart records.' },
-      { id: 'patient-chart-registry', componentType: 'Registry', description: 'Validated write path for patient chart records.' },
+      { id: 'patient-chart-index', componentType: 'Index', description: 'In-memory lookup of patient chart records by patient.' },
     ]),
 };
 
@@ -173,18 +173,18 @@ const TARGETS: Record<MatrixType, MatrixRole> = {
     'Read projection over the clinician roster.'),
   Query: role('no-show-rate-query', 'Query', 'the no-show rate query',
     'Computed read of each clinician\'s no-show rate.'),
-  Registry: role('patient-record-registry', 'Registry', 'the patient record write registry',
-    'Validated write path for patient master records.'),
+  Registry: role('triage-worker-registry', 'Registry', 'the triage worker directory',
+    'Directory of the live triage workers, looked up by id.'),
   Adapter: role('insurance-claim-adapter', 'Adapter', 'the insurance claim adapter',
     'Wraps the insurer claim API behind a claims interface.'),
   Observer: role('no-show-observer', 'Observer', 'the no-show event observer',
     'Subscribes to no-show events on the clinic message bus.'),
   Repository: role('visit-history-repository', 'Repository', 'the visit-history repository facade',
-    'Facade over the visit history store and its write registry.',
-    { owns: ['visit-history-store', 'visit-history-registry'] },
+    'Facade over the visit history store and its lookup index.',
+    { owns: ['visit-history-store', 'visit-history-index'] },
     [
       { id: 'visit-history-store', componentType: 'Store', description: 'Holds the historical visit records.' },
-      { id: 'visit-history-registry', componentType: 'Registry', description: 'Validated write path for visit history records.' },
+      { id: 'visit-history-index', componentType: 'Index', description: 'In-memory lookup of visit history records by patient.' },
     ]),
   View: role('visit-timeline-view', 'View', 'the visit timeline view',
     'Renders the visit timeline panel of the booking UI.'),
@@ -226,8 +226,8 @@ function verdictFor(consumer: MatrixType, target: MatrixType): Verdict | null {
   if (consumer === 'Store' && !within(target, ['Store', 'Adapter', 'PureLogic'])) {
     return err(STORE_DEP);
   }
-  if (consumer === 'Registry' && !within(target, ['Store', 'Adapter', 'PureLogic'])) {
-    return { code: REGISTRY_DEP, severity: 'warning' }; // warning while the check is new (documented)
+  if (consumer === 'Registry' && target === 'Store') {
+    return err(REGISTRY_WRITE_PATH); // a Registry writing a Store is a write path, retired in 7.0
   }
   if (consumer === 'Adapter' && within(target, ['Store', 'Workflow', 'ReadLogic'])) {
     return err(ADAPTER_DEP);
@@ -264,7 +264,6 @@ function quietCodeFor(consumer: MatrixType): string {
     case 'Store': return STORE_DEP;
     case 'Index': return INDEX_DEP;
     case 'Query': return QUERY_DEP;
-    case 'Registry': return REGISTRY_DEP;
     case 'Adapter': return ADAPTER_DEP;
     case 'View': return VIEW_DEP;
     case 'Supervisor': return SUPERVISOR_DEP;
@@ -298,16 +297,13 @@ const LEGAL_NOTES: Record<string, string> = {
   'Query->Store': 'A Query computes reads over its Store — the documented shape.',
   'Query->Adapter': 'A Query may read through a backend Adapter where one serves it (documented explicitly).',
   'Query->PureLogic': 'A Query may compute with pure logic (documented explicitly).',
-  'Registry->Store': 'A Registry is the write path to its Store — the documented shape.',
-  'Registry->Adapter': 'A Registry may depend on a backend Adapter (documented explicitly).',
-  'Registry->PureLogic': 'The standard §7 validate→write path: a Registry may consult pure validation logic before writing its Store (documented explicitly).',
   'Adapter->PureLogic': 'An Adapter may use pure logic (documented explicitly).',
   'Supervisor->Actor': 'A Supervisor depending on an Actor supervises it — the documented process shape.',
   'Supervisor->Workflow': 'A Supervisor reaches data only through workflows — the documented shape.',
   'Supervisor->Adapter': 'A Supervisor may depend on Adapters (documented explicitly).',
   'Supervisor->Supervisor': 'A Supervisor may depend on other Supervisors (documented explicitly).',
   'Supervisor->Store': 'A Supervisor may reach shared data; what it calls there is judged per call (read and lifecycle methods only), never the edge.',
-  'Supervisor->Registry': 'A Supervisor may reach shared data; what it calls there is judged per call (read and lifecycle methods only), never the edge.',
+  'Supervisor->Registry': 'A Supervisor may keep a directory Registry of live things; what it calls there is judged per call (read and lifecycle methods only), never the edge.',
   'Supervisor->Repository': 'A Supervisor may reach shared data through a Repository facade; what it calls there is judged per call (read and lifecycle methods only), never the edge.',
   'Supervisor->Index': 'A Supervisor may read through an Index; what it calls there is judged per call, never the edge.',
   'Supervisor->Query': 'A Supervisor may read a computed Query; what it calls there is judged per call, never the edge.',
@@ -434,7 +430,7 @@ const OPEN_SLOT_INDEX = {
 
 fixtures.push(defineRuleFixture({
   code: 'INDEX_DOES_IO',
-  severity: 'warning',
+  severity: 'error',
   anchoredTo: 'slot-by-clinician-index',
   expectFire: true,
   scenario:

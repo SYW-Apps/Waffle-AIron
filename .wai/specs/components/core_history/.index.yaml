@@ -1,0 +1,17 @@
+kind: group
+id: core_history
+name: Dev history and stages
+description: >-
+  History and releases wairon keeps itself: a git-less project's checkpoints, resets and history
+  log, and the stages released versions are promoted to wherever no git branch holds them.
+holds: components
+intent: >-
+  Where no git holds a project's history or its released versions, wairon does; checkpoints, the log
+  and the stage stores are that one history and its releases.
+responsibility: >-
+  Keeping the history and releases git does not hold: a git-less project's checkpoints and history
+  log, and the stage stores with their released versions (a git-less project's, or a hosted
+  project's in the hosting server's data directory) and the rules for recording them.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:23.543Z'
+updatedAt: '2026-12-22T18:16:47.093Z'

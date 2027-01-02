@@ -1,0 +1,14 @@
+schemaVersion: 1.0.0
+id: log-sink
+name: Log Sink
+description: The one place the service writes its structured log.
+subsystem: platform
+componentType: Adapter
+variant: log
+settings:
+  - name: level
+    type: log_level
+    default: info
+    description: The lowest level written
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -59,7 +59,7 @@ const iface = (id: string): InterfaceSpec => ({
 
 const impl = (id: string, contract: string): ImplementationSpec => ({
   id, name: id, description: 'impl', contract,
-  detailLevel: 'sketch', technologies: [], methods: [],
+  detailLevel: 'sketch', methods: [],
   status: 'draft', createdAt: now, updatedAt: now,
 } as unknown as ImplementationSpec);
 

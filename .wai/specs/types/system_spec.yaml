@@ -20,11 +20,15 @@ fields:
     optional: true
   - name: boundaries
     type: list<string>
-    description: Declared system boundaries
+    description: >-
+      Declared system boundaries, each written as text, or as an object of that text (`name`) with a
+      `description`: two forms of one entry, matched by the text
     optional: false
   - name: globalRequirements
     type: list<string>
-    description: System-wide requirements every subsystem must honour
+    description: >-
+      System-wide requirements every subsystem must honour, each written as text, or as an object
+      with that text as its `description`: two forms of one entry, matched by the text
     optional: false
   - name: databases
     type: list<DatabaseSpec>
@@ -61,4 +65,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-10-04T10:21:16.015Z'
+updatedAt: '2026-12-31T19:52:19.749Z'

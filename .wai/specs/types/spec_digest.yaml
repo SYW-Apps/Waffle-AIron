@@ -1,0 +1,24 @@
+kind: value-object
+id: spec_digest
+name: SpecDigest
+description: >-
+  One spec file of a project as the approval reads it: which spec it is and the digest of its design
+  view, the same digest a lock records for it (code linkage, readiness, timestamps and formatting
+  never move it).
+fields:
+  - name: kind
+    type: writable_spec_kind
+    description: The spec's kind
+    optional: false
+  - name: id
+    type: string
+    description: The spec's id as its file declares it; the L0's name for the system
+    optional: false
+  - name: digest
+    type: string
+    description: The design digest, as captureApprovedSpecs computes it
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:16:34.145Z'
+updatedAt: '2026-12-13T22:16:34.285Z'

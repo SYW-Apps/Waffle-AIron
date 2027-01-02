@@ -13,24 +13,23 @@ const SCALAR_FIELDS: Record<SpecKind, string[]> = {
   subsystem: ['name', 'description', 'status', 'profile', 'designDepth', 'targetLanguage'],
   component: ['name', 'description', 'status', 'componentType', 'transport', 'basePath', 'durability'],
   interface: ['name', 'description'],
-  implementation: ['name', 'description', 'status', 'detail', 'conformance'],
+  implementation: ['name', 'description', 'status', 'conformance'],
   type: ['name', 'description', 'kind'],
 };
 
 /** Optional enum fields the delta merge cannot UNSET (JSON drops undefined; the
  *  merge spreads, so '' would fail schema). Changing to a real value works;
  *  clearing a previously-set value is a no-op (documented). */
-const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'durability', 'detail', 'conformance']);
+const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'durability', 'conformance']);
 
 /**
  * The delta that turns a stored list into the list an editor shows — in the
  * merge vocabulary of `sdd_update_spec`, which has no whole-list replace.
  *
  * A delta list MERGES on the server: a list of plain values (owns, dependsOn,
- * guarantees, technologies written as names, boundaries and requirements
+ * guarantees, reaches written as ids, boundaries and requirements
  * written as text) appends each value it lacks and keeps every value it
- * holds, and a list whose elements carry an identity (a boundary by `name`, a
- * technology by `name`) upserts by it. Neither drops an element the delta
+ * holds, and a list whose elements carry an identity (a boundary by `name`) upserts by it. Neither drops an element the delta
  * leaves out — so an editor that sends the whole list after removing an item
  * silently keeps it. A value leaves only by an explicit removal marker, and
  * `[]` clears.
@@ -40,8 +39,10 @@ const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'du
  * When the merge would not leave them in the draft's order (an item edited in
  * place is a removal plus an append; a reorder), every stored element is
  * removed and the draft re-added in order — one atomic delta, applied element
- * by element. A list mixing shapes (a text item beside an object) has no
- * uniform identity; the server replaces it wholesale, so the whole draft goes.
+ * by element. A boundary written as text and one written as an object of that
+ * name are one entry, as a requirement's two forms are, so a list mixing them
+ * merges too. Any other list mixing shapes has no uniform identity; the server
+ * replaces it wholesale, so the whole draft goes.
  */
 
 const isPlain = (v: unknown): v is string | number | boolean =>
@@ -89,6 +90,13 @@ function shapeOf(field: string, stored: unknown[], draft: unknown[]): Shape {
       },
     };
   }
+  if (field === 'boundaries' && both.every((v) => isPlain(v) || objectIdentity(field, v as Record<string, unknown>) !== null)) {
+    return {
+      kind: 'identified',
+      key: (v) => (isPlain(v) ? String(v) : objectIdentity(field, v as Record<string, unknown>)!),
+      marker: (v) => (isPlain(v) ? { value: v, action: 'delete' } : { name: (v as Record<string, unknown>).name, action: 'delete' }),
+    };
+  }
   return { kind: 'wholesale' };
 }
 
@@ -120,7 +128,9 @@ export function listDelta(field: string, stored: unknown[] | undefined, draft: u
     ...after.map(shape.key).filter((k) => !storedByKey.has(k)),
   ];
   const wanted = after.map(shape.key);
-  if (jeq(merged, wanted)) return [...removals, ...writes];
+  // An object the draft turned back into its text is not merged into it: it is removed and added.
+  const madeText = writes.some((v) => isPlain(v) && isObject(storedByKey.get(shape.key(v))));
+  if (jeq(merged, wanted) && !madeText) return [...removals, ...writes];
   // Not the draft's order: remove every stored element, then add the draft in order.
   return [...before.map(shape.marker), ...after];
 }
@@ -186,7 +196,6 @@ function implMethodsDelta(orig: any, draft: any): any[] {
     const om = (orig.methods ?? []).find((m: any) => m.name === dm.name);
     if (!om) continue;
     const ch: any = {};
-    if ((dm.detail ?? '') !== (om.detail ?? '') && dm.detail) ch.detail = dm.detail;
     if ((dm.conformance ?? '') !== (om.conformance ?? '') && dm.conformance) ch.conformance = dm.conformance;
     if ((dm.intent ?? '') !== (om.intent ?? '')) ch.intent = dm.intent ?? '';
     if (Object.keys(ch).length) out.push({ name: dm.name, ...ch });
@@ -217,6 +226,8 @@ function typeFieldsDelta(orig: any, draft: any): any[] {
     if (!!df.optional !== !!of.optional) ch.optional = !!df.optional;
     if ((df.key ?? '') !== (of.key ?? '') && df.key) ch.key = df.key; // cannot unset
     if ((df.references ?? '') !== (of.references ?? '')) ch.references = df.references ?? '';
+    const dw = (df.when ?? []).filter(Boolean);
+    if (dw.join(',') !== (of.when ?? []).join(',')) ch.when = dw;
     if (Object.keys(ch).length) out.push({ name: df.name, ...ch });
   }
   return out;
@@ -283,8 +294,8 @@ export function buildDelta(kind: SpecKind, orig: any, draft: any): Record<string
   // Lists MERGE on the server — an item left out is kept — so each goes back
   // as what changed: removal markers, new items, and the draft's order (listDelta).
   if (kind === 'implementation') {
-    const technologies = listDelta('technologies', orig.technologies, draft.technologies);
-    if (technologies !== undefined) delta.technologies = technologies;
+    const reaches = listDelta('reaches', orig.reaches, draft.reaches);
+    if (reaches !== undefined) delta.reaches = reaches;
   }
   if (kind === 'interface') {
     const md = interfaceMethodsDelta(orig, draft);
@@ -299,6 +310,11 @@ export function buildDelta(kind: SpecKind, orig: any, draft: any): Record<string
     if ((draft.holds ?? '') !== (orig.holds ?? '')) {
       if (draft.holds) delta.holds = draft.holds;
       else delta.unset = ['holds'];
+    }
+    // A kinded value-object's discriminator: set, changed, or cleared.
+    if ((draft.discriminator ?? '') !== (orig.discriminator ?? '')) {
+      if (draft.discriminator) delta.discriminator = draft.discriminator;
+      else delta.unset = [...((delta.unset as string[] | undefined) ?? []), 'discriminator'];
     }
     const fd = typeFieldsDelta(orig, draft);
     if (fd.length) delta.fields = fd;

@@ -51,7 +51,7 @@ methods:
   - name: getExternalsStatus
     narrative:
       - stepNumber: 1
-        description: Forward getExternalsStatus, with `offline`, to the surface orchestrator
+        description: Forward getExternalsStatus, with `offline` and `versions`, to the surface orchestrator
         type: call
         targetComponent: surface_orchestrator
         targetMethod: getExternalsStatus
@@ -97,13 +97,14 @@ methods:
         type: call
         targetComponent: external_declarations
         targetMethod: remove
-  - name: updateExternalUse
+  - name: updateExternal
     narrative:
       - stepNumber: 1
         description: Dispatch the `use` change to the external-declarations workflow
         type: call
         targetComponent: external_declarations
-        targetMethod: updateUse
+        targetMethod: update
+    symbol: updateExternalUse
   - name: listConsumers
     narrative:
       - stepNumber: 1
@@ -139,6 +140,27 @@ methods:
         type: call
         targetComponent: surface_orchestrator
         targetMethod: memberStatuses
+  - name: lockedPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward lockedPacks to the surface orchestrator
+        type: call
+        targetComponent: surface_orchestrator
+        targetMethod: lockedPacks
+  - name: recordPacks
+    narrative:
+      - stepNumber: 1
+        description: Forward recordPacks to the surface orchestrator
+        type: call
+        targetComponent: surface_orchestrator
+        targetMethod: recordPacks
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: Forward stageConsumers to the surface orchestrator
+        type: call
+        targetComponent: surface_orchestrator
+        targetMethod: stageConsumers
 status: complete
 createdAt: '2026-07-10T23:14:37.431Z'
-updatedAt: '2026-10-09T11:38:41.925Z'
+updatedAt: '2026-12-18T22:20:17.233Z'

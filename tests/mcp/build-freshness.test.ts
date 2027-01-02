@@ -6,7 +6,8 @@ import * as path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { captureBuildStamp, isBuildStale, findNewerWriter, type BuildStamp } from '../../src/mcp/build.js';
-import { assessBuildFreshness, createMcpServer, markStale, schemaFingerprint } from '../../src/mcp/server.js';
+import { answerThrown, assessBuildFreshness, createMcpServer, markStale, schemaFingerprint } from '../../src/mcp/server.js';
+import { readBuildFingerprint } from '../../src/mcp/build.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { writeYamlFile } from '../../src/utils/yaml.js';
 import { invalidateSpecCache, loadSubsystemSpec } from '../../src/core/specs.js';
@@ -161,6 +162,46 @@ describe('a rebuild is judged by its schema fingerprint', () => {
     expect(freshness.state).toBe('unreadable');
     expect(freshness.writesRefused).toBe(true);
     expect(freshness.reason).toContain('half-written build');
+  });
+});
+
+describe('a packaged executable is stamped by its own file', () => {
+  const withPkg = <T>(run: () => T): T => {
+    (process as { pkg?: unknown }).pkg = {};
+    try { return run(); } finally { delete (process as { pkg?: unknown }).pkg; }
+  };
+
+  it('stamps the executable, not the entry inside its snapshot', () => {
+    const stamp = withPkg(() => captureBuildStamp('/snapshot/wairon/dist/cli/index.js'));
+    expect(stamp?.path).toBe(process.execPath);
+    expect(stamp?.packaged).toBe(true);
+    // Outside a packaged executable nothing changes.
+    expect(captureBuildStamp(process.execPath)?.packaged).toBeUndefined();
+  });
+
+  it('a replaced executable is unreadable: its writes are refused until a reconnect', () => {
+    const exe = path.join(tempDir('wairon-exe-'), 'wairon.exe');
+    fs.writeFileSync(exe, 'the build the server started from');
+    const stamp: BuildStamp = { ...(captureBuildStamp(exe) as BuildStamp), packaged: true };
+    expect(() => readBuildFingerprint(stamp)).toThrow(/packaged executable cannot be asked/);
+    fs.writeFileSync(exe, 'the update that replaced it, longer');
+    const freshness = assessBuildFreshness(stamp);
+    expect(freshness.state).toBe('unreadable');
+    expect(freshness.writesRefused).toBe(true);
+    expect(freshness.reason).toContain('was replaced');
+  });
+});
+
+describe('a handler that throws is answered, then marked', () => {
+  it('answers a throw and a rejection as the tool\'s error result', async () => {
+    const thrown = answerThrown(() => { throw new Error('the validation thread exited (code 1)'); }) as { isError?: boolean; content: { text: string }[] };
+    expect(thrown.isError).toBe(true);
+    expect(thrown.content[0].text).toBe('Error: the validation thread exited (code 1)');
+    const rejected = await answerThrown(() => Promise.reject(new Error('lost'))) as { isError?: boolean; content: { text: string }[] };
+    expect(rejected.isError).toBe(true);
+    // Being a result, it carries the staleness like any other answer.
+    const marked = markStale(rejected);
+    expect(marked.content?.[0]).toMatchObject({ text: expect.stringContaining('⚠ STALE SERVER:') });
   });
 });
 

@@ -11,7 +11,7 @@ import {
 } from '../../src/server/auth.js';
 import { createWebSession, getWebSessionById } from '../../src/server/websessions.js';
 import { bootstrapInstance } from '../../src/server/instance-bootstrap.js';
-import { startDevSession } from '../../src/server/web.js';
+import { startDevSession } from '../../src/server/web-session.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,72 @@
+id: desktop_notice_adapter_impl
+name: Desktop Notice Adapter Implementation
+description: >-
+  src/io/notice.ts: the platform's notification program started detached through the process
+  adapter.
+contract: idesktop_notice_adapter
+sourcePath: src/io/notice.ts
+methods:
+  - name: notify
+    narrative:
+      - stepNumber: 1
+        description: Which platform runs this process?
+        type: switch
+        'on': the operating system platform
+        cases:
+          - value: win32
+            step: 2
+          - value: darwin
+            step: 5
+          - value: linux
+            step: 8
+        defaultStep: 9
+      - stepNumber: 2
+        label: windows
+        description: >-
+          Build a toast whose title and message are XML-escaped and, with a link, open it on click
+          (protocol activation), as a PowerShell script passed encoded (-EncodedCommand), so no text
+          of the notice is read as a command
+        type: local
+      - stepNumber: 3
+        description: Start PowerShell with that script, detached
+        type: call
+        targetComponent: process_adapter
+        targetMethod: start
+        detach: true
+      - stepNumber: 4
+        description: Continue to the return
+        type: jump
+        toStep: 9
+      - stepNumber: 5
+        label: mac
+        description: >-
+          Build an AppleScript run handler that shows its first argument as the title and its second
+          as the message
+        type: local
+      - stepNumber: 6
+        description: Start osascript with the handler and the title and message as its arguments, detached
+        type: call
+        targetComponent: process_adapter
+        targetMethod: start
+        detach: true
+      - stepNumber: 7
+        description: Continue to the return
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        label: linux
+        description: Start notify-send with the title and message as its arguments, detached
+        type: call
+        targetComponent: process_adapter
+        targetMethod: start
+        detach: true
+      - stepNumber: 9
+        label: done
+        description: >-
+          Return: a notice is fire-and-forget, and a platform with no notification service shows
+          nothing
+        type: return
+        outcome: shown or not
+status: complete
+createdAt: '2026-12-21T07:30:36.823Z'
+updatedAt: '2026-12-21T07:30:46.535Z'

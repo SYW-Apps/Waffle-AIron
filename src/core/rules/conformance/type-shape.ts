@@ -1,5 +1,6 @@
 import { dialectOf, nameKey, parseTypePosition, pathKey, type ShapeMemberFact, type SourceFileFacts, type TypeShapeFact, type TypeSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
+import { judgedShapes } from '../read-model.js';
 import { annotationAgreement } from './param-conformance.js';
 
 // ---------------------------------------------------------------------------
@@ -82,6 +83,8 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
   const dialect = dialectOf(facts);
   const holds = parseTypePosition(type.holds!, 'holds').expression;
   if (!dialect || !holds) return;
+  // An open value (holds any): whatever the code declares under its name realizes it.
+  if (holds.form === 'primitive' && holds.name === 'any') return;
   const symbol = type.symbol ?? type.name;
   const own = (record: Record<string, unknown> | undefined): boolean =>
     !!record && Object.prototype.hasOwnProperty.call(record, symbol);
@@ -89,8 +92,12 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
   if (own(facts.aliasTypes)) {
     const annotation = facts.aliasTypes![symbol];
     if (dialect.agrees(annotation, holds, new Map())) return;
+    // Code realizes the held type or the wire type: a named scalar whose wire format states `as`
+    // may be declared as that primitive instead (`type FlagText = string` for a bool sent as text).
+    const wireAs = type.wire?.as !== undefined ? parseTypePosition(type.wire.as, 'holds').expression : null;
+    if (wireAs && dialect.agrees(annotation, wireAs, new Map())) return;
     declared = `an alias of \`${annotation}\``;
-  } else if (own(facts.typeShapes)) {
+  } else if (own(judgedShapes(facts))) {
     declared = 'a record (an object shape)';
   } else {
     return;
@@ -98,7 +105,7 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
   ctx.addIssue(
     'warning',
     'TYPE_HOLDS_MISMATCH',
-    `Named scalar "${type.id}" holds ${type.holds}, but "${file}" declares "${symbol}" as ${declared}. Every reader `
+    `Named scalar "${type.id}" holds ${type.holds}${type.wire?.as !== undefined ? ` (and travels on the wire as ${type.wire.as})` : ''}, but "${file}" declares "${symbol}" as ${declared}. Every reader `
     + 'of a named scalar is told what one value of it is, and the code says otherwise. Make the declaration an alias '
     + `of the primitive (in TypeScript, \`type ${symbol} = ${dialect.write(holds)}\`), or change what the type holds.`,
     type.id,
@@ -111,7 +118,7 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
 export const typeShapeRule: SddRule = {
   name: 'type-shape',
   judges: 'code',
-  description: "Code-to-contract for the DATA: a type spec's `fields` are compared, name by name, against the shape its `sourcePath` actually declares: each field's presence, whether it may be absent, and its type. `typeRealization` asks whether a type EXISTS in code; nothing asked whether it is the shape the spec claims, so a type spec could describe two fields of a six-field record — and call the two that are optional required — straight through a lock and a CI gate, while the ERD, the agent briefs and every implementer read it as truth. That is the worst of the code-to-spec gaps, because a wrong signature eventually breaks at a call site and a type spec that lies is only ever read by humans and agents. Two origins answer at exact grade: a DECLARED shape, whose members the file lists — a class's constructor parameter properties (`constructor(public readonly amount: number)`) among them, the language's shorthand for a field declaration, while a PRIVATE field a getter of the same class reads is that getter's backing storage, implementation rather than the type's data, and is no member — and a DERIVED one, an alias followed one hop to the object literal its schema is built from, where the keys are the members — and on through a composition the same file writes out (`Base.extend({…})` on a schema constant it declares), the extension's keys laid over the base's. A shape that extends another is judged on what it shows and never on what it omits, since its inherited members are not in this file to count. A NAMED SCALAR (a value-object declaring `holds`) has no field list: its shape is the primitive it holds, compared with the right side of the type alias the file declares under its name, read through the file's dialect (`type PackPath = string` agrees with holds string); an object shape under that name, or an alias the dialect does not read as that primitive, is TYPE_HOLDS_MISMATCH. Python is read the same way by its signature reader, for a class whose body declares its fields in its framework's own form — a dataclass, a Pydantic model (BaseModel, BaseSettings), a TypedDict, a NamedTuple or an attrs class: each annotated field of the body is a member (ClassVar, InitVar and a Pydantic model's underscore attributes aside) — in a class of the legacy `@attr.s` form without `auto_attribs=True`, only a field assigned `attr.ib()` — absent-able when it has a default or a default factory (`Field(...)` and `Field(default=...)` state none: the Ellipsis marks it required), or in a TypedDict when it is NotRequired or the class is total=False; a `total=` that does not settle to a literal leaves every field it governs (one marked neither Required nor NotRequired) of unknown absence, and that absence is not compared — `Optional` alone is nullable, never absent-able. Its field names compare with the spec's by nameKey, so the spec's documentId is the code's document_id; where two fields of one class share a nameKey (order_id and orderId), the one spelled exactly as the spec's field is the one compared, and neither is when none is. A class with any other base is judged as one extending another. A plain class, a model built by a call (create_model, a functional TypedDict or namedtuple) and a named scalar are not read in Python, and stay silent. A field present on both sides whose code annotation reads as a scalar other than the one the spec declares — read through the file's dialect as a parameter's is, a named scalar as what it holds and an enum as a string, TypeScript's `number` agreeing with int and float alike and a date, a datetime or a duration with the string, Date or number the code writes it as, an optional field compared on the type it holds — holds a different value than the design says: TYPE_FIELD_TYPE_MISMATCH, naming both types (`amount: string` where the spec declares `amount: float`, a Python `count: str` where it declares int). An annotation either side does not read as one scalar — a union, a list, a record, a named type the design does not know, any — is not compared, in either language.",
+  description: "Code-to-contract for the DATA: a type spec's `fields` are compared, name by name, against the shape its `sourcePath` actually declares: each field's presence, whether it may be absent, and its type. `typeRealization` asks whether a type EXISTS in code; nothing asked whether it is the shape the spec claims, so a type spec could describe two fields of a six-field record — and call the two that are optional required — straight through a lock and a CI gate, while the ERD, the agent briefs and every implementer read it as truth. That is the worst of the code-to-spec gaps, because a wrong signature eventually breaks at a call site and a type spec that lies is only ever read by humans and agents. Two origins answer at exact grade: a DECLARED shape, whose members the file lists — a class's constructor parameter properties (`constructor(public readonly amount: number)`) among them, the language's shorthand for a field declaration, while a PRIVATE field a getter of the same class reads is that getter's backing storage, implementation rather than the type's data, and is no member — and a DERIVED one, an alias followed one hop to the object literal its schema is built from, where the keys are the members — and on through a composition the same file writes out (`Base.extend({…})` on a schema constant it declares), the extension's keys laid over the base's. A shape that extends another is judged on what it shows and never on what it omits, since its inherited members are not in this file to count. A NAMED SCALAR (a value-object declaring `holds`) has no field list: its shape is the primitive it holds, compared with the right side of the type alias the file declares under its name, read through the file's dialect (`type PackPath = string` agrees with holds string); an object shape under that name, or an alias the dialect does not read as that primitive, is TYPE_HOLDS_MISMATCH. An OPEN VALUE (a named scalar holding any) is not compared: whatever the code declares under its name realizes it. Python is read the same way by its signature reader, for a class whose body declares its fields in its framework's own form — a dataclass, a Pydantic model (BaseModel, BaseSettings), a TypedDict, a NamedTuple or an attrs class: each annotated field of the body is a member (ClassVar, InitVar and a Pydantic model's underscore attributes aside) — in a class of the legacy `@attr.s` form without `auto_attribs=True`, only a field assigned `attr.ib()` — absent-able when it has a default or a default factory (`Field(...)` and `Field(default=...)` state none: the Ellipsis marks it required), or in a TypedDict when it is NotRequired or the class is total=False; a `total=` that does not settle to a literal leaves every field it governs (one marked neither Required nor NotRequired) of unknown absence, and that absence is not compared — `Optional` alone is nullable, never absent-able. Its field names compare with the spec's by nameKey, so the spec's documentId is the code's document_id; where two fields of one class share a nameKey (order_id and orderId), the one spelled exactly as the spec's field is the one compared, and neither is when none is. A class with any other base is judged as one extending another. A plain class, a model built by a call (create_model, a functional TypedDict or namedtuple) and a named scalar are not read in Python, and stay silent. A field present on both sides whose code annotation reads as a scalar other than the one the spec declares — read through the file's dialect as a parameter's is, a named scalar as what it holds and an enum as a string, TypeScript's `number` agreeing with int and float alike and a date, a datetime or a duration with the string, Date or number the code writes it as, an optional field compared on the type it holds — holds a different value than the design says: TYPE_FIELD_TYPE_MISMATCH, naming both types (`amount: string` where the spec declares `amount: float`, a Python `count: str` where it declares int). An annotation either side does not read as one scalar — a union, a list, a record, a named type the design does not know, any — is not compared, in either language.",
   codes: [
     {
       code: 'UNREALIZED_TYPE_FIELD',
@@ -130,7 +137,7 @@ export const typeShapeRule: SddRule = {
     {
       code: 'TYPE_HOLDS_MISMATCH',
       defaultSeverity: 'warning',
-      summary: 'A named scalar\'s holds disagrees with what its sourcePath declares under its name — an alias of another type, or a record — so every reader is told one value of it is something the code says it is not',
+      summary: "A named scalar's holds disagrees with what its sourcePath declares under its name — an alias of another type (neither the held primitive nor its wire format's `as`), or a record — so every reader is told one value of it is something the code says it is not",
       carryable: true,
     },
     {
@@ -174,10 +181,10 @@ export const typeShapeRule: SddRule = {
       if (!facts || facts.status !== 'analyzed' || (facts.analysisGrade !== 'exact' && !readsTypes)) continue;
       const key = readsTypes ? nameKey : (name: string): string => name;
       const symbol = type.symbol ?? type.name;
-      const shapes = facts.typeShapes;
+      const shapes = judgedShapes(facts);
       // Own-property lookup: a type may legitimately be named "constructor" or
       // "toString", and a bare index would answer with Object.prototype's.
-      if (!shapes || !Object.prototype.hasOwnProperty.call(shapes, symbol)) continue;
+      if (!Object.prototype.hasOwnProperty.call(shapes, symbol)) continue;
       const shape = shapes[symbol];
 
       // ---- 3. read: the data members, both sides of the comparison ----
@@ -198,8 +205,11 @@ export const typeShapeRule: SddRule = {
       const codeMethodNames = new Set(shape.methods.map(key));
 
       // ---- 4 / 5. presence, spec → code (never for a shape that extends) ----
+      // On a kinded type a field with `when` is carried by some kinds only: absent-able on the spec side, and a
+      // shape that does not carry it (a variant without it) is no finding — only the shared fields are required.
+      const kindOnly = (field: { when?: string[] }): boolean => type.discriminator !== undefined && !!field.when?.length;
       const unrealized = shape.inherited ? [] : specFields
-        .filter(field => !codeFields.has(key(field.name)) && !codeMethodNames.has(key(field.name)))
+        .filter(field => !kindOnly(field) && !codeFields.has(key(field.name)) && !codeMethodNames.has(key(field.name)))
         .map(field => field.name);
       if (unrealized.length > 0) {
         ctx.addIssue(
@@ -240,11 +250,11 @@ export const typeShapeRule: SddRule = {
       // A member this file lists is a member this file answers for.
       const disagreed = specFields.filter(field => {
         const absentable = codeAbsence(field.name);
-        return absentable !== undefined && absentable !== !!field.optional;
+        return absentable !== undefined && absentable !== (!!field.optional || kindOnly(field));
       });
       if (disagreed.length > 0) {
         const told = disagreed.map(field =>
-          `"${field.name}" (the spec says it ${absence(!!field.optional)}, the code says it `
+          `"${field.name}" (the spec says it ${absence(!!field.optional || kindOnly(field))}, the code says it `
           + `${absence(!!codeAbsence(field.name))})`).join('; ');
         ctx.addIssue(
           'warning',

@@ -1,0 +1,73 @@
+kind: value-object
+id: stage_check
+name: StageCheck
+description: >-
+  The verdict of `wairon stage check <stage>` on the checked commit: whether it may be (or was
+  rightly) merged into the stage's branch, the release key it carries, what held it below (dev's
+  branch, a hotfix parent, the stage below's branch, or an earlier version for a revert), each
+  problem that fails it, the .wai files a hotfix merge left over, what the check found of each
+  project member of a family root at the stage, and the impact on consumers.
+subsystem: sdd_validator
+fields:
+  - name: stage
+    type: string
+    description: The stage checked
+    optional: false
+  - name: commit
+    type: string
+    description: >-
+      The checked commit (the checkout's HEAD: the merge result on a pull request, the merge on the
+      stage branch)
+    optional: false
+  - name: passed
+    type: bool
+    description: 'Whether the check passes: no problem and the impact covered'
+    optional: false
+  - name: key
+    type: ReleaseKey
+    description: The release key the checked tree records
+    optional: true
+  - name: heldBy
+    type: string
+    description: >-
+      What held the key below: `<lower branch>` with the commit that records it, `hotfix <parent>`
+      with its fork point, or `revert of <version commit>`; absent when nothing did
+    optional: true
+  - name: problems
+    type: list<string>
+    description: >-
+      Every reason it fails, each with its fix: an unknown stage or dev, a stage with no branch, the
+      lock not holding at the checked tree, an unratified lock under --by human, input debts, a path
+      external reading dev live, a key no lower branch holds (a single-parent commit says a hotfix
+      needs a true merge commit), the root's family refused as a whole (FamilyJudgement.refusal:
+      members unreadable, or the family changed since the lock), whose text names the project ids no
+      declaration stands for and which may fail the check with no refusing member entry, and each
+      project member of a family root that is not verified at the stage (named, with why)
+    optional: false
+  - name: leftovers
+    type: list<string>
+    description: >-
+      After a hotfix merge, the .wai files the checked tree has that the hotfix branch does not:
+      what `git checkout <hotfix> -- .wai` left behind, to remove
+    optional: false
+  - name: impact
+    type: StageImpact
+    description: >-
+      The consumer impact of promoting the key to the stage; absent when the check ended before the
+      impact was judged (it cannot run, a fast-forward, dev's guard alone, no holding lock)
+    optional: true
+  - name: members
+    type: list<MemberPromotion>
+    description: >-
+      On a family root, every project member below it at every depth in walk order (a parent before
+      its members), each verified at the stage (a member in its parent's repository, contained or
+      `../`, verified at the checked commit with its lock holding there and the recorded key, or
+      travelling with a parent verified on its own branches; a `../` member in a repository of its
+      own, or a git member, whose stage holds a passing version with the recorded key) or refusing,
+      with why; absent for a project with no project member, or when the check ended before the
+      family was judged
+    optional: true
+methods: []
+sourcePath: src/validator/stages.ts
+createdAt: '2026-12-18T10:32:40.458Z'
+updatedAt: '2026-12-19T18:15:29.137Z'

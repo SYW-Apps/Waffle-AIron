@@ -1,0 +1,343 @@
+id: surface_exchange_orchestrator_impl
+name: Surface Exchange Orchestrator Implementation
+description: >-
+  Consumer-facing surface-exchange workflows: reachability and visibility discovery, contract-grade
+  consumer fetch (visibility-gated with the legacy relations-only fallback), and operator artifact
+  export. Realized in src/server/landscape.ts alongside the administration orchestrator — the split
+  is a responsibility split, not a file split.
+contract: isurface_exchange_orchestrator
+sourcePath: src/server/surface-exchange.ts
+injectedParams:
+  - cfg
+methods:
+  - name: listReachableProjectsForMcp
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential through the single auth authority
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: List the ACTIVE cross-project relations whose sourceProjectId is currentProjectId
+        type: call
+        targetComponent: project_relation_repository
+        targetMethod: list
+      - stepNumber: 3
+        description: >-
+          Group the active relations by targetProjectId and map each group to a ReachableProjectRef
+          (target id, relation ids, kinds, target public interface ids). Reachability is directional
+          and relations-only.
+        type: local
+      - stepNumber: 4
+        description: Return the reachable project references
+        type: return
+        outcome: the reachable project references
+  - name: listReachableProjectInterfacesForMcp
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential through the single auth authority
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: List the ACTIVE cross-project relations whose sourceProjectId is currentProjectId
+        type: call
+        targetComponent: project_relation_repository
+        targetMethod: list
+      - stepNumber: 3
+        description: If no active relation from the current project targets targetProjectId, deny
+        type: branch
+        condition: no active relation from the current project targets targetProjectId
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the interface discovery for an unreachable target
+        type: throw
+        error: >-
+          Forbidden — the target project is not reachable from the current project through an active
+          relation
+      - stepNumber: 5
+        description: Load the target project's stored public-surface snapshot
+        type: call
+        targetComponent: public_surface_repository
+        targetMethod: getSnapshot
+      - stepNumber: 6
+        description: If the target project has no stored snapshot, it exposes no public surface
+        type: branch
+        condition: the target project has no stored public-surface snapshot
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Return an empty list — private by default
+        type: return
+        outcome: empty list
+      - stepNumber: 8
+        description: Gather all organization units for audience-distance classification
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listUnits
+      - stepNumber: 9
+        description: Gather all project placements
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listPlacements
+      - stepNumber: 10
+        description: Resolve the current project's visibility view over the unit graph
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: resolveVisibility
+      - stepNumber: 11
+        description: >-
+          Classify the observer→target audience distance (an invisible target classifies as the
+          farthest class; a unit-less instance keeps all entries)
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: audienceDistance
+      - stepNumber: 12
+        description: >-
+          Ask the visibility rules, per summary, whether its declared audience ceiling covers the
+          observer's distance
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: covers
+      - stepNumber: 13
+        description: >-
+          Return only the redacted PublicInterfaceSummary entries whose declared audience ceiling
+          covers the observer's distance
+        type: return
+        outcome: the audience-filtered redacted public interface summaries
+  - name: listVisibleSurfaces
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential through the single auth authority
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Gather all organization units (postures + exposeTo grants)
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listUnits
+      - stepNumber: 3
+        description: Gather all project placements
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listPlacements
+      - stepNumber: 4
+        description: Resolve the observer project's visibility view over the unit graph
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: resolveVisibility
+      - stepNumber: 5
+        description: For each visible target project in the resolution
+        type: loop
+        loopKind: forEach
+        over: the resolution's visible projects
+        endStep: 8
+      - stepNumber: 6
+        description: >-
+          Fetch the target's stored public-surface snapshot (a target without one contributes an
+          empty entry — private by default)
+        type: call
+        targetComponent: public_surface_repository
+        targetMethod: getSnapshot
+      - stepNumber: 7
+        description: >-
+          Read the observer→target audience distance already carried on the resolution's
+          visible-project entry
+        type: local
+      - stepNumber: 8
+        description: >-
+          Keep only the redacted summaries whose audience ceiling covers the distance, through the
+          visibility rules, and collect the VisibleSurfaceEntry
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: covers
+      - stepNumber: 9
+        description: Return the visibility-resolved surface catalog
+        type: return
+        outcome: VisibleSurfaceEntry[]
+  - name: getProjectSurfaceForMcp
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential through the single auth authority
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Gather all organization units
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listUnits
+      - stepNumber: 3
+        description: The instance defines organization units (visibility semantics active)
+        type: branch
+        condition: at least one organization unit exists
+        onTrueStep: 7
+        onFalseStep: 4
+      - stepNumber: 4
+        description: 'Legacy posture: list the ACTIVE relations from the current project'
+        type: call
+        targetComponent: project_relation_repository
+        targetMethod: list
+      - stepNumber: 5
+        description: An active relation covers the target (ceiling = instance)
+        type: branch
+        condition: an ACTIVE relation whose sourceProjectId is the current project targets the target project
+        onTrueStep: 12
+        onFalseStep: 6
+      - stepNumber: 6
+        description: Reject the unreachable target
+        type: throw
+        error: >-
+          Forbidden — the target project is not reachable from the current project through an active
+          relation
+      - stepNumber: 7
+        description: Gather all project placements
+        type: call
+        targetComponent: organization_repository
+        targetMethod: listPlacements
+      - stepNumber: 8
+        description: Resolve the current project's visibility view over the unit graph
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: resolveVisibility
+      - stepNumber: 9
+        description: >-
+          Classify the observer→target audience distance — it becomes the ceiling of the generated
+          snapshot
+        type: call
+        targetComponent: visibility_rules
+        targetMethod: audienceDistance
+      - stepNumber: 10
+        description: The target is not visible to the current project (distance is null)
+        type: branch
+        condition: the distance is null (target not visible through the unit graph)
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: Reject the invisible target
+        type: throw
+        error: >-
+          Forbidden — the target project's surface is not exposed to the current project's
+          organization units
+      - stepNumber: 12
+        description: >-
+          Locate the target project's record and root server-side — trusted intermediary; the caller
+          never reads the target tree directly
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 13
+        description: >-
+          Generate the target's contract-grade snapshot at the resolved audience ceiling against the
+          target's bound root
+        type: call
+        targetComponent: host_surfaces_adapter
+        targetMethod: exportSurface
+      - stepNumber: 14
+        description: Stamp the snapshot origin exchanged for the consumer's import
+        type: local
+      - stepNumber: 15
+        description: Return the exchanged contract-grade snapshot
+        type: return
+        outcome: SurfaceSnapshot (origin exchanged)
+  - name: exportProjectSurface
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's project:admin permission over the target project (an instance-admin
+          bypasses to yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the surface export
+        type: throw
+        error: Forbidden — exporting a project's surface artifact requires project:admin over the project
+      - stepNumber: 5
+        description: Resolve and bind the target project's isolated root within the principal's authorized set
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 6
+        description: >-
+          Render the bound project's surface at the audience ceiling. This adapter call is a pure
+          pass-through (maxAudience, format) and performs NO portal selection: native yields the
+          snapshot; openapi renders EVERY published per-portal document, so the result carries the
+          whole rendered set. All portal selection below is the orchestrator's own logic over that
+          set.
+        type: call
+        targetComponent: host_surfaces_adapter
+        targetMethod: exportSurface
+      - stepNumber: 7
+        description: >-
+          The requested format is openapi — the orchestrator selects among the rendered per-portal
+          documents; otherwise fall through to the native snapshot
+        type: branch
+        condition: the requested format is openapi
+        onTrueStep: 8
+        onFalseStep: 16
+      - stepNumber: 8
+        description: >-
+          Take the rendered per-portal document set from the export result (empty when the project
+          publishes no public portal)
+        type: local
+      - stepNumber: 9
+        description: A specific portalId was supplied
+        type: branch
+        condition: a portalId was supplied
+        onTrueStep: 10
+        onFalseStep: 13
+      - stepNumber: 10
+        description: The supplied portalId names one of the rendered per-portal documents
+        type: branch
+        condition: the supplied portalId names one of the rendered per-portal documents
+        onTrueStep: 12
+        onFalseStep: 11
+      - stepNumber: 11
+        description: >-
+          Reject an unknown portal — the portalId names no published portal; refuse rather than
+          substitute another portal's API
+        type: throw
+        error: Unknown portal — the portalId names no published portal in this project
+      - stepNumber: 12
+        description: >-
+          Return the single selected per-portal OpenAPI document as the downloadable artifact body —
+          its filename carries the portalId so several downloads never collide
+        type: return
+        outcome: SurfaceArtifact (the selected per-portal document)
+      - stepNumber: 13
+        description: Exactly one per-portal document was rendered, so there is no ambiguity
+        type: branch
+        condition: exactly one per-portal document was rendered
+        onTrueStep: 14
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Return that single OpenAPI document as the downloadable artifact body
+        type: return
+        outcome: SurfaceArtifact (the sole per-portal document)
+      - stepNumber: 15
+        description: >-
+          Return an openapi_spec_index listing the rendered per-portal APIs (portalId + name) as the
+          artifact body — never a merge of the distinct APIs and never an empty document standing in
+          for them (with no portal at all the index is empty, the honest answer); the filename marks
+          it an index
+        type: return
+        outcome: SurfaceArtifact (openapi_spec_index)
+      - stepNumber: 16
+        description: Return the native surface snapshot serialized as the downloadable artifact body
+        type: return
+        outcome: SurfaceArtifact (native snapshot)
+status: complete
+createdAt: '2026-07-11T12:03:31.491Z'
+updatedAt: '2026-12-10T18:26:43.924Z'

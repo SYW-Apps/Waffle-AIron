@@ -1,0 +1,33 @@
+kind: enum
+id: member_refusal_cause
+name: MemberRefusalCause
+description: >-
+  Why a member declaration was refused or skipped (a member-refused ProjectFamilyProblem), so each
+  is reported by exactly one error finding: by the loader issue, by the finding its route already
+  raises, or by the member-declarations rule.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/project-family.ts
+values:
+  - name: loader
+    description: >-
+      The loader refused it: an inner `..` in a contained path (PROJECTPATH_ESCAPE) or a containment
+      loop (CIRCULAR_SUBPROJECT_REFERENCE); the loader issue reports it, and the problem's
+      loaderCode names it
+  - name: routed
+    description: >-
+      A hosted source asserted `as: part`, the one `as` a declaration contradicts by itself (a
+      hosted source is always a project): routed to kind-mismatch, which MEMBER_KIND_MISMATCH
+      reports. An `as` the member's content contradicts is found on the followed member and is never
+      member-refused. A declaration problem is never routed to part-unavailable, which is only a
+      part whose files cannot be read
+  - name: declaration
+    description: >-
+      Every other problem of the declaration itself (a malformed `use`, the alias grammar, an
+      unknown `as`, a git source without its commit, a missing, unparseable or doubled source, an
+      absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
+      `externals`), recognised from the problem's structure, never its message text: the
+      member-declarations rule reports it as MEMBER_DECLARATION_INVALID
+createdAt: '2026-12-19T18:25:53.845Z'
+updatedAt: '2026-12-19T19:09:45.725Z'

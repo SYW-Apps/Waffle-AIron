@@ -1,0 +1,185 @@
+id: ihosted_promotion
+name: Hosted Promotion Interface
+description: >-
+  Contract of the hosted promotion workflow: promote into a hosted project's stage store, list its
+  stages, and prune their versions. Every method is pre-authorized: project_lifecycle_orchestrator
+  authenticates and authorizes first, and nothing here does. Never exposed on any portal.
+component: hosted_promotion
+methods:
+  - name: promote
+    description: >-
+      Promote into the project's OWN stage store (a member's own record bound, derived from its
+      parent's root and memberPath), holding the tree write locks of the project and of every
+      project of its family subtree its promotion may move, taken in record-id order and all
+      released on success and on failure (the promoted project's root bound again), with the hosting
+      server's other records listed to the request so the consumer impact reads every hosted project
+      pinning this one, or a member, at the stage. A member record (one whose parent is another
+      record) is refused, naming the parent: a contained member promotes only with its root. The
+      members passed are the ones the caller authorized; their project ids go to the gate on the run
+      (PromotionRun.members), which refuses a family that differs from them, and the family is read
+      again under the locks and refused when it changed, so a project nobody authorized or locked is
+      never moved. The run is the promotion gate's: dev releasable (approved, unchanged, ratified
+      when the run requires a human, no input debt), no path external reading dev live, the store's
+      dry run, the family's members at every depth matched by release key and moved with it, the
+      impact of each promoted project with the request's reason as override, then the write of every
+      project or none unless only the dry run is answered. Each consumer impact names its consumer
+      by `hosted:<record id>` in place of the server folder it was read from. Answers the
+      PromotionOutcome.
+    signature: >-
+      promote(projectId: string, run: PromotionRun, members: list<HostedStageMember>):
+      PromotionOutcome
+    returns: PromotionOutcome
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record promoted
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request (stage, version, promoter, agent, reason), dry run, whether a human is
+          required; its search is never used on a hosted server
+      - name: members
+        type: list<HostedStageMember>
+        description: >-
+          Every project member of the project's family subtree the caller authorized to be promoted
+          with it (members), each needing stage:promote; empty for a project with none
+    effect: write
+  - name: versions
+    description: >-
+      Every stage of the project's ladder with the version its stage store holds and all its
+      versions, newest first. A read.
+    signature: 'versions(projectId: string): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+    effect: read
+  - name: prune
+    description: >-
+      Remove versions a stage of the project does not hold now from its stage store, holding the
+      project's tree write lock; a held version is refused, a number the stage's folder does not
+      hold is skipped. Answers the numbers removed.
+    signature: 'prune(projectId: string, stage: string, numbers: list<int>): list<int>'
+    returns: list<int>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: lifecycle
+  - name: packVersion
+    description: >-
+      One version of a stage of the project, read from its stage store as the bytes of a
+      StageVersionBundle file, for a hosted export to deliver. Refused when the stage's folder does
+      not hold it. Read-only: no lock.
+    signature: 'packVersion(projectId: string, stage: string, number: int): bytes'
+    returns: bytes
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+    effect: read
+  - name: unpackVersion
+    description: >-
+      Put a version back into the project's stage store from the bytes of a StageVersionBundle file,
+      held by no stage (a promotion with that version then puts it back into its stage), holding the
+      project's tree write lock. Only a version the stage released, byte for byte, archive and
+      record (its surface snapshot whole) alike, is put back: refused for bytes that are no bundle,
+      a bundle of another project, a version the stage's history does not record with that number,
+      release key, archive SHA-256 digest and record digest (an edited record or surface snapshot
+      included), or a number the folder holds with another release key; a version already there is
+      answered as it is.
+    signature: 'unpackVersion(projectId: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes
+    effect: lifecycle
+  - name: members
+    description: >-
+      The project members a promotion of the project may move with it, at every depth (its whole
+      family subtree), each as its alias in its parent's `members`, its project id, the hosted
+      record holding it and the record of the project that declares it (parentRecordId; absent for a
+      direct member of the promoted project), which the naming rule asks stage:promote or
+      project:read over: the member records below the project (project_repository.family) and the
+      records the `hosted:` members of any project of the subtree name, with their own subtrees, in
+      record-id order; parts have no record and are never listed. A project of the subtree declaring
+      a git-source or `../` member refuses the whole listing, before anything is authorized or
+      locked: a hosting server neither reads nor moves one (named by its alias when the promoted
+      project declares it; deeper, only that a project of the family declares one). What the project
+      lifecycle authorizes stage:promote over, and the promotion locks, before it promotes; the same
+      family a hosted checkpoint and reset cover (hosted_dev_history), which read it here too. A
+      read.
+    signature: 'members(projectId: string): list<HostedStageMember>'
+    returns: list<HostedStageMember>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record promoted
+    effect: read
+  - name: release
+    description: >-
+      Release the tree write lock of each named record this process holds, the last taken first,
+      each with its own root bound, then bind the acted-on project's root again (named on its own,
+      since the locks were taken in record-id order and it need not be first); a lock this process
+      does not hold is skipped. The one release path of a family promotion, checkpoint and reset, on
+      success and on failure.
+    signature: 'release(ids: list<string>, projectId: string): void'
+    returns: void
+    params:
+      - name: ids
+        type: list<string>
+        description: >-
+          The records whose tree write locks were taken, in the order they were taken (record-id
+          order)
+      - name: projectId
+        type: string
+        description: The promoted project, whose root is bound again when every lock is released
+    effect: io
+  - name: hold
+    description: >-
+      Take the tree write lock of each named record, in the order given (the caller orders them by
+      record id, so a promotion, a checkpoint and a reset of overlapping families never deadlock:
+      one waits for the other, never each for the other), each with its own root bound in its own
+      repository scope (a record that has no root refuses, "Unknown project"). All or none: a
+      failure releases every lock it took, the last first (release), before it is re-raised, so a
+      caller that called it holds nothing then. On success every lock is held and the acted-on
+      project's root is bound again. The one acquisition path of a family promotion, checkpoint and
+      reset; release is its pair. Keep-alive: a checkpoint and a reset renew these locks while they
+      work (the core's dev history re-enters and renews them, dev_history.renewFamily). A promotion
+      does not: its long part is the promotion gate's, in another subsystem that never holds or sees
+      these locks, and threading a renewal through it is out of proportion to the risk, which is
+      bounded instead: the stale age (60 s) only lets a waiting writer in ANOTHER process break a
+      lock, and a record's root lives in the server's data directory, written only by the hosting
+      server, whose own requests re-enter the lock in-process rather than break it. Known limit: a
+      process outside the server writing a record's root (an operator's tool over the data
+      directory) while a promotion holds it longer than 60 s could break that hold.
+    signature: 'hold(ids: list<string>, projectId: string): void'
+    returns: void
+    params:
+      - name: ids
+        type: list<string>
+        description: The records whose tree write locks to take, in the order to take them
+      - name: projectId
+        type: string
+        description: The acted-on project, whose root is bound again once every lock is held
+    effect: io
+status: complete
+createdAt: '2026-12-19T02:55:49.478Z'
+updatedAt: '2026-12-20T00:35:51.419Z'

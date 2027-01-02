@@ -18,7 +18,6 @@ methods:
           Print each reusable pattern definition: id, version, description, and the source pack that
           declares it.
         type: local
-detail: calls-only
 status: complete
 createdAt: '2026-07-14T20:10:09.297Z'
-updatedAt: '2026-09-25T17:33:37.075Z'
+updatedAt: '2026-12-07T18:26:53.301Z'

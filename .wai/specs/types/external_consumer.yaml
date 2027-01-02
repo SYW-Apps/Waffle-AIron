@@ -54,6 +54,18 @@ fields:
       `capability:<name>`) its references reach on it and the specs that reach it, sorted by name —
       what a producer reads before it renames a method; absent when it uses nothing
     optional: true
+  - name: stage
+    type: string
+    description: >-
+      The bound project's stage the consumer pins it at, when its declaration names one other than
+      dev.
+    optional: true
+  - name: audience
+    type: string
+    description: >-
+      The audience it reads the bound project at (an external's ceiling: instance for a git source;
+      absent for a member).
+    optional: true
 methods:
   - name: reaches
     signature: 'reaches(publicNames: list<string>, member: string): bool'
@@ -115,4 +127,4 @@ methods:
     symbol: narrowedToUses
 sourcePath: src/models/project-family.ts
 createdAt: '2026-10-06T23:03:22.646Z'
-updatedAt: '2026-10-09T00:19:22.084Z'
+updatedAt: '2026-12-18T22:19:44.576Z'

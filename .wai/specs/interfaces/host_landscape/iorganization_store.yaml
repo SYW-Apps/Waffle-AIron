@@ -1,0 +1,145 @@
+id: iorganization_store
+name: Organization Store Interface
+description: >-
+  Private contract for the authoritative in-memory hosted organization state — units and placements
+  — loaded from and swapped as two collections held in one backing file (organization.json under the
+  hosted data root).
+component: organization_store
+methods:
+  - name: load
+    description: >-
+      Read organization.json fresh (units and placements; no in-memory copy). A missing file yields
+      the empty state; an unreadable file or structurally invalid JSON fails with a storage error
+      naming the path.
+    signature: 'load(): OrganizationState'
+    returns: OrganizationState
+    params: []
+  - name: update
+    description: >-
+      Read the organization state fresh and persist what the change makes of it (units and
+      placements are one file, so one update changes both), holding the file's write lock
+      (file_write_lock) across both, so a writer in another process that reads and writes the same
+      file in between is never lost; a change that throws writes nothing; a file that exists but
+      cannot be read or parsed throws. Answers the state written.
+    signature: 'update(change: (state: OrganizationState) => OrganizationState): OrganizationState'
+    returns: OrganizationState
+    effect: write
+  - name: placeProject
+    description: >-
+      Create or update one project placement: stamp id and createdAt on create and validate that the
+      target unitId resolves to an existing organization unit. Persist the full placement collection
+      durably and refresh the store. The registry owns one aggregate and reads no project record, so
+      whether the project is a MEMBER (which takes its units from its family root and is never
+      placed) is checked by every placing workflow before it calls here.
+    signature: 'placeProject(placement: ProjectPlacement): ProjectPlacement'
+    returns: ProjectPlacement
+    params:
+      - name: placement
+        type: ProjectPlacement
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iorganization_registry.placeProject
+  - name: createUnit
+    description: >-
+      Create one organization unit: compute its qualified id from the parentId path plus slug (a
+      root unit's id is its slug), validate that parentId — when set — resolves to an existing unit,
+      and reject a collision (an existing unit already holding that qualified id, or a sibling
+      already using the slug). Stamp createdAt and default status to active, persist durably, and
+      refresh the store.
+    signature: 'createUnit(unit: OrganizationUnitRecord): OrganizationUnitRecord'
+    returns: OrganizationUnitRecord
+    params:
+      - name: unit
+        type: OrganizationUnitRecord
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iorganization_registry.createUnit
+  - name: updateUnit
+    description: >-
+      Update one existing organization unit's metadata (name, kind, status, visibility, exposeTo) by
+      id, preserving id, slug, parentId, createdAt, and createdBy. Reject any change to slug or
+      parentId — those are moves performed via reparentUnit. Persist durably and refresh the store.
+    signature: 'updateUnit(unit: OrganizationUnitRecord): OrganizationUnitRecord'
+    returns: OrganizationUnitRecord
+    params:
+      - name: unit
+        type: OrganizationUnitRecord
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iorganization_registry.updateUnit
+  - name: reparentUnit
+    description: >-
+      Move a unit and its whole subtree under a new parent: recompute the qualified id of the unit
+      and every descendant from the new parent path (an empty newParentId promotes to a root),
+      reject the move on a cycle or an id collision outside the moving subtree, rewrite every
+      exposeTo[] reference to a moved id across all units, persist the renamed subtree durably, and
+      return the old->new id remap for every moved unit so the caller can rewrite external
+      references.
+    signature: 'reparentUnit(unitId: string, newParentId?: string): list<UnitIdRemap>'
+    returns: list<UnitIdRemap>
+    params:
+      - name: unitId
+        type: string
+      - name: newParentId
+        type: string
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - iorganization_registry.reparentUnit
+  - name: deleteUnit
+    description: >-
+      Delete one organization unit that has no child units and no project placements (the
+      orchestrator empties it first), and strip the deleted id from any other unit's exposeTo[].
+      Persist durably and refresh the store; deleting an absent unit is a no-op.
+    signature: 'deleteUnit(unitId: string): void'
+    returns: void
+    params:
+      - name: unitId
+        type: string
+    effect: write
+    previousNames:
+      - iorganization_registry.deleteUnit
+  - name: deletePlacement
+    description: >-
+      Remove one project placement by id — the placed project itself is untouched. Persist durably
+      and refresh the store; removing an absent placement is a no-op.
+    signature: 'deletePlacement(placementId: string): void'
+    returns: void
+    params:
+      - name: placementId
+        type: string
+    effect: write
+    previousNames:
+      - iorganization_registry.deletePlacement
+lint:
+  allow:
+    - code: UNUSED_METHOD
+      at: load
+      reason: >-
+        The read-through store's hydration is called by the repository FACADE, not by a member:
+        every exported facade function in src/server/organization.ts constructs the store, calls
+        load(), and only then forwards to the registry or index. A Repository facade narrative is
+        held to a single call step (FACADE_FORWARDING), so that hydration call has nowhere to live
+        in the model and load has no modelled caller. Modelling the hydration as a facade method of
+        its own that forwards to the read-back (or letting the facade doctrine carry a
+        hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
+        would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references organization_store.load: 0 design refs; only syntactic code imports of
+          src/server/organization.ts
+        - >-
+          code: src/server/organization.ts:561, :572, :579 (listOrganizationUnits,
+          listProjectPlacements, getOrganizationUnit) do new OrganizationStore(dataDir);
+          store.load(); return new OrganizationIndex(store)... - facade calls load() then forwards
+status: complete
+createdAt: '2026-07-09T22:05:39.438Z'
+updatedAt: '2026-12-23T21:50:20.730Z'

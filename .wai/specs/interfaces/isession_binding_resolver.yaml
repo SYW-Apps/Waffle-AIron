@@ -1,0 +1,38 @@
+id: isession_binding_resolver
+name: Session Binding Resolver Interface
+description: The binding rule of an MCP session. Both methods look at folders synchronously.
+component: session_binding_resolver
+methods:
+  - name: bind
+    description: >-
+      The binding a session starts with. The root: a pinned project folder that holds a .wai, else
+      the binding rule from the launch folder (the nearest folder with an L0, never past the
+      repository root unless an ancestor declares the crossing as a member), else a launch folder
+      with a .wai of its own, else the launch folder. The session folder: the pinned folder when it
+      holds a .wai or a .wairon, else the launch folder. A folder that holds no project is an answer
+      like any other.
+    signature: 'bind(launchFolder: string, projectDir?: string): session_binding'
+    returns: session_binding
+    params:
+      - name: launchFolder
+        type: string
+        description: The working folder the session's `wairon mcp serve` was started in, absolute
+      - name: projectDir
+        type: string
+        description: 'WAIRON_PROJECT_DIR as that process saw it, when set: the project folder an install pinned'
+        optional: true
+    effect: io
+  - name: follow
+    description: >-
+      The binding after the client named its workspace roots. The root becomes the first of them
+      that holds a spec tree (a .wai or a .wairon); with none that does, the session keeps the
+      project it is bound to. The session folder becomes the first root, whether or not it holds a
+      tree. Every root has to start with file://, as the protocol library asks: roots of which any
+      does not leave the binding as it is, as that library refuses such an answer whole. So do no
+      roots at all, and a root whose URI cannot be turned into a path on this machine (one of
+      another platform). A folder need not exist to be taken as the session folder.
+    signatureFrom: roots_follower
+    effect: io
+status: complete
+createdAt: '2027-01-01T13:46:31.606Z'
+updatedAt: '2027-01-01T16:56:59.340Z'

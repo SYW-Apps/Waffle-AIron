@@ -17,11 +17,13 @@ fields:
     description: >-
       Where the producer is found, in either form. The one location string members use
       (`../geo-sdk`, `hosted:<id>`, `<git url>`, `<git url>#<commit>`) — for an external a
-      `#<commit>` is read as a ref the pin follows, fixed at that commit — or the object form ({
-      path } | { hosted } | { git, ref?, dir? }). Read leniently: a source of the wrong shape, an
-      object naming `commit`, or a string the grammar refuses is the declaration's problem
-      (EXTERNAL_UNRESOLVED, naming the accepted forms), never a configuration that fails to load —
-      so `externals list` and `status` still show every other external.
+      `#<commit>` is read as a ref the pin follows, fixed at that commit, and a path of `..`
+      segments alone (`..`, `../..`) is a location too: the project in an enclosing folder, such as
+      the parent a member consumes, which a member could never be — or the object form ({ path } | {
+      hosted } | { git, ref?, dir? }). Read leniently: a source of the wrong shape, an object naming
+      `commit`, or a string the grammar refuses is the declaration's problem (EXTERNAL_UNRESOLVED,
+      naming the accepted forms), never a configuration that fails to load — so `externals list` and
+      `status` still show every other external.
     optional: true
   - name: use
     type: list<string>
@@ -40,7 +42,17 @@ fields:
       the member into an external, and the source of the member description `member adopt` writes
       back, so detach followed by adopt loses nothing.
     optional: true
+  - name: stage
+    type: string
+    description: >-
+      The producer's stage this project pins (staging, prod): the pin then reads the version that
+      stage holds, never the producer's dev design. `dev`, the lowest stage of every ladder, reads
+      as no stage. Refused beside a git ref (`<url>#<ref>`, or `ref` in the object form): the stage
+      names the branch. On a hosted source the stage is read from the producer's hosted stage store,
+      so a hosted stage pin is made on the hosting server (outside it a hosted producer is not
+      read).
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-09-26T17:39:15.516Z'
-updatedAt: '2026-10-06T10:07:42.240Z'
+updatedAt: '2026-12-19T02:48:46.590Z'

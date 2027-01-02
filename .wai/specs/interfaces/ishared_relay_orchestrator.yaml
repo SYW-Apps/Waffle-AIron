@@ -1,0 +1,62 @@
+id: ishared_relay_orchestrator
+name: Shared Relay Orchestrator Interface
+description: Relays a stdio session to the shared wairon, or says it is to be served here.
+component: shared_relay_orchestrator
+methods:
+  - name: serve
+    description: >-
+      Serve this process's stdio session through the shared wairon when shared mode is on: reach it,
+      starting it when nothing listens, and relay the session to it, writing on stderr the shared
+      wairon's process id, its log file and the session's binding announcement from each admission;
+      when the connection drops mid-session, answer the requests left in flight, reach or start a
+      shared wairon again and replay the session's initialization to it. The first admission is
+      bounded by the admission budget (20 s from the relay's start): every connect's deadline,
+      start's deadline and every retry, its pause included, end by the budget's end, and when it
+      ends the relay falls back at once. The arithmetic of the first answer to initialize, against
+      the AI tools' startup timeouts (Claude Code and Codex after 30 s by default, the MCP SDK and
+      Gemini after 60 s): the relay's own load (its small bundle, well under 0.5 s), plus at most 20
+      s to the admission or the fallback, plus the fallback's load of the full bundle and the
+      session's server (0.5–4 s), stays under about 25 s; an admitted session is answered by the
+      shared wairon at once. The relay never answers initialize itself: the server's instructions
+      depend on the project the session binds, which only a server knows. Answers relayed once the
+      AI tool ended a relayed session. Answers serve_here with the session's journal otherwise: at
+      once and silently when shared mode is off (a journal with nothing but the session's binding
+      and id, so it is served exactly as before), and, each said once on stderr, when the build on
+      disk no longer matches this relay's own stamp, when what listens fails the token proof, when
+      the shared wairon refuses the session, or when it could not be started or reached within the
+      bound or the admission budget — the journal empty when nothing was relayed yet, and holding
+      the session's initialization, practice entries and pending client bytes too when it was lost
+      mid-way; its binding, as the client's roots left it, in either case. Either answer carries the
+      build stamp the relay took of its dispatcher at its start, the build a server built here
+      stands for: after a rebuild the session is then served by the new build, with writes allowed
+      and the guard warning that the build changed. The caller then serves the session here with
+      that journal; the relay itself never builds or serves a session. Known limit: on a
+      pathological machine (a fallback load far beyond 4 s), raise the AI tool's own startup timeout
+      (Codex's startup_timeout_sec, Claude Code's MCP_TIMEOUT).
+    signature: 'serve(hello: shared_session_hello): async relay_result'
+    returns: async relay_result
+    params:
+      - name: hello
+        type: shared_session_hello
+        description: Where the session works and its session id, with no practice entries yet
+  - name: goOn
+    description: >-
+      What a relayed session does once the frames over one connection stopped. Ended: over. Moved:
+      the shared wairon is reached again at once, so the session opens on the project its client
+      works in. Dropped: the requests left in flight are answered with an error to call again; when
+      the client still waits for its initialize the shared wairon is reached again at once, and the
+      second time that happens the session is served here, since an opening that ends its thread
+      every time would otherwise go round for ever. Dropped or parked otherwise: no connection is
+      held until the client sends more, so an idle session costs this small process and nothing
+      else, and a shared wairon that went away is started again only when it is needed; a session
+      the AI tool ends meanwhile is over.
+    signature: 'goOn(end: relay_end): async relay_rest'
+    returns: async relay_rest
+    params:
+      - name: end
+        type: relay_end
+        description: How the frames over the last connection stopped, with the journal
+    effect: io
+status: complete
+createdAt: '2026-12-25T19:31:43.862Z'
+updatedAt: '2027-01-01T15:13:06.541Z'

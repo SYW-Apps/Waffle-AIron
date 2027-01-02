@@ -94,7 +94,7 @@ describe('skills published as MCP prompts (7.4)', () => {
     expect(prompts.map((p) => p.name).sort()).toEqual(
       skillResources.map((r) => r.uri.replace('wairon-skill://', '')).sort(),
     );
-    for (const id of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative']) {
+    for (const id of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']) {
       expect(prompts.map((p) => p.name)).toContain(id);
     }
   });

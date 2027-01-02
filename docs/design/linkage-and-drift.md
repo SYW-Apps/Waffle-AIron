@@ -100,6 +100,16 @@ The owner's/implementer's fence holds every code location its specs name, existi
 - **`wairon externals status` is the opt-in live gate:** exit 1 when any external is incompatible, 2 when nothing is incompatible but something could not be compared (never a pass), 0 otherwise, derived from `external_status.health()`. `externals pin` exits 1 when an alias could not be pinned.
 - Offline means offline: a git external's head is only resolved by `externals status`/`pin`; plain `validate`/`status` report it not compared, naming that command.
 
+### D7a. A staged external pins a released version
+
+An external may name a `stage` of its producer (`wairon externals add <alias> --stage <stage>`, `wairon externals use <alias> --stage <stage>`, `sdd_add_external` / `sdd_update_external` with `stage`). Its pin is then taken from the version that stage holds — never from the producer's live dev design — and the comparisons above read that version:
+
+- Where the producer keeps its stages decides how the version is read: with git a stage is a branch (a git producer through the cache's full-history mirror, a sibling producer in its own repository, read as `origin/<branch>` once fetched, else its local branch), and the version is the newest own version commit of the stage branch whose lock holds and whose release key was held below; without git, the producer's stage store record.
+- The owner gate judges the pin. `EXTERNAL_DRIFTED` and `EXTERNAL_LIVE_INCOMPATIBLE` compare the pin with the version the stage holds **now**, naming both versions (and the reason the producer promoted past incompatible consumers, when it gave one).
+- `EXTERNAL_STAGE_UNKNOWN` (warning): the external names a stage its producer cannot answer — the producer's ladder has no such stage, or, in a git ladder, the stage names no branch. The finding names the stages the producer has; the fix is to name one of them, or none to read its dev design. Until then the external can be neither pinned nor compared. It is one finding per external, never also reported as uncompared.
+- A stage that holds nothing yet, or no version passing its tests, is no unknown stage: the external is left unpinned (`externals add` and `use` exit 2) and compared as not compared, naming the version's problem.
+- `dev` is no stage to pin: naming it removes the stage, and the external reads its producer's dev design as before.
+
 ### D8. A rename shows as a rename
 
 - The surface projection carries the producer's rename trace as `formerly` on each contract entry, method and type. It is provenance, not signature: it enters neither `memberDigest` nor `contentDigest`, so no existing pin moves.
@@ -130,6 +140,7 @@ The owner's/implementer's fence holds every code location its specs name, existi
 | `SIM_FILE_MISSING` | changed | warning (unchanged) | now only once the implementation has begun |
 | `EXTERNAL_INCOMPATIBLE` | changed message | error (unchanged) | also reports renames with the new name |
 | `EXTERNAL_DRIFTED` | reused | notice | also emitted by the advisory pass |
+| `EXTERNAL_STAGE_UNKNOWN` | new | warning | a staged external names a stage its producer's ladder cannot answer (no such stage, or no branch for it in a git ladder) |
 | `MISSING_INTEGRATION_SIM` | unchanged | warning | begun-ness now via `code_index.holdsAny` |
 
 No code is retired. All new and changed codes belong to code-judging rules or to the advisory externals pass, so none enters the gate identity: shipping them stales no lock.

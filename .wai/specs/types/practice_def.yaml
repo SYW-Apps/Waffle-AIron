@@ -5,10 +5,12 @@ description: >-
   One practice an extension pack declares: a way of working or a priority (build only what is used,
   tests first, security review before approval, accuracy above all) that a project selects per scope
   in its project.yaml `practices` section. A practice is process, never architecture doctrine: it
-  carries no stereotypes or rules of its own, only guidance delivered to the agents working where it
-  is selected — the generated guide for the project scope, the live briefs for each component and
-  role, and a session that asks for it. Kept apart from profiles on purpose, so architecture and
-  process stay legible on their own.
+  carries no stereotypes or rules of its own. It adjusts wairon's built-in skills by filling their
+  slots (`fills`), and may carry general guidance besides; both reach the agents working where it is
+  selected — the composed skills for the project scope, sdd_get_status for what the skill text an
+  agent reads does not carry, and the live briefs for each component and role. Kept apart from
+  profiles on purpose, so architecture and process stay legible on their own. A practice declares
+  fills, guidance or both.
 subsystem: sdd_core
 fields:
   - name: id
@@ -24,10 +26,16 @@ fields:
   - name: guidance
     type: string
     description: >-
-      The guidance delivered to an agent working under this practice — what to do differently,
-      stated as instructions.
-    optional: false
+      General guidance delivered to an agent working under this practice, for what no slot of a
+      built-in skill holds — stated as instructions.
+    optional: true
+  - name: fills
+    type: list<slot_fill>
+    description: >-
+      The slots of wairon's built-in skills this practice fills, each appended to or replacing the
+      slot's default.
+    optional: true
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-11-06T21:43:33.202Z'
-updatedAt: '2026-11-06T21:43:34.627Z'
+updatedAt: '2026-12-06T13:12:53.299Z'

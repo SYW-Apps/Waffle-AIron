@@ -19,11 +19,13 @@ import { loadProjectConfig, seedDemoTree, buildCanvasDataModel } from './adapter
 import { announceDevServer, withdrawDevServer } from './adapters/core.js';
 import { runGenerate } from './generate.js';
 import { runDoctor } from './doctor.js';
+import { waironCommand } from './lock.js';
 import { effectiveProjectId } from '../models/project.js';
+import { captureBuildStamp } from '../mcp/build.js';
 // The demo census crosses into sdd_core through cli_core_adapter, like every
 // other sdd_core call the CLI makes — `../core/canvas.js` was this file
 // reaching past the Portal into another subsystem's module.
-import type { DevCommand, DevCommands, DevCommandResult, DevFamilyCommand, DevFamilyRunner } from '../server/dev-commands.js';
+import type { DevCommand, DevLockCommand, DevCommands, DevCommandResult, DevFamilyCommand, DevFamilyRunner, DevUpgradeCommand } from '../server/dev-commands.js';
 import type { Command } from 'commander';
 import type {
   AuditRetentionPolicy,
@@ -36,6 +38,7 @@ import type {
   ScopeKind,
 } from '../server/types.js';
 import type { PackImpact } from '../models/pack-impact.js';
+import { shortIdentity } from '../models/lock.js';
 
 // ---------------------------------------------------------------------------
 // CLI Host Client Adapter + host command runners (sdd_cli → sdd_host)
@@ -472,15 +475,16 @@ function familyArgv(program: Command, command: DevFamilyCommand): string[] {
 
 /**
  * The human commands `wairon dev` hands its server so the page runs exactly what the terminal runs:
- * the CLI's lock (unattended, of one subsystem when named, this machine's git identity as approver
+ * the CLI's lock (unattended, this machine's git identity as approver
  * exactly as `wairon lock` records it), generate, doctor --fix, and the family panel's commands,
  * each parsed by a fresh copy of the CLI's own command tree, which the CLI hands in.
  */
 export function devCommandsFor(root: string, commandTree?: () => Command): DevCommands {
-  const lock: DevCommand = (subsystem, at) => captureCommand('lock', at ?? root, async () => {
+  const lock: DevLockCommand = (at, expectedStateId) => captureCommand('lock', at ?? root, async () => {
     // Imported on use: the runner imports this module's siblings.
     const { lockCommand } = await import('../cli/runner.js');
-    await lockCommand({ yes: true, subsystem: subsystem ?? undefined });
+    // The page's Lock locks only the design of the review it showed.
+    await lockCommand({ yes: true, state: expectedStateId });
   });
   const generate: DevCommand = () => captureCommand('generate', root, async () => { await runGenerate({}); });
   const doctor: DevCommand = () => captureCommand('doctor', root, async () => { await runDoctor({ fix: true }); });
@@ -494,7 +498,18 @@ export function devCommandsFor(root: string, commandTree?: () => Command): DevCo
     }
     await program.parseAsync(familyArgv(program, command), { from: 'user' });
   });
-  return { lock, generate, doctor, family };
+  const upgrade: DevUpgradeCommand = (report) => captureCommand('upgrade', root, async () => {
+    // Imported on use: the upgrade command imports this module's siblings.
+    const { runUpgrade } = await import('./upgrade.js');
+    await runUpgrade({ report, yes: !report });
+  });
+  let invocation = 'wairon';
+  try {
+    invocation = waironCommand(root);
+  } catch {
+    /* the plain name */
+  }
+  return { lock, generate, doctor, family, upgrade, invocation };
 }
 
 export async function runDev(options: HostOptions = {}): Promise<void> {
@@ -550,6 +565,9 @@ export async function runDev(options: HostOptions = {}): Promise<void> {
     // This CLI's own human commands, so the page runs exactly what the terminal runs.
     devCommands: devCommandsFor(cwd, options.commandTree),
   };
+  // The build this process was started from, so the page can say when the build on disk moved on.
+  const buildStamp = captureBuildStamp(process.argv[1] ?? '');
+  if (buildStamp) cfg.buildStamp = buildStamp;
 
   // Register the cwd as the single local project 'local' (idempotent upsert). Its
   // rootPath is the cwd itself, so resolveProjectRoot('local') → the cwd, and the
@@ -579,7 +597,7 @@ export async function runDev(options: HostOptions = {}): Promise<void> {
       logger.warn(`  ${m.qualifier}${m.record.memberPath ? chalk.gray(` (${m.record.memberPath})`) : ''}: ${m.reason ?? 'it cannot be read'}`);
     }
   }
-  // Say where the page is shown, so an agent's review request can name it.
+  // Say where the page is shown, so an agent's review (sdd_review) can name it.
   try { runWithProjectRoot(cwd, () => announceDevServer(url, process.pid)); } catch { /* an unwritable announcement never stops the server */ }
 
   logger.blank();
@@ -744,7 +762,7 @@ export async function runHostUnit(action: string, options: HostOptions = {}): Pr
 
 // ── wairon host permission <action> ──────────────────────────────────────────
 
-const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create'];
+const CAPABILITIES: Capability[] = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'];
 const PERMISSION_VALUES: PermissionValue[] = ['yes', 'approval', 'no', 'inherit'];
 
 /**
@@ -1032,8 +1050,12 @@ export async function runHostLock(options: HostOptions = {}): Promise<void> {
   const cfg = resolveHostConfig(options);
   if (!options.project) throw new WaironError('`--project <id>` is required for `host lock`.');
   try {
-    const rec = localAdmin.lockProject(cfg, masterCredential(), options.project);
-    logger.success(`Locked "${options.project}" @ ${rec.stateId.algorithm}:${rec.stateId.digest.slice(0, 12)}… (status ${rec.status}).`);
+    const outcome = localAdmin.lockProject(cfg, masterCredential(), options.project);
+    const rec = outcome.lock;
+    // What the lock did: nothing to approve, the record kept, or a record written.
+    if (!rec) logger.info(outcome.summary);
+    else if (outcome.kept) logger.info(`${outcome.summary} (@ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)})`);
+    else logger.success(`Locked "${options.project}" @ ${shortIdentity(`${rec.stateId.algorithm}:${rec.stateId.digest}`)} (status ${rec.status}).`);
   } catch (e) {
     throw mapAdminError(e);
   }

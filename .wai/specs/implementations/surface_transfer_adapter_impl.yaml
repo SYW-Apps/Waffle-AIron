@@ -6,7 +6,6 @@ sourcePath: src/core/surfaces.ts
 methods:
   - name: writeSnapshotTo
     narrative: []
-    detail: intent
     intent: >-
       Writes the export to the target path, creating missing directories: with no rendered documents
       it writes the snapshot as native YAML; with exactly one it writes that document at the target;
@@ -16,7 +15,6 @@ methods:
     symbol: writeSurfaceFile
   - name: readDocument
     narrative: []
-    detail: intent
     intent: >-
       Reads the foreign surface document at the source path as UTF-8 text without interpreting it
       (decoding is the codec's or orchestrator's concern); fails with a clear not-found error naming
@@ -24,7 +22,6 @@ methods:
     symbol: readSurfaceDocument
   - name: writeDesignTo
     narrative: []
-    detail: intent
     intent: >-
       Writes the design export to the target path as UTF-8 JSON, creating missing directories: its
       deterministic serialization (sorted object keys, two-space indent, one trailing newline), so
@@ -32,4 +29,4 @@ methods:
       naming the path when it cannot be written. Returns the path written.
 status: complete
 createdAt: '2026-07-10T23:15:58.334Z'
-updatedAt: '2026-10-04T13:54:36.064Z'
+updatedAt: '2026-12-07T18:29:04.406Z'

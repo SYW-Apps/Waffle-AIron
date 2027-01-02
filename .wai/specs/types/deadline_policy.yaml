@@ -1,0 +1,19 @@
+kind: enum
+id: deadline_policy
+name: DeadlinePolicy
+description: >-
+  Whether a caller passes a contract method a deadline: always, when it wants, or never. How a
+  language carries it (a cancellation token, a context, a dropped future) is the code's business;
+  the contract never names it.
+fields: []
+methods: []
+sourcePath: src/models/specs.ts
+values:
+  - name: required
+    description: Every caller passes a deadline
+  - name: optional
+    description: A caller may pass a deadline
+  - name: none
+    description: The method takes no deadline
+createdAt: '2026-12-14T22:18:04.751Z'
+updatedAt: '2026-12-14T22:18:04.877Z'

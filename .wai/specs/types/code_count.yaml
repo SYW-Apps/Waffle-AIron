@@ -1,0 +1,19 @@
+kind: value-object
+id: code_count
+name: CodeCount
+description: How many findings of one code at one severity a whole validation run holds.
+subsystem: sdd_mcp
+fields:
+  - name: code
+    type: string
+    optional: false
+  - name: severity
+    type: IssueSeverity
+    optional: false
+  - name: count
+    type: int
+    optional: false
+methods: []
+sourcePath: src/mcp/validation-page.ts
+createdAt: '2026-12-14T18:38:11.196Z'
+updatedAt: '2026-12-14T18:38:11.537Z'

@@ -5,7 +5,7 @@ description: >-
   technology; acts only on codec-approved inputs.
 contract: ipack_archive_adapter
 sourcePath: sdk/src/archive.ts
-technologies:
+reaches:
   - fflate
 methods:
   - name: listEntries
@@ -66,4 +66,4 @@ methods:
         outcome: success
 status: complete
 createdAt: '2026-07-21T18:25:12.561Z'
-updatedAt: '2026-07-21T19:26:05.634Z'
+updatedAt: '2026-12-02T22:21:23.734Z'

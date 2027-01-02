@@ -1,0 +1,26 @@
+kind: value-object
+id: checkpoint_answer
+name: CheckpointAnswer
+description: 'The answer of one sdd_checkpoint call, local or hosted: what the action did.'
+subsystem: sdd_core
+fields:
+  - name: action
+    type: CheckpointAction
+    description: The action asked
+    optional: false
+  - name: taken
+    type: CheckpointTaken
+    description: 'take: the checkpoint taken and the names the cap dropped'
+    optional: true
+  - name: checkpoints
+    type: list<Checkpoint>
+    description: 'list: every checkpoint, newest first'
+    optional: true
+  - name: removed
+    type: Checkpoint
+    description: 'remove: the checkpoint removed'
+    optional: true
+methods: []
+sourcePath: src/models/history.ts
+createdAt: '2026-12-20T00:00:06.058Z'
+updatedAt: '2026-12-20T00:00:07.010Z'

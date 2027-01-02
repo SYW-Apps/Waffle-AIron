@@ -1,0 +1,15 @@
+schemaVersion: 1.0.0
+kind: enum
+id: log_level
+name: LogLevel
+description: How much a log entry matters.
+subsystem: platform
+fields: []
+values:
+  - name: debug
+  - name: info
+  - name: warn
+  - name: error
+sourcePath: src/platform/log.ts
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

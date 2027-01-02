@@ -1,12 +1,16 @@
 import * as packs from './packs.js';
 import * as projectPolicy from './policy.js';
 import * as admin from './admin.js';
+import * as transferLinks from './transfer-links.js';
+import * as hostedProducers from './hosted-producers.js';
 import * as identity from './identity.js';
 import * as operations from './operations.js';
-import * as gitbacking from './gitbacking.js';
+import * as gitbacking from './git-backing-orchestrator.js';
+import * as approvalPolicy from './approval-policy.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
 import type { ProducerConfig } from '../producers/index.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
+import type { HostedApprovalDefault } from './approval-policy.js';
 import type { PackImpact } from '../models/pack-impact.js';
 import type {
   AuditEvent,
@@ -20,6 +24,10 @@ import type {
   PackDescriptor,
   PolicyEvaluationResult,
   ProjectConfigView,
+  TransferLink,
+  TreeDelivery,
+  StageVersionDelivery,
+  TreeDeliveryKind,
 } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -58,6 +66,44 @@ export function importProjectTree(
   replaceExisting?: boolean,
 ): TreeImportResult {
   return admin.importProjectTree(cfg, credential, project, archive, replaceExisting);
+}
+
+/** Forward to transfer_link_orchestrator.deliverTree: the tree inline or as a single-use download link. */
+export function deliverProjectTree(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  allowPartial?: boolean,
+  delivery?: TreeDeliveryKind,
+): TreeDelivery {
+  return transferLinks.deliverTree(cfg, credential, project, allowPartial, delivery);
+}
+
+/** Forward to transfer_link_orchestrator.openUpload: a single-use upload link whose PUT imports an archive. */
+export function openTreeUpload(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  replaceExisting?: boolean,
+): TransferLink {
+  return transferLinks.openUpload(cfg, credential, project, replaceExisting);
+}
+
+/** Forward to transfer_link_orchestrator.deliverStageVersion: one stage version's bundle file inline or as a single-use download link. */
+export function deliverStageVersion(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  stage: string,
+  number: number,
+  delivery?: TreeDeliveryKind,
+): StageVersionDelivery {
+  return transferLinks.deliverStageVersion(cfg, credential, project, stage, number, delivery);
+}
+
+/** Forward to transfer_link_orchestrator.openStageUpload: a single-use upload link whose PUT puts a stage version bundle back. */
+export function openStageUpload(cfg: HostConfig, credential: string | null, project: string): TransferLink {
+  return transferLinks.openStageUpload(cfg, credential, project);
 }
 
 // ── packs ─────────────────────────────────────────────────────────────────────
@@ -157,19 +203,19 @@ export function listProjectProfiles(cfg: HostConfig, credential: string | null, 
 // ── producers ─────────────────────────────────────────────────────────────────
 
 export function listProducers(cfg: HostConfig, credential: string | null, project: string): ProducerConfig[] {
-  return admin.listProducers(cfg, credential, project);
+  return hostedProducers.list(cfg, credential, project);
 }
 
 export function configureProducer(cfg: HostConfig, credential: string | null, project: string, target: string, parentPageId: string): void {
-  admin.configureProducer(cfg, credential, project, target, parentPageId);
+  hostedProducers.configure(cfg, credential, project, target, parentPageId);
 }
 
 export function removeProducer(cfg: HostConfig, credential: string | null, project: string, target: string): void {
-  admin.removeProducer(cfg, credential, project, target);
+  hostedProducers.remove(cfg, credential, project, target);
 }
 
 export async function produceProducer(cfg: HostConfig, credential: string | null, project: string, target: string): Promise<void> {
-  await admin.produceProducer(cfg, credential, project, target);
+  await hostedProducers.produce(cfg, credential, project, target);
 }
 
 // ── per-project git backing ───────────────────────────────────────────────────
@@ -246,4 +292,14 @@ export function getExposurePolicy(cfg: HostConfig, credential: string | null): H
 
 export function setExposurePolicy(cfg: HostConfig, credential: string | null, policy: HostExposurePolicy): HostExposurePolicy {
   return operations.setExposurePolicy(cfg, credential, policy);
+}
+
+// ── instance approval default ─────────────────────────────────────────────────
+
+export function getApprovalDefault(cfg: HostConfig, credential: string | null): HostedApprovalDefault {
+  return approvalPolicy.getInstance(cfg, credential);
+}
+
+export function setApprovalDefault(cfg: HostConfig, credential: string | null, change: HostedApprovalDefault, reset?: boolean): HostedApprovalDefault {
+  return approvalPolicy.configureInstance(cfg, credential, change, reset);
 }

@@ -76,6 +76,29 @@ fields:
       refreshes it: the relation reads drifted, never ok. Absent when the producer was not read or
       nothing carried moved.
     optional: true
+  - name: stage
+    type: string
+    description: The producer's stage a staged external pins.
+    optional: true
+  - name: pinnedVersion
+    type: string
+    description: >-
+      For a staged external, the version the pin records: its commit, or `v<number>` for a git-less
+      producer.
+    optional: true
+  - name: liveVersion
+    type: string
+    description: >-
+      For a staged external, the version its stage holds now, spelled as pinnedVersion. A staged
+      external is drifted when it differs from pinnedVersion, whatever the content digests say, and
+      a code-only merge into the stage branch leaves it equal.
+    optional: true
+  - name: overrideReason
+    type: string
+    description: >-
+      The reason the producer recorded for promoting that live version past incompatible consumers,
+      carried into EXTERNAL_LIVE_INCOMPATIBLE.
+    optional: true
 methods:
   - name: health
     signature: 'health(): string'
@@ -95,4 +118,4 @@ methods:
     symbol: relationHealth
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-26T17:47:16.586Z'
-updatedAt: '2026-10-06T23:03:34.311Z'
+updatedAt: '2026-12-18T22:11:44.448Z'

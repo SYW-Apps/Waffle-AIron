@@ -5,7 +5,7 @@ import * as path from 'path';
 import { setProjectRoot, listFilesRecursive } from '../../src/utils/fs.js';
 import { invalidateSpecCache, workspaceFor } from '../../src/core/specs.js';
 import { renameMethod } from '../../src/core/provision.js';
-import { writeMemberProject } from '../helpers/legacy-mount.js';
+import { writeMemberProject } from '../helpers/member-project.js';
 import { readYamlFile, writeYamlFile } from '../../src/utils/yaml.js';
 import type { ComponentSpec, ImplementationSpec, InterfaceSpec, SubsystemSpec } from '../../src/models/index.js';
 
@@ -26,7 +26,7 @@ type Step = {
   capability?: string;
 };
 type MethodDef = { name: string; endpoint?: Record<string, unknown> };
-type MethodImpl = { name: string; steps?: Step[]; calls?: string[]; symbol?: string; sourcePath?: string; detail?: string; intent?: string };
+type MethodImpl = { name: string; steps?: Step[]; calls?: string[]; symbol?: string; sourcePath?: string; intent?: string };
 
 const sub = (id: string, over: Partial<SubsystemSpec> = {}): SubsystemSpec => ({
   id, name: id, description: `subsystem ${id}`, parentSystem: 'books-sys',
@@ -131,7 +131,7 @@ function books(): string {
   ]));
   write('implementations/ledger_admin_impl.yaml', impl('ledger_admin_impl', 'iledger_admin', [
     {
-      name: 'post', symbol: 'appendEntry', sourcePath: 'src/books/admin.ts', detail: 'intent',
+      name: 'post', symbol: 'appendEntry', sourcePath: 'src/books/admin.ts',
       intent: 'Appends the entry to the durable log and fsyncs it before it answers.',
     },
     { name: 'audit', steps: [{ type: 'local' }] },
@@ -144,7 +144,7 @@ function books(): string {
     ],
   }));
   write('components/books_orch.yaml', comp('books_orch', 'books', 'Orchestrator', {
-    dependsOn: ['ledger', 'mailer'], description: 'posts entries, and its own prose names no method',
+    dependsOn: ['ledger', 'mailer'], description: 'posts entries, so post the file first; its own prose names no method',
   }));
   write('interfaces/ibooks_orch.yaml', intf('ibooks_orch', 'books_orch', ['run', 'tally']));
   write('implementations/books_orch_impl.yaml', impl('books_orch_impl', 'ibooks_orch', [
@@ -160,13 +160,13 @@ function books(): string {
     },
     // The narrative-less spelling of a call: `calls` names the same pair in one
     // string, and is a reference to the method exactly as a step is.
-    { name: 'tally', detail: 'intent', calls: ['ledger.post', 'ledger.close', 'mailer.post'] },
+    { name: 'tally', calls: ['ledger.post', 'ledger.close', 'mailer.post'] },
   ]));
   write('components/mailer.yaml', comp('mailer', 'books', 'Adapter'));
   write('interfaces/imailer.yaml', intf('imailer', 'mailer', ['post']));
   write('implementations/mailer_impl.yaml', impl('mailer_impl', 'imailer', [{ name: 'post', steps: [{ type: 'local' }] }]));
   write('types/entry.yaml', {
-    kind: 'entity', id: 'entry', name: 'Entry', description: 'the entry a post appends', subsystem: 'books', componentClass: 'ledger',
+    kind: 'entity', id: 'entry', name: 'Entry', description: 'the entry that ledger.post appends', subsystem: 'books', componentClass: 'ledger',
     fields: [{ name: 'id', type: 'string', optional: false }], methods: [], createdAt: now, updatedAt: now,
   });
   setProjectRoot(root);
@@ -215,11 +215,10 @@ describe('renameMethod', () => {
     renameMethod('ledger', 'post', 'append');
 
     expect(stored(root, 'implementation', 'ledger_impl').methods.map((m: any) => m.name)).toEqual(['close', 'append']);
-    // Narrative, sourcePath, symbol, detail and intent travel with the method.
+    // Narrative, sourcePath, symbol and intent travel with the method.
     expect(method(root, 'ledger_admin_impl', 'append')).toMatchObject({
       symbol: 'appendEntry',
       sourcePath: 'src/books/admin.ts',
-      detail: 'intent',
       intent: 'Appends the entry to the durable log and fsyncs it before it answers.',
     });
     expect(method(root, 'ledger_admin_impl', 'post')).toBeUndefined();
@@ -311,7 +310,8 @@ describe('renameMethod', () => {
       name: 'append',
       endpoint: { transport: 'gRPC', service: 'books.Ledger', method: 'post' },
     });
-    // Prose that merely CONTAINS the name is not a mention of it.
+    // Prose that merely CONTAINS the name, or uses the bare English word ("post the file"), is not a
+    // mention of the method: only `<component>.<method>` is. `ledger.post` in entry's prose is.
     expect(report.mentions).not.toContain('books_orch');
   });
 
@@ -322,7 +322,8 @@ describe('renameMethod', () => {
       ['a new name with an uppercase first letter', 'ledger', 'post', 'Append', /invalid-name/],
       ['a new name carrying a namespace separator', 'ledger', 'post', 'ext::append', /invalid-name/],
       ['a new name with a space', 'ledger', 'post', 'append entry', /invalid-name/],
-      ['a new name outside camel case', 'ledger', 'post', 'append_entry', /invalid-name/],
+      // Every other method name is one word, so the new name decides the casing: one in no casing at all is refused.
+      ['a new name in no casing', 'ledger', 'post', 'Append_entry', /invalid-name/],
       ['a method the component does not declare', 'ledger', 'missing', 'append', /method-missing/],
       ['a method only another component declares', 'mailer', 'audit', 'append', /method-missing/],
       ['a new name a moving contract already declares', 'ledger', 'post', 'audit', /name-taken/],
@@ -438,7 +439,7 @@ describe('renameMethod — the debt register and the lint allows (F78)', () => {
   });
 });
 
-describe('renameMethod — the method casing follows the tree (naming_rule_config.methodCasingFor)', () => {
+describe('renameMethod — the method casing is the project\'s own (naming_rule_config.methodCasingFor)', () => {
   let root: string | undefined;
 
   afterEach(() => {
@@ -461,9 +462,22 @@ describe('renameMethod — the method casing follows the tree (naming_rule_confi
     invalidateSpecCache();
   }
 
-  it('a Rust tree takes a snake_case name, and its trace (the pinned symbol) is kept', () => {
+  /** Give the project camelCase contract method names, so its own casing is camelCase (with only one-word names, a new name decides). */
+  function camelContracts(dir: string): void {
+    writeYamlFile(path.join(dir, '.wai', 'specs', 'interfaces', 'imailer_queue.yaml'), intf('imailer_queue', 'mailer', ['sendReceipt', 'queueReceipt']));
+    invalidateSpecCache();
+  }
+
+  /** Give the project snake_case contract method names, so its own casing is snake_case. */
+  function snakeContracts(dir: string): void {
+    writeYamlFile(path.join(dir, '.wai', 'specs', 'interfaces', 'imailer_queue.yaml'), intf('imailer_queue', 'mailer', ['send_receipt', 'queue_receipt']));
+    invalidateSpecCache();
+  }
+
+  it('a project whose contracts are snake_case takes a snake_case name, and its trace (the pinned symbol) is kept', () => {
     root = books();
     speak(root, 'rust');
+    snakeContracts(root);
     const report = renameMethod('ledger', 'post', 'append_entry', true);
     expect(report.to).toBe('append_entry');
     expect(method(root, 'ledger_impl', 'append_entry').symbol).toBe('post');
@@ -471,21 +485,24 @@ describe('renameMethod — the method casing follows the tree (naming_rule_confi
     expect(report.pinnedSymbol).toBe('post');
   });
 
-  it('a Python tree takes snake_case too, and refuses camelCase', () => {
+  it('a Python tree whose contracts are camelCase refuses snake_case: the target language plays no part', () => {
     root = books();
     speak(root, 'python');
+    camelContracts(root);
     const before = snapshot(root);
-    expect(() => renameMethod('ledger', 'post', 'appendEntry')).toThrow(/invalid-name: .*snake_case/);
+    expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
     expect(snapshot(root)).toEqual(before);
+    expect(renameMethod('ledger', 'post', 'appendEntry').to).toBe('appendEntry');
   });
 
   it('a TypeScript tree refuses snake_case, naming the casing it asks for', () => {
     root = books();
     speak(root, 'typescript');
+    camelContracts(root);
     expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
   });
 
-  it('the configured rules.naming.methods casing wins over the language convention', () => {
+  it('the configured rules.naming.methods casing wins over the project\'s own', () => {
     root = books();
     speak(root, 'typescript', 'snake_case');
     expect(renameMethod('ledger', 'post', 'append_entry').to).toBe('append_entry');

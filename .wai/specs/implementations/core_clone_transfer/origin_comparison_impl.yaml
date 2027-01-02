@@ -1,0 +1,134 @@
+id: origin_comparison_impl
+name: Origin Comparison Implementation
+description: >-
+  Reads the origin record and both trees' design digests, sorts the specs with the record's compare,
+  and adds the field view on request.
+contract: iorigin_comparison
+sourcePath: src/core/origin-diff.ts
+methods:
+  - name: diff
+    narrative:
+      - stepNumber: 1
+        description: The bound project's configuration
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Does it carry no clonedFrom?
+        type: branch
+        condition: the configuration has no clonedFrom
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse: this project is not a clone'
+        type: throw
+        error: not-a-clone
+      - stepNumber: 4
+        description: The bound project's origin record
+        type: call
+        targetComponent: origin_store
+        targetMethod: read
+      - stepNumber: 5
+        description: Is there none?
+        type: branch
+        condition: no .wai/origin.json
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse: the clone was made before clones recorded their origin'
+        type: throw
+        error: no-origin-record
+      - stepNumber: 7
+        description: >-
+          Resolve the source location, the override when given, else the record's. A `hosted:<id>`
+          location resolves to the root the request binding's hosted record lookup answers: none
+          outside a hosted request, and none for a record the caller's credential does not cover or
+          may not read (project:read), unknown and unreadable alike, so the diff never says whether
+          a record exists. A path resolves against the clone's root, and only outside a hosted
+          request: inside one (a hosted data-plane call, the dev server's MCP endpoint) a path is
+          never resolved nor read, the record's and a caller-named one alike, since a hosted project
+          reaches another root only by a `hosted:` location. An unresolved location leaves the
+          source out of reach with its reason. The report names the folder for a path read outside a
+          hosted request, and otherwise the location as written, so neither the report nor a reason
+          ever names a server folder
+        type: local
+      - stepNumber: 8
+        description: The clone's own specs now
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 9
+        description: >-
+          The configuration bound to the resolved source folder, a read only; none when the location
+          resolved to no folder or the folder holds no project
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 10
+        description: >-
+          Is the source out of reach: a location that resolved to no folder, no project there, or —
+          for the location the record names, not one the caller gave — a project whose id is not
+          clonedFrom's? A location the caller named is read whatever its project's id, and an id
+          other than clonedFrom's is reported as sourceProject (the source was renamed)
+        type: branch
+        condition: >-
+          the location resolved to no folder, the folder holds no project, or the record's location
+          holds another project
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: Note why, and compare the clone's side alone
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: The source's own specs now
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 13
+        description: >-
+          Sort the specs into the diff's lists with the record's compare (origin_record.compare),
+          the source's digests when they were read
+        type: local
+      - stepNumber: 14
+        description: Was the field view not asked for, or is the source out of reach?
+        type: branch
+        condition: fields is not set or the source was not read
+        onTrueStep: 20
+        onFalseStep: 15
+      - stepNumber: 15
+        description: The clone's design views of the specs in divergedHere, movedAtSource and both
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designViews
+      - stepNumber: 16
+        description: The source's design views of the same keys
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designViews
+      - stepNumber: 17
+        description: For each key both sides hold
+        type: loop
+        loopKind: forEach
+        over: the keys with a view on both sides
+        endStep: 18
+      - stepNumber: 18
+        description: >-
+          Its field changes from the source's view to the clone's, each value whole; kept when there
+          are any
+        type: call
+        targetComponent: spec_loader
+        targetMethod: specChanges
+      - stepNumber: 19
+        description: The field view assembled
+        type: local
+      - stepNumber: 20
+        description: >-
+          The report: clonedFrom, the source folder, why it was not read when it was not, the
+          source's project id when a folder the caller named holds another id than clonedFrom's, the
+          diff, the record's toReview and the field view when made
+        type: return
+        outcome: diffed
+status: complete
+createdAt: '2026-12-13T22:18:20.214Z'
+updatedAt: '2026-12-14T07:24:14.677Z'

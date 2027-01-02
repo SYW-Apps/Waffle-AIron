@@ -53,7 +53,8 @@ fields:
     type: string
     description: >-
       The rendered variant-implementation guidance for the agent's variant-tagged components, also
-      folded into instructions; carried structurally for programmatic consumers.
+      folded into instructions; carried structurally for programmatic consumers, and left out of the
+      sdd_get_agent_brief answer when the instructions carry it.
     optional: true
   - name: root
     type: string
@@ -75,9 +76,15 @@ fields:
     type: list<string>
     description: >-
       How the neutral types of the contracts this agent implements are spelled in its language
-      (type_dialect.mappingLines of the dialect for the language its implementations' technologies
-      or source files name), also folded into instructions. Absent when no dialect is shipped for
-      that language or the agent implements nothing.
+      (type_dialect.mappingLines of the dialect for the language its implementations' source files
+      are written in), followed by one line per named scalar with a wire format and per enum with
+      wire spellings that those contracts reach, transitively through their types' fields: the type,
+      what it holds and its wire form (as, grammar, regex, time zone, bool spellings, an open
+      value's format, example; for an enum each value with its wire spelling), so every language's
+      code writes the same wire. Also folded into instructions; carried structurally for
+      programmatic consumers of the brief, and left out of the sdd_get_agent_brief answer when the
+      instructions carry it. Absent when the agent implements nothing, or when no dialect is shipped
+      for that language and no wire rule is reached.
     optional: true
   - name: codeFence
     type: list<string>
@@ -89,10 +96,13 @@ fields:
       contracts use; a subsystem owner's: the types its subsystem owns) — existing or planned. A
       file the specs of another component (or, for an owner, another subsystem) also name is no
       single agent's and is listed under sharedPaths instead, so two fences never claim one path.
-      Also folded into instructions as a '## Code write fence' section, which marks each planned
-      file `(planned — create it)` and says plainly when nothing names a code location yet (the
-      parent then declares the planned sourcePath — code linkage, no re-lock). Absent for an agent
-      that implements nothing (the architect, a delegating member owner).
+      Only the specs of the agent's own project count, here and in sharedPaths: another project's
+      specs name files of their own folder, so a path or a component id both projects use neither
+      adds a file nor makes one shared. Also folded into instructions as a '## Code write fence'
+      section, which marks each planned file `(planned — create it)` and says plainly when nothing
+      names a code location yet (the parent then declares the planned sourcePath — code linkage, no
+      re-lock). Absent for an agent that implements nothing (the architect, a delegating member
+      owner).
     optional: true
   - name: sharedPaths
     type: list<string>
@@ -114,4 +124,4 @@ fields:
 methods: []
 sourcePath: src/models/agent.ts
 createdAt: '2026-08-08T11:11:36.097Z'
-updatedAt: '2026-10-08T08:20:33.745Z'
+updatedAt: '2027-01-02T00:13:45.603Z'

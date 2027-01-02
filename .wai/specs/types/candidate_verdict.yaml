@@ -3,7 +3,8 @@ id: candidate_verdict
 name: CandidateVerdict
 description: >-
   The write gate's verdict on one component candidate, split by severity: errors refuse the write,
-  warnings and notices ride along as the write's notices, each still named by its severity.
+  warnings ride along as the write's warnings and notices as the write's notices, each in its own
+  list of the receipt or change report.
 fields:
   - name: errors
     type: list<ValidationIssue>
@@ -30,4 +31,4 @@ methods:
       written as one message because the authoring seam's channel is a thrown error's text.
 sourcePath: src/models/candidate.ts
 createdAt: '2026-09-14T06:03:51.301Z'
-updatedAt: '2026-10-04T10:19:54.505Z'
+updatedAt: '2026-12-06T18:59:56.463Z'

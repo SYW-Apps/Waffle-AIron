@@ -1,0 +1,95 @@
+id: ireference_resolver
+name: Reference Resolver Interface
+description: >-
+  Decides a cross-project reference, and which pins count, over sources the caller hands in. Pure:
+  the same sources always give the same answer.
+component: reference_resolver
+methods:
+  - name: resolve
+    description: >-
+      Answer one reference, `alias::name` or a bare name the referrer imports, from the sources in
+      the one order: own, live, pinned, excerpt, foreign. A declared alias answers only through its
+      own source; a bare name only through the imports that may supply it, then a foreign snapshot.
+      `kind` narrows the export to a contract or a type; omitted, either.
+    signature: 'resolve(ref: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+        description: The reference as written
+      - name: sources
+        type: ReferenceSources
+        description: What the referring project may read
+      - name: kind
+        type: ExportKind
+        description: component for a contract, type for a type; omitted, either
+        optional: true
+    effect: none
+  - name: pins
+    description: >-
+      Which declared pinned-kind aliases hold a pin: each alias with its lock entry and the snapshot
+      that entry names, or the problem (never pinned, the snapshot file missing or unreadable). A
+      snapshot file without a lock entry is not a pin. The one rule every reader of pins uses (the
+      owner's gate, signatures, briefs, authoring).
+    signature: >-
+      pins(declared: map<string, string>, lock: InputsLock?, snapshots: map<string,
+      SurfaceSnapshot>): list<PinnedExternal>
+    returns: list<PinnedExternal>
+    params:
+      - name: declared
+        type: map<string, string>
+        description: >-
+          The referrer's pinned-kind aliases (git and hosted members and externals), each with the
+          producer project id its declaration names, empty when it names none
+      - name: lock
+        type: InputsLock?
+        description: The referrer's inputs lock, absent when none was written
+      - name: snapshots
+        type: map<string, SurfaceSnapshot>
+        description: >-
+          The snapshot files read under .wai/externals/, by alias; a file missing or unreadable is
+          absent
+    effect: none
+  - name: resolveImport
+    description: >-
+      The import step of resolve, for a bare name: the suppliers among the referrer's imports (an
+      explicit name beating a `*`), each looked up in its own alias's source only, then a part's
+      parent excerpt, then the foreign step. Answers as resolve does.
+    signature: 'resolveImport(name: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: name
+        type: string
+        description: The bare name as written
+      - name: sources
+        type: ReferenceSources
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: none
+  - name: resolveForeign
+    description: >-
+      The foreign step of resolve: the foreign surface snapshots exposing the name (by public name,
+      narrowed by kind), only those of the given provider when one is named. One provider, or
+      agreeing contracts, answers exported with source foreign; disagreeing providers answer
+      ambiguous; none answers unresolved.
+    signature: >-
+      resolveForeign(name: string, provider: string?, sources: ReferenceSources, kind?: ExportKind):
+      ReferenceAnswer
+    returns: ReferenceAnswer
+    params:
+      - name: name
+        type: string
+        description: The public name looked up
+      - name: provider
+        type: string?
+        description: The provider an alias form names; absent for a bare name
+      - name: sources
+        type: ReferenceSources
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: none
+status: complete
+createdAt: '2026-12-17T21:29:53.422Z'
+updatedAt: '2026-12-17T21:46:34.113Z'

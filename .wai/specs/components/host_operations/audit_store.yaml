@@ -1,0 +1,17 @@
+id: audit_store
+name: Audit Store
+description: >-
+  Authoritative in-memory representation of persisted hosted audit events and the active retention
+  cursor. It stores redacted audit records only and never receives raw tokens, secrets, or full spec
+  payloads.
+subsystem: sdd_host
+group: host_operations
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-08T20:14:49.071Z'
+updatedAt: '2026-12-22T01:37:50.456Z'

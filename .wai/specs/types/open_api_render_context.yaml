@@ -2,10 +2,10 @@ kind: value-object
 id: open_api_render_context
 name: OpenApiRenderContext
 description: >-
-  What an OpenAPI rendering knows beyond the snapshot: the pinned snapshot of each declared
-  external, where an `alias::name` in a schema resolves (rendered as the component `<alias>.<id>`,
-  with the types it names in turn), and the version the project declares in its package manifest,
-  for info.version.
+  What an OpenAPI rendering knows beyond the snapshot: the project's declared aliases, which decide
+  which `x::name` is foreign; the pinned snapshot of each declared external, where an `alias::name`
+  in a schema resolves (rendered as the component `<alias>.<id>`, with the types it names in turn);
+  and the version the project declares in its package manifest, for info.version.
 fields:
   - name: externals
     type: map<string, SurfaceSnapshot>
@@ -15,7 +15,18 @@ fields:
     type: string
     description: The project's declared version (package.json, Cargo.toml or pyproject.toml)
     optional: true
+  - name: declaredAliases
+    type: list<string>
+    description: >-
+      Every alias the project declares — its externals and its members — whether or not a pin or
+      surface is held for it, read from the project's configuration by whoever builds the context.
+      An `x::name` whose prefix is one of them is foreign: it resolves only through that alias
+      (externals), and is unresolved when no snapshot is held or the snapshot holds no such type,
+      never taken for an own type of the same local name. Any other `x::name` (an own
+      subsystem-qualified reference) keeps the own-type resolution. Absent: no prefix is treated as
+      a declared alias beyond the keys of externals
+    optional: true
 methods: []
 sourcePath: src/core/openapi.ts
 createdAt: '2026-10-07T22:12:17.131Z'
-updatedAt: '2026-10-07T22:12:50.029Z'
+updatedAt: '2026-12-15T01:08:28.237Z'

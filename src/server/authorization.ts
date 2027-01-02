@@ -236,7 +236,7 @@ export function visibleScopes(
  * organization unit, so no unit-scoped permission can reach them.
  */
 export function isInstanceAdmin(principal: Principal): boolean {
-  // A key narrowed to projects, or a read-only key, never holds the bypass, whoever owns it.
+  // Over the whole instance: a key narrowed to projects, or a read-only key, never holds it, whoever owns it. Within its projects a narrowed key resolves as its owner.
   return principal.permissionSubject?.instanceAdmin === true && principal.keyNarrowing === undefined && principal.keyReadOnly !== true;
 }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -10,8 +10,8 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, loadTypeSpecs } from '../../src/core/specs.js';
 import { pinExternals, getExternalsStatus, unrecordedUses } from '../../src/core/surfaces.js';
 import { remove } from '../../src/core/external-declarations.js';
-import { validateProject, validateFamily, computeGateStateId, familyApprovals, implementsProblem } from '../../src/core/validation.js';
-import { runLock, checkApproval } from '../../src/commands/lock.js';
+import { validateProject, validateFamily, computeApprovalId, familyApprovals, implementsProblem } from '../../src/core/validation.js';
+import { checkApproval, refreshInputs } from '../../src/commands/lock.js';
 import { approvalVerdict, captureApprovedSpecs } from '../../src/core/approval.js';
 import { writeLockRecord } from '../../src/core/lockfile.js';
 import { updateSpecGated } from '../../src/core/authoring.js';
@@ -23,6 +23,10 @@ import { consumerReaches, surfaceChanges, type ExternalConsumer, type SurfaceSna
 import type { ReachModel } from '../../src/models/reach.js';
 import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from '../rules-matrix/harness.js';
 import { platformFamily } from '../helpers/network-family.js';
+import { isolateGlobals, serveGit } from '../helpers/stage8-family.js';
+
+// Git-backed fixtures (bare repositories, pins): slow under a loaded full suite.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 // ---------------------------------------------------------------------------
 // Round-4 trial fixes in approval, migrations, externals/surfaces and
@@ -33,10 +37,17 @@ import { platformFamily } from '../helpers/network-family.js';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const roots: string[] = [];
+const cleanups: (() => void)[] = [];
+/** The producers served by a local git repository, by folder: what releases a change to one. */
+const released = new Map<string, () => string>();
 
 afterEach(() => {
   setProjectRoot(null);
   invalidateSpecCache();
+  released.clear();
+  for (const c of cleanups.splice(0).reverse()) {
+    try { c(); } catch { /* windows locks */ }
+  }
   for (const dir of roots.splice(0)) {
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* windows locks */ }
   }
@@ -45,6 +56,14 @@ afterEach(() => {
 function bind(dir: string): void {
   setProjectRoot(dir);
   invalidateSpecCache();
+}
+
+/** GeoKit served by a local git repository (approved): the kind of external a pin judges; returns the external's declaration. */
+function served(geo: string): Record<string, unknown> {
+  cleanups.push(isolateGlobals(cleanups));
+  const repo = serveGit(cleanups, geo, 'geo');
+  released.set(geo, repo.release);
+  return { geo: { source: { git: repo.url } } };
 }
 
 function tmp(prefix: string): string {
@@ -68,7 +87,9 @@ function project(dir: string, id: string, tree: FixtureTree, extra: Record<strin
 }
 
 /** GeoKit: an InProcess Portal exported for calling, an extension point exported role implement, an exported type. */
-function geoKit(o: { renamedType?: boolean } = {}): FixtureTree {
+function geoKit(o: { renamedType?: boolean; method?: string; alsoMethod?: string } = {}): FixtureTree {
+  const verb = o.method ?? 'tileFor';
+  const also = o.alsoMethod ? [{ name: o.alsoMethod, description: 'Describe the library.', params: [{ name: 'zoom', type: 'int' }], returns: 'string', effect: 'none' }] : [];
   const key = o.renamedType ? 'tile-id' : 'tile-key';
   return {
     system: {
@@ -92,7 +113,7 @@ function geoKit(o: { renamedType?: boolean } = {}): FixtureTree {
       { id: 'tile-source-port', componentType: 'Adapter', description: 'The port tiles load through.' },
     ],
     interfaces: [
-      { id: 'itile_library', component: 'tile-library', methods: [{ name: 'tileFor', description: 'The tile for a zoom.', params: [{ name: 'zoom', type: 'int' }], returns: 'string', effect: 'none' }] },
+      { id: 'itile_library', component: 'tile-library', methods: [{ name: verb, description: 'The tile for a zoom.', params: [{ name: 'zoom', type: 'int' }], returns: 'string', effect: 'none' }, ...also] },
       { id: 'itile_source_port', component: 'tile-source-port', methods: [{ name: 'loadTile', description: 'Load a tile.', params: [{ name: 'zoom', type: 'int' }], returns: 'bytes' }] },
     ],
     types: [{ id: key, kind: 'value-object', subsystem: 'tiling', description: 'A tile key.', holds: 'string', ...(o.renamedType ? { previousIds: ['tile-key'] } : {}) }],
@@ -100,7 +121,7 @@ function geoKit(o: { renamedType?: boolean } = {}): FixtureTree {
 }
 
 /** TileStudio: calls the library, names the exported type, and optionally implements something. */
-function tileStudio(o: { usesGeo?: boolean; implementsRef?: string } = {}): FixtureTree {
+function tileStudio(o: { usesGeo?: boolean; implementsRef?: string; method?: string } = {}): FixtureTree {
   const uses = o.usesGeo ?? true;
   return {
     system: { name: 'TileStudio', vision: 'A map editor.', targetLanguage: 'TypeScript' },
@@ -117,7 +138,7 @@ function tileStudio(o: { usesGeo?: boolean; implementsRef?: string } = {}): Fixt
       id: 'map_renderer_impl', contract: 'imap_renderer',
       methods: [{
         name: 'visibleTile', narrative: uses
-          ? [{ stepNumber: 1, type: 'call', description: 'Ask the library.', targetComponent: 'geo::tile-library', targetMethod: 'tileFor' }]
+          ? [{ stepNumber: 1, type: 'call', description: 'Ask the library.', targetComponent: 'geo::tile-library', targetMethod: o.method ?? 'tileFor' }]
           : [{ stepNumber: 1, type: 'return', description: 'Answer the centre tile.', outcome: 'the tile' }],
       }],
     }],
@@ -127,10 +148,10 @@ function tileStudio(o: { usesGeo?: boolean; implementsRef?: string } = {}): Fixt
 /** Write an approval of the tree as it stands — what an earlier release's `wairon lock` recorded. */
 function approveAsIs(projectId: string): void {
   writeLockRecord({
-    stateId: (() => { const s = computeGateStateId(); return { algorithm: s.algorithm, digest: s.digest }; })(),
+    stateId: (() => { const s = computeApprovalId(); return { algorithm: s.algorithm, digest: s.digest }; })(),
     lockedAt: TS, lockedBy: { name: 'trial', source: 'git' }, validatorVersion: 'test', status: 'ready',
     validationResult: { errors: 0, warnings: 0, notices: 0 }, projectId,
-    specs: captureApprovedSpecs(), specsReading: 'design', format: 3,
+    specs: captureApprovedSpecs(), specsReading: 'design', format: 4, parts: {},
   } as never);
 }
 
@@ -207,7 +228,7 @@ describe('3 — uses a pin does not record', () => {
   function pairWithZeroUsePin(): { geo: string; studio: string } {
     const folder = tmp('unrecorded');
     const geo = project(path.join(folder, 'geo'), 'geo', geoKit());
-    const studio = project(path.join(folder, 'studio'), 'studio', tileStudio({ usesGeo: false }), { externals: { geo: { source: '../geo' } } });
+    const studio = project(path.join(folder, 'studio'), 'studio', tileStudio({ usesGeo: false }), { externals: served(geo) });
     bind(studio);
     expect(pinExternals(['geo'])[0].outcome).toBe('pinned');
     // The references come after the pin, which records none of them.
@@ -223,23 +244,61 @@ describe('3 — uses a pin does not record', () => {
     expect(unrecordedUses()).toEqual({ geo: ['tile-key', 'tile-library.tileFor'] });
   });
 
-  it('`wairon lock` refuses it as it refuses a never-pinned external, writing nothing', async () => {
-    const { studio } = pairWithZeroUsePin();
-    await expect(runLock({ yes: true }, { valid: true, issues: [] } as never, computeGateStateId())).rejects.toThrow(/used beyond their pin — "geo": tile-key, tile-library\.tileFor/);
-    expect(fs.existsSync(path.join(studio, '.wai', 'lock.json'))).toBe(false);
+  it('`wairon lock` re-pins exactly the owed external before it approves, from its producer\'s approved state', () => {
+    pairWithZeroUsePin();
+    const refreshed = refreshInputs();
+    expect(refreshed.pins).toEqual([expect.objectContaining({ alias: 'geo', outcome: 'pinned' })]);
+    expect(unrecordedUses()).toEqual({});
+    // Nothing is owed any more: a second refresh advances no pin.
+    expect(refreshInputs().pins).toEqual([]);
   });
 
-  it('an approval taken over it (an earlier release) fails lock-check and reads drifted, with the same reason', () => {
+  it('an approval taken over it holds, and the build inputs owe the re-pin: lock-check fails with that debt', () => {
     pairWithZeroUsePin();
     approveAsIs('studio');
     const own = familyApprovals().find((a) => a.key === '')!;
-    expect(own.state).toBe('drifted');
-    expect(own.owed).toContain('external "geo" is used beyond its pin: tile-key, tile-library.tileFor');
+    expect(own.state).toBe('approved');
+    expect(own.inputs).toEqual([expect.objectContaining({ kind: 'unrecorded', subject: 'geo', detail: ['tile-key', 'tile-library.tileFor'] })]);
     const check = checkApproval(false);
-    // Round 4: "✔ The design in this tree is the approved design".
     expect(check.approved).toBe(false);
-    expect(check.message).toContain('pin first (`wairon externals pin`), then run `wairon lock`');
+    expect(check.message).toContain('external "geo" is used beyond its pin: tile-key, tile-library.tileFor');
   });
+});
+
+describe('3b — a use named like an Object.prototype member is a use like any other', () => {
+  // The lock entry's `used` record is keyed by public name and member: reading it
+  // by a bare index answered Object.prototype's toString, valueOf or
+  // hasOwnProperty, so such a use read as recorded and the debt went unreported.
+  function pairUsing(method: string): { geo: string; studio: string } {
+    const folder = tmp(`proto-${method.toLowerCase()}`);
+    const geo = project(path.join(folder, 'geo'), 'geo', geoKit({ alsoMethod: method }));
+    // The pin records the studio's use of tileFor (and tile-key), so tile-library has a members record.
+    const studio = project(path.join(folder, 'studio'), 'studio', tileStudio(), { externals: served(geo) });
+    bind(studio);
+    expect(pinExternals(['geo'])[0].outcome).toBe('pinned');
+    fs.rmSync(path.join(studio, '.wai', 'specs'), { recursive: true, force: true });
+    materializeFixtureProject(path.join(folder, 'studio-new'), tileStudio({ method }));
+    fs.renameSync(path.join(folder, 'studio-new', '.wai', 'specs'), path.join(studio, '.wai', 'specs'));
+    invalidateSpecCache();
+    return { geo, studio };
+  }
+
+  for (const method of ['describeSelf', 'toString', 'valueOf', 'hasOwnProperty']) {
+    it(`a use of tile-library.${method} the pin lacks is unrecorded, and lock-check --strict fails on it`, () => {
+      pairUsing(method);
+      // tile-key and tileFor are in the pin; the new method is not, whatever its name.
+      expect(unrecordedUses()).toEqual({ geo: [`tile-library.${method}`] });
+      approveAsIs('studio');
+      const own = familyApprovals().find((a) => a.key === '')!;
+      expect(own.inputs).toEqual([expect.objectContaining({ kind: 'unrecorded', subject: 'geo', detail: [`tile-library.${method}`] })]);
+      const strict = checkApproval(true);
+      expect(strict.approved).toBe(false);
+      expect(strict.message).toContain(`external "geo" is used beyond its pin: tile-library.${method}`);
+      // The externals status names the same member as not in the lock.
+      const status = getExternalsStatus().find((s) => s.alias === 'geo')!;
+      expect(status.uses.some((u) => u.publicName === 'tile-library' && u.member === method && u.state === 'unlocked')).toBe(true);
+    });
+  }
 });
 
 describe('4 — surface diff covers every fact a pin drifts by', () => {
@@ -374,7 +433,7 @@ describe('8 — implements, alias forms, dry runs, duplicated statuses', () => {
   function pinnedPair(studio: FixtureTree): { geo: string; studio: string } {
     const folder = tmp('pair');
     const geo = project(path.join(folder, 'geo'), 'geo', geoKit());
-    const consumer = project(path.join(folder, 'studio'), 'studio', studio, { externals: { geo: { source: '../geo' } } });
+    const consumer = project(path.join(folder, 'studio'), 'studio', studio, { externals: served(geo) });
     bind(consumer);
     expect(pinExternals(['geo'])[0].outcome).toBe('pinned');
     invalidateSpecCache();
@@ -416,6 +475,7 @@ describe('8 — implements, alias forms, dry runs, duplicated statuses', () => {
     fs.rmSync(path.join(geo, '.wai', 'specs'), { recursive: true, force: true });
     materializeFixtureProject(path.join(path.dirname(geo), 'geo-v2'), geoKit({ renamedType: true }));
     fs.renameSync(path.join(path.dirname(geo), 'geo-v2', '.wai', 'specs'), path.join(geo, '.wai', 'specs'));
+    released.get(geo)!();
     invalidateSpecCache();
     const status = getExternalsStatus().find((s) => s.alias === 'geo')!;
     const keyed = status.uses.filter((u) => u.publicName === 'tile-key');

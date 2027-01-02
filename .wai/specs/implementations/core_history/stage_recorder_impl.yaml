@@ -1,0 +1,529 @@
+id: stage_recorder_impl
+name: Stage Recorder Implementation
+description: >-
+  src/core/stage-recorder.ts: the git-less promotion, revert, prune, export and import over the
+  stage store, with the ladder from the project configuration, dev's key from the lock record and
+  the inputs lock, and dev's archive from the tree export.
+contract: istage_recorder
+sourcePath: src/core/stage-recorder.ts
+methods:
+  - name: promote
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the version the promotion puts into the target, with its archive (refused there,
+          naming the fix, when there is none)
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: candidate
+      - stepNumber: 2
+        description: 'Read the target stage''s record: what it holds now and its history of entries'
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 3
+        description: Already released there?
+        type: branch
+        condition: the target already holds a version with the candidate's release key (ReleaseKey.id)
+        onFalseStep: 5
+      - stepNumber: 4
+        description: 'Answer that the stage already holds this key, naming its version: held true, wrote false'
+        type: return
+        outcome: nothing to do
+      - stepNumber: 5
+        label: dry
+        description: A dry run?
+        type: branch
+        condition: dryRun
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Answer the version the stage would hold and the one it replaces; wrote false
+        type: return
+        outcome: dry run
+      - stepNumber: 7
+        label: folder
+        description: Read the numbers the target's folder holds
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 8
+        description: Already in the folder?
+        type: branch
+        condition: the folder already holds the candidate's number (a revert)
+        onFalseStep: 12
+      - stepNumber: 9
+        description: 'Keep the folder''s copy: read its archive, whose digest the stage entry records'
+        type: call
+        targetComponent: stage_store
+        targetMethod: archive
+      - stepNumber: 10
+        description: Its archive gone?
+        type: branch
+        condition: the folder holds the version's record but not its archive
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
+          Answer refused, writing nothing: stage <stage> holds version <n> but its archive is gone;
+          put it back with `wairon stage import`
+        type: return
+        outcome: 'refused: archive gone'
+      - stepNumber: 12
+        label: add
+        description: Add the version, its archive first, to the target's folder
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeVersion
+      - stepNumber: 13
+        label: move
+        description: >-
+          Move the stage record: it holds the version now, and one entry is appended to its history:
+          promoted, or reverted when the request names a version, with the version's number, its
+          release key, the SHA-256 digest of its archive bytes, the record digest of the version as
+          the target's folder keeps it (StageEntry.recordDigest's form: parsed by
+          StageVersionSchema, canonical JSON), now, the request's promoter, its agent and its
+          override reason (an entry is never rewritten or removed)
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeRecord
+      - stepNumber: 14
+        description: Answer the version the stage holds and the one it replaced; wrote true
+        type: return
+        outcome: promoted
+  - name: candidate
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the configuration: its ladder (ProjectConfig.stageLadder) and whether the project is
+          a part
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: A stage that cannot receive a promotion?
+        type: branch
+        condition: the project is a part, the ladder does not hold the stage, or the stage is dev
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse naming why: a part shares its parent's stages; an unknown stage with the ladder's
+          names; dev is where specs are locked, never promoted to
+        type: throw
+        error: the stage cannot be promoted to
+      - stepNumber: 4
+        label: kind
+        description: Where from? Promotion moves one stage at a time, in ladder order
+        type: switch
+        'on': >-
+          where the version comes from: a revert (the request names a version), dev (the stage
+          below, ProjectConfig.stageBelow, is dev), or the stage below
+        cases:
+          - value: revert
+            step: 5
+          - value: dev
+            step: 10
+        defaultStep: 17
+      - stepNumber: 5
+        label: revert
+        description: 'Read the target''s record: the versions it held before (StageRecord.heldBefore)'
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 6
+        description: Read the folder's record of that number
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 7
+        description: Read its archive
+        type: call
+        targetComponent: stage_store
+        targetMethod: archive
+      - stepNumber: 8
+        description: Not a version to put back?
+        type: branch
+        condition: >-
+          StageRecord.heldBefore does not list the number, its record or archive is gone, or the
+          folder's copy is not the version the history recorded: StageRecord.released with the
+          record's key, its archive's SHA-256 digest and its record's canonical SHA-256 digest is
+          false
+        onFalseStep: 21
+      - stepNumber: 9
+        description: >-
+          Refuse: a revert puts back only a version this stage held before, exactly as it held it
+          (named with the ones it did); a pruned one is put back first with `wairon stage import`
+        type: throw
+        error: no such version to put back
+      - stepNumber: 10
+        label: dev
+        description: Read dev's lock record (the caller judged that it holds and is final)
+        type: call
+        targetComponent: lock_store
+        targetMethod: read
+      - stepNumber: 11
+        description: Nothing approved to release?
+        type: branch
+        condition: dev has no lock record, or the request carries no surface snapshot
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          Refuse: lock dev first (`wairon lock`); a caller that passed no surface snapshot is a
+          caller error, named
+        type: throw
+        error: dev holds no approved design to release
+      - stepNumber: 13
+        label: inputs
+        description: Read the inputs lock beside it; the key is LockRecord.releaseKey(inputs)
+        type: call
+        targetComponent: externals_repository
+        targetMethod: readLock
+      - stepNumber: 14
+        description: Read the highest number this project gave; the new version takes one more
+        type: call
+        targetComponent: stage_store
+        targetMethod: lastNumber
+      - stepNumber: 15
+        description: >-
+          Pack dev's design as the version's archive: specs, catalogue, project.yaml, lock record,
+          inputs.lock.yaml and the pinned snapshots (the export never packs .wai/stages/)
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: exportSpecTree
+      - stepNumber: 16
+        description: Answer it, with the request's surface snapshot and its content digest
+        type: jump
+        toStep: 21
+      - stepNumber: 17
+        label: moved
+        description: >-
+          Read the stage below's record: the version it holds now moves up, its number, key and
+          surface unchanged
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 18
+        description: Nothing to move?
+        type: branch
+        condition: the stage below holds no version
+        onFalseStep: 20
+      - stepNumber: 19
+        description: Refuse naming the stage below and that it is promoted to first
+        type: throw
+        error: the stage below holds no version
+      - stepNumber: 20
+        description: Read that version's archive from the stage below's folder
+        type: call
+        targetComponent: stage_store
+        targetMethod: archive
+      - stepNumber: 21
+        label: answer
+        description: >-
+          Answer the StageVersionBundle: the version with the target stage, its source stage,
+          promotedAt now, promotedBy, via and the override reason from the request, and its archive
+        type: return
+        outcome: candidate
+  - name: prune
+    narrative:
+      - stepNumber: 1
+        description: Read the stage's record for the version it holds now
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 2
+        description: Held now?
+        type: branch
+        condition: a number to remove is the version the stage holds now
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse naming it, removing nothing: promote or revert the stage to another version first'
+        type: throw
+        error: a held version cannot be pruned
+      - stepNumber: 4
+        label: list
+        description: Read the numbers the folder holds
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 5
+        description: For each version to remove (a number the folder does not hold is named and skipped)
+        type: loop
+        over: each number to remove the folder holds
+        endStep: 6
+      - stepNumber: 6
+        label: remove
+        description: Remove it, its record first
+        type: call
+        targetComponent: stage_store
+        targetMethod: removeVersion
+      - stepNumber: 7
+        description: Answer the numbers removed
+        type: return
+        outcome: removed
+  - name: exportVersion
+    narrative:
+      - stepNumber: 1
+        description: Pack the version (its refusal stands)
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: packVersion
+      - stepNumber: 2
+        description: Write the bundle bytes to the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 3
+        description: Answer the bundle written
+        type: return
+        outcome: bundle
+  - name: importVersion
+    narrative:
+      - stepNumber: 1
+        description: Read the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: >-
+          Put the version back from its bytes (its refusals stand; one that does not parse is
+          refused naming the file)
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: unpackVersion
+      - stepNumber: 3
+        description: Answer its record
+        type: return
+        outcome: version
+  - name: holding
+    narrative:
+      - stepNumber: 1
+        description: Read the stage's record
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: record
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: Read the folder's versions
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 2
+        description: Answer them
+        type: return
+        outcome: versions
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Read the folder's version records for the number's record
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 2
+        description: Read its archive
+        type: call
+        targetComponent: stage_store
+        targetMethod: archive
+      - stepNumber: 3
+        description: Not in the folder?
+        type: branch
+        condition: the record or the archive is absent
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse naming the stage and the numbers its folder holds
+        type: throw
+        error: no such version
+      - stepNumber: 5
+        label: pack
+        description: >-
+          Answer the StageVersionBundle (record and archive, the archive base64-encoded) serialized
+          as YAML, as bytes
+        type: return
+        outcome: bundle bytes
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Parse the bytes as a StageVersionBundle; bytes that do not parse are refused
+        type: local
+      - stepNumber: 2
+        description: Read the configuration for this project's effective id
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 3
+        description: Another project's version?
+        type: branch
+        condition: the bundle's surface names another project id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse naming both ids
+        type: throw
+        error: the version belongs to another project
+      - stepNumber: 5
+        description: 'Read the record of the stage the bundle names: its history'
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 6
+        description: Not a version this stage released?
+        type: branch
+        condition: >-
+          StageRecord.released(the bundle's number, its key, the SHA-256 digest of its archive
+          bytes, the SHA-256 digest of its version record in canonical JSON form) is false, or the
+          stage has no record
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse naming the stage and the number: only a version this stage released, byte for byte,
+          archive and record alike, is put back (an edited archive, an edited record or surface
+          snapshot — an effect, an audience, an endpoint, a stamp — a borrowed key or a number it
+          never held is refused)
+        type: throw
+        error: not a version this stage released
+      - stepNumber: 8
+        label: folder
+        description: Read the versions the folder of the stage the bundle names holds
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 9
+        description: Already there?
+        type: branch
+        condition: the folder holds the bundle's number
+        onFalseStep: 13
+      - stepNumber: 10
+        description: Another design under that number?
+        type: branch
+        condition: its release key differs from the bundle's
+        onFalseStep: 12
+      - stepNumber: 11
+        description: 'Refuse naming the number and both keys: a number names one design'
+        type: throw
+        error: the number holds another version
+      - stepNumber: 12
+        label: present
+        description: 'Answer the folder''s record: the version is already there'
+        type: return
+        outcome: already present
+      - stepNumber: 13
+        label: add
+        description: >-
+          Add it to the folder, held by no stage (the stage record is not moved; a revert puts it
+          back)
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeVersion
+      - stepNumber: 14
+        description: Answer its record
+        type: return
+        outcome: imported
+  - name: restore
+    narrative:
+      - stepNumber: 1
+        description: Did the stage hold a version before the promotion?
+        type: branch
+        condition: a previous record was given
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Write the previous record back whole, its history as it was
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeRecord
+      - stepNumber: 3
+        description: The stage holds what it held before
+        type: return
+        outcome: restored
+      - stepNumber: 4
+        label: none
+        description: >-
+          Remove the record the promotion wrote, so the stage holds nothing again; the version stays
+          in its folder
+        type: call
+        targetComponent: stage_store
+        targetMethod: removeRecord
+      - stepNumber: 5
+        description: The stage holds nothing, as before
+        type: return
+        outcome: restored
+  - name: held
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the configuration: its ladder (ProjectConfig.stageLadder) and whether the project is
+          a part
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: A part, or no stage above dev?
+        type: branch
+        condition: the project is a part, or its ladder names no stage above dev
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer none
+        type: return
+        outcome: empty
+      - stepNumber: 4
+        label: repository
+        description: The git repository holding the project's root, if any (no git process)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 5
+        label: each
+        description: For each stage above dev, in ladder order
+        type: loop
+        loopKind: forEach
+        over: the ladder's stages above dev
+        endStep: 11
+      - stepNumber: 6
+        description: Is the stage a git branch?
+        type: branch
+        condition: >-
+          the binding carries no stage placement, the root is in a git repository and the ladder
+          names the stage's branch
+        onFalseStep: 11
+      - stepNumber: 7
+        description: >-
+          Fetch origin/<branch> with its history first, so the view is never a stale one; a fetch
+          that fails (offline, no origin) raises, naming the stage branch: the project's released
+          stages could not be read, and the caller refuses rather than pass (fail closed); a branch
+          origin does not have is fetched as nothing
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 8
+        description: >-
+          Resolve the stage's branch: origin/<branch> as just fetched, else the local branch; a
+          branch neither names is not cut yet and holds nothing
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: commitOf
+      - stepNumber: 9
+        description: >-
+          Read the project's .wai/lock.json at the branch's tip: a stage branch carrying a lock
+          record is listed, since a stage branch receives a locked design only by a merge its check
+          gates, so it holds a released version (conservatively: one an admin merged past the check
+          counts too, and the fix is the branch's own)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fileAt
+      - stepNumber: 10
+        description: On to the next stage
+        type: jump
+        toStep: 5
+      - stepNumber: 11
+        label: store
+        description: 'Without git branches: read its record; a stage whose record holds a version is listed'
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 12
+        description: Answer the stages that hold a version
+        type: return
+        outcome: list<string>
+status: complete
+createdAt: '2026-12-18T10:36:42.263Z'
+updatedAt: '2026-12-19T17:22:10.222Z'

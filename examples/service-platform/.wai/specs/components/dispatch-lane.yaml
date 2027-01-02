@@ -1,0 +1,19 @@
+schemaVersion: 1.0.0
+id: dispatch-lane
+name: Dispatch Lane
+description: Runs background work on named lanes, each with its reader count and per-item timeout.
+subsystem: platform
+componentType: Adapter
+variant: work-lane
+settings:
+  - name: readers
+    type: int
+    default: '2'
+    check: at least 1
+    description: How many items a lane runs at once
+  - name: itemTimeout
+    type: duration
+    default: 30s
+    description: How long one item may run before it is abandoned
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -1,0 +1,17 @@
+kind: enum
+id: checkpoint_action
+name: CheckpointAction
+description: What one sdd_checkpoint call does.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/history.ts
+values:
+  - name: take
+    description: Take a checkpoint of dev's design
+  - name: list
+    description: List the checkpoints, newest first
+  - name: remove
+    description: Remove one checkpoint by name
+createdAt: '2026-12-20T00:00:03.281Z'
+updatedAt: '2026-12-20T00:00:03.988Z'

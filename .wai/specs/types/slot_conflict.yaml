@@ -1,0 +1,31 @@
+kind: value-object
+id: slot_conflict
+name: SlotConflict
+description: >-
+  Two or more practices in force that replace one slot from the same scope, so none of them is
+  narrower than the others. The first in resolved order is applied; the project's selection settles
+  it by dropping the rest.
+subsystem: sdd_core
+fields:
+  - name: skill
+    type: string
+    description: The built-in skill
+    optional: false
+  - name: slot
+    type: string
+    description: The slot both replace
+    optional: false
+  - name: scope
+    type: string
+    description: >-
+      The scope that put them in force: project, subsystem:<id>, component:<id>, role:<id> or
+      session
+    optional: false
+  - name: practices
+    type: list<string>
+    description: The practice ids replacing the slot, in resolved order; the first is applied
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:21.709Z'
+updatedAt: '2026-12-06T13:12:22.363Z'

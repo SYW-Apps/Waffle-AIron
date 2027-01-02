@@ -1,0 +1,31 @@
+kind: value-object
+id: member_description_change
+name: MemberDescriptionChange
+description: >-
+  What setting one member's description did, or would do: the member, its description before and
+  after, and whether project.yaml was written. A member's description documents the family for
+  people and agents; it is outside every approval, so the change never asks for a re-lock.
+subsystem: sdd_core
+fields:
+  - name: alias
+    type: string
+    description: The member's alias
+    optional: false
+  - name: before
+    type: string
+    description: Its description before the change; absent when it had none
+    optional: true
+  - name: after
+    type: string
+    description: Its description after the change; absent when the change cleared it
+    optional: true
+  - name: written
+    type: bool
+    description: >-
+      Whether project.yaml was written: false for a dry run and for a description equal to the
+      stored one
+    optional: false
+methods: []
+sourcePath: src/core/member-description.ts
+createdAt: '2026-11-29T23:13:23.069Z'
+updatedAt: '2026-11-29T23:41:21.903Z'

@@ -5,8 +5,8 @@ description: >-
   One reachability edge a single L5 narrative step contributes to a narrative graph walk: the
   component to reach and, when the step names one, the method to enqueue on it. A call or register
   step contributes one edge; a dispatch step contributes the routed Portal with no method, plus the
-  component its dispatch table binds to the step's capability; every other step type contributes
-  none.
+  component its dispatch table binds to the step's capability (one edge for a named capability, one
+  per binding of the table for "*"); every other step type contributes none.
 fields:
   - name: compId
     type: string
@@ -21,4 +21,4 @@ fields:
 methods: []
 sourcePath: src/core/rules/narrative-graph-projector.ts
 createdAt: '2026-09-18T19:36:24.495Z'
-updatedAt: '2026-09-19T11:07:11.367Z'
+updatedAt: '2026-12-08T22:53:15.224Z'

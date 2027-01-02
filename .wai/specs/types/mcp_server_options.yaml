@@ -20,7 +20,35 @@ fields:
       this process's own entry file as stamped when the module loaded; none opts out, with nothing
       to compare against
     optional: true
+  - name: localDev
+    type: bool
+    description: >-
+      The server answers the local development server's /mcp: the hosted data-plane tools are
+      advertised without sdd_host_lock_project (the remote CLI's lock, which the dev server
+      refuses), and the answers keep their local wording (`wairon lock`, the dev page), never the
+      hosted one that recommends sdd_host_lock_project
+    optional: true
+  - name: practices
+    type: list<string>
+    description: >-
+      The practice entries a session resumed after a restart of the shared wairon (or after losing
+      it) had picked: the server's session practice store starts from them instead of empty, so the
+      session's picks survive the restart
+    optional: true
+  - name: approvalSettings
+    type: ApprovalSettings
+    description: >-
+      The approval settings in force for the bound project, where whoever builds the server holds
+      them: a hosted instance keeps its projects' settings itself. Omitted, they are read from the
+      project, its family root and the machine, as everywhere locally
+    optional: true
+  - name: approvalSettingsUnread
+    type: string
+    description: >-
+      Why the settings the builder holds could not be read: the status then says so instead of
+      showing a review state judged under other settings
+    optional: true
 methods: []
 sourcePath: src/mcp/server.ts
 createdAt: '2026-10-08T19:33:17.981Z'
-updatedAt: '2026-10-08T19:33:19.533Z'
+updatedAt: '2027-01-02T00:46:39.988Z'

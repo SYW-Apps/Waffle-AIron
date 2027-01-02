@@ -1,0 +1,21 @@
+kind: value-object
+id: catalogue_problem
+name: CatalogueProblem
+description: >-
+  One catalogue file that could not be read as an entry: YAML that does not parse, a document the
+  entry schema refuses, an id that differs from its file's name, or an id a second file holds too.
+  The entry is left out of the catalogue, so a reach naming it reads as unknown.
+fields:
+  - name: file
+    type: string
+    description: The file, relative to the project root
+    optional: false
+  - name: message
+    type: string
+    description: What is wrong with it and what to write instead
+    optional: false
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: CatalogueProblem
+createdAt: '2026-12-02T17:33:16.540Z'
+updatedAt: '2026-12-02T17:33:17.195Z'

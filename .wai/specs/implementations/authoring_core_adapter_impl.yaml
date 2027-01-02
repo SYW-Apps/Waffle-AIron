@@ -108,7 +108,9 @@ methods:
   - name: rehearsalCopy
     narrative:
       - stepNumber: 1
-        description: Copy the bound tree through the core subsystem's published face
+        description: >-
+          Copy the bound tree and the projects its scan reads through the core subsystem's published
+          face
         type: call
         targetComponent: spec_store_portal
         targetMethod: rehearsalCopy
@@ -119,6 +121,21 @@ methods:
         type: call
         targetComponent: spec_store_portal
         targetMethod: discardRehearsal
+  - name: extensionPointMethods
+    sourcePath: src/core/adapters/authoring-core.ts
+    narrative:
+      - stepNumber: 1
+        description: Call extensionPointMethods on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: extensionPointMethods
+  - name: loadProjectExtensions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the extension portal
+        type: call
+        targetComponent: extension_portal
+        targetMethod: loadProjectExtensions
 status: complete
 createdAt: '2026-09-18T21:43:38.007Z'
-updatedAt: '2026-10-09T17:09:34.767Z'
+updatedAt: '2026-12-26T15:16:03.319Z'

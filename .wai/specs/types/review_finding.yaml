@@ -1,0 +1,76 @@
+kind: value-object
+id: review_finding
+name: ReviewFinding
+description: >-
+  One claim an agent reviewer found wrong: the known-false list of a review, each with how much it
+  weighs (severity) and, apart from that, whether it concerns security. A finding the human ignored
+  carries that ruling (who, when, why), so no entry in the list is left without an answer and an
+  ignored finding never reads as an open one. A finding is open while it has no ruling; an open
+  finding at or above the review gate in force blocks approval, and it is what makes the review's
+  derived verdict ask for changes.
+subsystem: sdd_core
+fields:
+  - name: ref
+    type: string
+    description: >-
+      Where the wrong claim is, for a human to read: a spec reference (`<subsystem>/<component>`,
+      `<implementation>.<method> step <n>`) or, for code, a file and line
+    optional: false
+  - name: spec
+    type: string
+    description: >-
+      The id of the one spec the finding is about (a component, contract, implementation or type),
+      so a review page can attach it to that node; absent when the finding is about no single spec
+    optional: true
+  - name: text
+    type: string
+    description: What is wrong and why it matters, in one sentence
+    optional: false
+  - name: severity
+    type: FindingSeverity
+    description: >-
+      How much it weighs, by the sdd-review skill's rubric; required on every finding a review
+      records. A finding stored before severities existed has none and reads as error, the
+      conservative reading
+    optional: true
+  - name: security
+    type: bool
+    description: >-
+      True when the finding concerns security (authentication, authorization, secrets, injection,
+      data exposure), whatever its severity; security findings are stored first
+    optional: true
+  - name: origin
+    type: FindingOrigin
+    description: new, or a recurrence of a claim an earlier round fixed
+    optional: false
+  - name: ruling
+    type: FindingRuling
+    description: >-
+      The human's ruling that ignores the finding; absent while it is open. Set only by a human
+      (review_orchestrator.ruleFindings), or carried by the core from the previous agent review onto
+      a finding identical in ref, spec, text, severity and security; a reviewer never sends one
+    optional: true
+  - name: id
+    type: string
+    description: >-
+      Its id in the review series (`R<round>.<n>`, ReviewSeries.ledger). Assigned by the core to a
+      finding sent without one; a reviewer sends the id of a ledger finding it continues (still
+      open, or found false again as a recurrence), and the core keeps it. A finding stored before
+      series existed has none
+    optional: true
+methods:
+  - name: blocks
+    signature: 'blocks(gate: FindingSeverity): bool'
+    params:
+      - name: gate
+        type: FindingSeverity
+        description: The review gate in force
+    returns: bool
+    description: >-
+      Whether this finding blocks approval under a review gate: it is open (no ruling) and its
+      severity, read as error when it has none, is at or above the gate.
+    symbol: findingBlocks
+sourcePath: src/core/reviews.ts
+symbol: ReviewFinding
+createdAt: '2026-12-11T17:39:46.036Z'
+updatedAt: '2026-12-21T21:18:55.263Z'

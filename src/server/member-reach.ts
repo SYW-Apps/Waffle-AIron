@@ -33,6 +33,7 @@ const COMPARED_CAPABILITIES: Capability[] = [
   'project:admin',
   'approval:decide',
   'share:create',
+  'stage:promote',
 ];
 
 /** The subject id standing for everyone without settings of their own. */

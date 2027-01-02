@@ -1,0 +1,35 @@
+kind: value-object
+id: error_mapping
+name: ErrorMapping
+description: >-
+  One entry of a Portal's failure mapping: a failure value a verb, a dispatch capability of a
+  generic dispatch Portal, or a guard that runs for either can fail with, mapped to the transport
+  status the Portal answers it with. The failure values are those of a result<T, E> failure type E —
+  the verb's own, the method a capability's dispatch binding targets, or the guard method's: an enum
+  value, or a value of a kinded value-object's discriminator — never a validator's findings.
+  Identified in an sdd_update_spec delta by code. Design, inside the approval.
+fields:
+  - name: code
+    type: string
+    description: >-
+      A value of the failure type of a verb the Portal serves, of the method a dispatch capability
+      of the Portal targets, or of a guard method that runs for a verb or capability
+      (ERROR_CODE_UNKNOWN otherwise)
+    optional: false
+    key: primary
+  - name: status
+    type: string
+    description: >-
+      The transport status the failure answers with, as written for the Portal's transport: an HTTP
+      status 400-599, a gRPC status name (NOT_FOUND), a JSON-RPC error code, a CLI exit code 1-255;
+      a number written in YAML is read as its decimal text. Any other transport takes no mapping
+      (ERROR_MAPPING_TRANSPORT)
+    optional: false
+  - name: description
+    type: string
+    description: What the failure means to a caller, carried into the exported response
+    optional: true
+methods: []
+sourcePath: src/models/specs.ts
+createdAt: '2026-12-14T22:17:05.533Z'
+updatedAt: '2026-12-15T00:38:34.099Z'

@@ -27,9 +27,18 @@ fields:
     optional: false
   - name: edges
     type: list<any>
-    description: Dependency edges as from/to ids, each flagged when it crosses a subsystem boundary.
+    description: >-
+      Dependency edges as from/to ids, each flagged when it crosses a subsystem boundary. An end may
+      be a group drawn closed (flagged fromGroup or toGroup): an edge onto a member that group hides
+      is folded onto it, one per outside end and kind.
     optional: false
+  - name: groups
+    type: list<any>
+    description: >-
+      Each closed group the exported view draws as one node: its id, name, what it holds and how
+      many members it stands for. Absent when the view draws none.
+    optional: true
 methods: []
 sourcePath: src/core/diagram-export.ts
 createdAt: '2026-09-20T16:40:55.173Z'
-updatedAt: '2026-10-06T12:55:11.472Z'
+updatedAt: '2026-12-09T06:44:20.259Z'

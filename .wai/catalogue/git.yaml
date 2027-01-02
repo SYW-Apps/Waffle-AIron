@@ -1,0 +1,7 @@
+id: git
+name: Git
+kind: tool
+docs: https://git-scm.com/docs
+matches:
+  - ls-remote
+  - rev-parse

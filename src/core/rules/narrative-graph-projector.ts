@@ -1,4 +1,5 @@
-import { parseDeclaredCall } from '../../models/index.js';
+import { dispatchBindingsOf, parseDeclaredCall } from '../../models/index.js';
+import { guardRunsFor } from './request-pipeline.js';
 import type { NarrativeStep } from '../../models/index.js';
 import type { RuleContext } from './types.js';
 
@@ -65,6 +66,7 @@ export interface NarrativeEdge {
 // so '::' cannot separate component from method.
 const methodKey = (compId: string, methodName: string): string => `${compId}#${methodName}`;
 
+
 /**
  * Which reachability edges ONE narrative step contributes. `call` steps and
  * `register` handoffs name their target directly; a `dispatch` step reaches the
@@ -92,9 +94,8 @@ export function stepEdges(
   if (step.type === 'dispatch' && step.targetComponent) {
     const edges: NarrativeEdge[] = [{ compId: step.targetComponent }];
     const portal = ctx.componentMap.get(step.targetComponent);
-    const binding = portal?.dispatch?.find(b => b.capability === step.capability);
-    if (binding && ctx.componentMap.has(binding.component)) {
-      edges.push({ compId: binding.component, methodName: binding.method });
+    for (const binding of dispatchBindingsOf(portal?.dispatch, step.capability)) {
+      if (ctx.componentMap.has(binding.component)) edges.push({ compId: binding.component, methodName: binding.method });
     }
     return edges;
   }
@@ -126,6 +127,46 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
     }
   };
 
+  /**
+   * Reach a method and its counterparts, transitively through a chain of
+   * abstractions (read through ctx.implementersOf and ctx.abstractionsOf, both
+   * cycle-safe): the matching method of every implementer below a non-Portal
+   * abstraction, abstract and concrete (no dependsOn needs to name an
+   * implementer), and the matching verb of every Portal abstraction above an
+   * implementer Portal's verb (implementers are entered through their own
+   * entries, and an abstraction's verb counts as reached when any
+   * implementer's, at any depth, is). A counterpart is a method of the same
+   * name, and one already reached is not enqueued again, which also ends the
+   * walk on a cyclic design.
+   */
+  const reachMethod = (compId: string, methodName: string): void => {
+    enqueueMethod(compId, methodName);
+    if (ctx.componentMap.get(compId)?.componentType === 'Portal') {
+      for (const abstraction of ctx.abstractionsOf(compId)) {
+        const above = ctx.componentMap.get(abstraction);
+        if (above?.componentType !== 'Portal' || above.abstract !== true) continue;
+        if (!ctx.interfaceMethodsOf(abstraction).some((m) => m.name === methodName)) continue;
+        reachComponent(abstraction);
+        enqueueMethod(abstraction, methodName);
+      }
+    } else {
+      for (const implementer of ctx.implementersOf(compId)) {
+        reachComponent(implementer);
+        enqueueMethod(implementer, methodName);
+      }
+    }
+    if (ctx.componentMap.get(compId)?.abstract === true) {
+      // The lift up a chain marks the abstraction's method reached and never
+      // enqueues it, so it does not come down a sibling branch to its implementers.
+      for (const abstraction of ctx.abstractionsOf(compId)) {
+        if (ctx.componentMap.get(abstraction)?.abstract !== true) continue;
+        if (!ctx.interfaceMethodsOf(abstraction).some((m) => m.name === methodName)) continue;
+        reachedComponents.add(abstraction);
+        reachedMethods.add(methodKey(abstraction, methodName));
+      }
+    }
+  };
+
   const reachComponent = (compId: string): void => {
     if (reachedComponents.has(compId)) return;
     reachedComponents.add(compId);
@@ -144,7 +185,7 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
   const enqueueAllMethods = (compId: string): void => {
     for (const intf of ctx.interfacesByComponent.get(compId) ?? []) {
       for (const m of intf.methods) {
-        enqueueMethod(compId, m.name);
+        reachMethod(compId, m.name);
       }
     }
   };
@@ -152,7 +193,7 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
   for (const seed of seeds) {
     reachComponent(seed.compId);
     if (seed.methodName) {
-      enqueueMethod(seed.compId, seed.methodName);
+      reachMethod(seed.compId, seed.methodName);
     } else {
       enqueueAllMethods(seed.compId);
     }
@@ -160,6 +201,21 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
 
   while (queue.length > 0) {
     const { compId, methodName } = queue.shift()!;
+
+    // A Portal's guards run for its verbs as its dispatch table routes its
+    // capabilities: each guard that runs for this verb (or for a capability of
+    // its table) is reached as if the verb called it. One naming an unknown
+    // component is guard-bindings' finding and contributes nothing.
+    const portal = ctx.componentMap.get(compId);
+    if (portal?.componentType === 'Portal') {
+      const capabilities = new Set((portal.dispatch ?? []).map((d) => d.capability));
+      for (const g of portal.guards ?? []) {
+        if (!guardRunsFor(g, methodName) && !(g.verbs ?? []).some((v) => capabilities.has(v))) continue;
+        if (!ctx.componentMap.has(g.component)) continue;
+        reachComponent(g.component);
+        reachMethod(g.component, g.method);
+      }
+    }
 
     // The method may be implemented against any of the component's interfaces.
     let methodImpl: (typeof ctx.implementations)[number]['methods'][number] | undefined;
@@ -176,7 +232,7 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
     for (const step of methodImpl.narrative) {
       for (const edge of stepEdges(step, ctx, followRegisterEdges)) {
         reachComponent(edge.compId);
-        if (edge.methodName) enqueueMethod(edge.compId, edge.methodName);
+        if (edge.methodName) reachMethod(edge.compId, edge.methodName);
       }
     }
 
@@ -184,14 +240,14 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
     // which ones it makes, and the walk takes exactly those edges. They stand
     // in for the steps, so they count wherever a call step would — including
     // the boot-graph walk, where an explicit call is an invocation whatever
-    // its detail dial. There is no fallback behind them: a collaborator the
-    // method does not name is NOT reached, so a lower detail dial no longer
+    // its depth. There is no fallback behind them: a collaborator the
+    // method does not name is NOT reached, so a method with no steps no longer
     // vouches for everything its component declares.
     for (const ref of methodImpl.calls ?? []) {
       const parsed = parseDeclaredCall(ref);
       if (!parsed || !ctx.componentMap.has(parsed.compId)) continue;
       reachComponent(parsed.compId);
-      enqueueMethod(parsed.compId, parsed.methodName);
+      reachMethod(parsed.compId, parsed.methodName);
     }
   }
 

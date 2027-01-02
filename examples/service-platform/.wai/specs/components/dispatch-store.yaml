@@ -1,0 +1,9 @@
+schemaVersion: 1.0.0
+id: dispatch-store
+name: Dispatch Store
+description: Holds each dispatch and its state.
+subsystem: dispatch
+componentType: Store
+durability: read-through
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

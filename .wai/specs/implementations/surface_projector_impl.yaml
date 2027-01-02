@@ -4,7 +4,7 @@ description: >-
   Contract-grade projection over the resolved export table, with audience filtering and type-closure
   computation.
 contract: isurface_projector
-sourcePath: src/core/surfaces.ts
+sourcePath: src/core/surface-projector.ts
 methods:
   - name: projectOwnSurface
     narrative:
@@ -41,12 +41,19 @@ methods:
       - stepNumber: 7
         description: >-
           For each component entry, copy the full contract of its canonical target under the entry's
-          public name — methods with params, returns, guarantees, effect, endpoints, narrowed to the
-          entry's interface when it narrows — plus the component's dispatch table, recording the
-          target's componentType and the narrowed interface, and the rename trace: the interface's
-          previousIds as the entry's `formerly` and each renamed method's previousNames as that
-          method's `formerly`. The trace is provenance, not signature: it enters neither
-          memberDigest nor contentDigest, so carrying it moves no existing pin
+          public name — methods with params, returns, guarantees, effect, endpoints, deadline (its
+          policy as the contract method states it, and its limit only when the policy is not none: a
+          limit beside policy none is refused by the writers, and a stored one is never carried; a
+          method with no deadline carries none) and scopes (the contract method's `scopes`, on EVERY
+          entry — an abstract Portal's and an extension point's included, whatever the target's kind
+          — so IMPLEMENTS_MISMATCH reads an extension point's scopes from its entry; a method with
+          no scopes carries none), narrowed to the entry's interface when it narrows — plus the
+          component's dispatch table, recording the target's componentType and the narrowed
+          interface, and the rename trace: the interface's previousIds as the entry's `formerly` and
+          each renamed method's previousNames as that method's `formerly`. The deadline policy is
+          copied because memberDigest and contentDigest read it from the snapshot; the limit and the
+          scopes because carriedFactChanges compares them. The trace is provenance, not signature:
+          it enters neither memberDigest nor contentDigest, so carrying it moves no existing pin
         type: local
       - stepNumber: 8
         description: >-
@@ -63,29 +70,107 @@ methods:
         type: local
       - stepNumber: 9
         description: >-
-          List each type entry as an exported type under its public name, and compute the transitive
-          type closure of every exported signature and every exported type, gathered by qualified id
-          so two subsystems' types of one name both arrive — following the named types each parsed
-          type expression references (type_expression.namedRefs) through a data type's fields and a
-          signature type's params and returns, carrying a signature type into the closure with its
-          params and returns, an enum with its values in declared order, a named scalar with the
-          primitive it holds, a type with its own pure methods (its checked constructors, so a
-          binding written against a pin knows them; carried, never digested), and a renamed type
-          with its previousIds as `formerly` (outside every digest, like the contracts' trace)
-        type: local
+          Load the implementations, so step 11 can read each Portal verb's narrative for the
+          dispatch steps that route a capability (SurfaceCapability.dispatchedBy); only the Portals'
+          own implementations are read, and nothing else in them reaches the snapshot
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: loadImplementationSpecs
       - stepNumber: 10
         description: >-
-          Read the project's configuration through the core adapter for its effective id
-          (project_config.effectiveId), which the snapshot records beside its name
+          Read the project's configuration through the core adapter, before the pipeline facts are
+          copied: its declared externals (each alias, the names its `use` lists, and the producer
+          project id the declaration names) and its members (each alias and its `use` list; a member
+          declaration carries no id), which step 11 spells a foreign failure type and its producer
+          by, and its effective id (project_config.effectiveId), which step 14 records
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 11
+        label: requestPipeline
+        description: >-
+          Copy the backing Portal's request pipeline facts onto each surface contract entry: its
+          `guards`, in pipeline order, each as a SurfaceGuard — the guard component's local name,
+          its method, its auth when it carries one (tokenAudience kept), its verbs narrowed to the
+          entry's interface verbs and the capabilities of the dispatch table the entry carries (a
+          capability is kept beside the verbs, so a guard narrowed to capabilities alone stays; a
+          guard running for none of them is left out), the guard method's failure type E
+          (`failureType`, the E of its result<T, E> returns, written canonical) and its failure
+          values, read from that E (an enum's values, or a kinded value-object's discriminator
+          values, in declared order; neither when the method declares no failure type); its
+          `verbSecurity`, per verb (or dispatch capability) of the entry, the auth of each guard
+          carrying auth that runs for it (states no verbs, or lists it), in pipeline order, leaving
+          out a verb no authenticating guard covers (the entry's auth secures it); its `errors`, the
+          Portal's failure mapping as declared; on each dispatch entry its `scopes`
+          (dispatch_binding.scopes), the capability's scopes, carried with the dispatch table of
+          step 7 (each method's own `scopes` step 7 already carries, on every entry); and, for a
+          Portal with a dispatch table, its `capabilities`, one SurfaceCapability per dispatch entry
+          — the failure type E of the method the binding targets (written canonical) and its failure
+          values, read as a guard's are, and the verbs that dispatch it (dispatchedBy: the Portal's
+          own verbs whose narratives, from the implementations step 9 loaded, hold a dispatch step
+          routing this capability, or routing through the table by a runtime value; absent when no
+          verb's narrative holds one). A guard's or capability's failure type ANOTHER project owns
+          is carried by reference only: written `alias::name` in the design, it stays exactly as
+          written; written as a bare name that an explicit `use` list of the configuration step 10
+          read names, it is rewritten as `<alias>::<name>` with that alias; and, when the alias is a
+          declared EXTERNAL, `failureProducer` records the producer project id its declaration
+          names, so readers identify the type by producer and name. A reference through a project
+          MEMBER's alias carries no failureProducer — a known limit: a member declaration carries no
+          id and the projector reads no family — and is compared as written (a member alias rename
+          is a family migration, whose re-lock already names it). Nothing else is rewritten: a bare
+          name a local spec holds is this project's own type (written canonical, above), never
+          rewritten, and a bare name only a `*` import supplies stays bare as written, with no
+          failureProducer — the projector reads no pins, so it cannot tell which alias's `*` holds
+          it (the codec then leaves it unresolved, a stated limit). The projector reads no pins and
+          no family: `failures` is absent (its values are the producer's, never copied), and the
+          type is not gathered into the closure (step 12). These pipeline facts — which guard runs,
+          for which verbs and capabilities, with which failure type reference and values, the scopes
+          of each verb and capability, and each capability's failure type and dispatching verbs —
+          are carried facts, compared by carriedFactChanges (a foreign failure type with a
+          failureProducer by that producer and its local name, so an alias respelling of the same
+          producer is no change and another producer's type of the same name is one; one without, as
+          written) and entering neither memberDigest nor contentDigest's contract entries; the SHAPE
+          of a guard's or a capability's failure type this project owns is a closure type (step 12,
+          which gathers a capability's failure type as it gathers a guard's), which contentDigest
+          does hash. An abstract or non-Portal target carries none of these pipeline facts (guards,
+          verbSecurity, errors, capabilities); its methods' scopes are carried all the same, by step
+          7
+        type: local
+      - stepNumber: 12
+        description: >-
+          List each type entry as an exported type under its public name, and compute the transitive
+          type closure of every exported signature, every exported type, and — when the entry's
+          Portal declares `errors` or `guards` — every guard failure type an entry carries and every
+          capability failure type (surface_capability.failureType) an entry carries that this
+          project owns (so the body a mapped guard or capability failure answers with is in the
+          snapshot even when no verb names it; a Portal that declares neither has no failure
+          mapping, so its capability failure types carry no surface meaning and stay out of the
+          closure, and a tree that uses no pipeline field hashes as before; a failure type another
+          project owns is carried by reference, step 11, and never enters the closure) — gathered by
+          qualified id so two subsystems' types of one name both arrive — following the named types
+          each parsed type expression references (type_expression.namedRefs) through a data type's
+          fields and a signature type's params and returns, carrying a signature type into the
+          closure with its params and returns, an enum with its values in declared order, each value
+          with its name and, when it states one, its `wire` spelling, a named scalar with the
+          primitive it holds and, when it states one, its `wire` format whole (its example included:
+          the digests leave the example out, the codec writes it), a type with its own pure methods
+          (its checked constructors, so a binding written against a pin knows them; carried, never
+          digested), and a renamed type with its previousIds as `formerly` (outside every digest,
+          like the contracts' trace). The wire format and the enum wire spellings are copied because
+          memberDigest and contentDigest read them from the snapshot: a closure type that dropped
+          them would hash as if it stated none. contentDigest hashes the shape of every closure
+          type, so an own guard or capability failure type in the closure moves it, and a change to
+          that type's shape moves it again — intended: the failure body is part of what a consumer
+          reads in the responses; a foreign one moves only the carried reference. memberDigest
+          follows a member's own closure, which a guard or a capability is not part of, so a type
+          that only such a failure type brings in moves no member digest
+        type: local
+      - stepNumber: 13
         description: Read the spec tree's current StateId through the core adapter
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: computeStateId
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Stamp identity (the system name and, when the project has a configuration, its effective
           id), origin generated, the current StateId, and generatedAt; every type reference written
@@ -94,10 +179,10 @@ methods:
           authored and only its type canonical, so a parameter whose name spells like a type
           (`order_id: order_id`) is never rewritten into that type's qualified id
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: Return the self-contained snapshot
         type: return
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-10-09T11:24:36.079Z'
+updatedAt: '2026-12-15T10:53:43.898Z'

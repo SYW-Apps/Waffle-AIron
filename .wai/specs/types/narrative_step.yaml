@@ -15,7 +15,10 @@ fields:
     optional: true
   - name: description
     type: string
-    description: What the step does, in the words the code would use.
+    description: >-
+      What the step does, in the words the code would use. For a call step: why this caller calls
+      and what it does with the answer, the caller's own decisions; what the called method itself
+      does is its contract description's, never restated here.
     optional: false
   - name: type
     type: NarrativeStepType
@@ -31,11 +34,20 @@ fields:
     optional: true
   - name: capability
     type: string
-    description: 'dispatch: the capability routed through the target Portal.'
+    description: >-
+      dispatch: the capability routed through the target Portal. A named capability reaches, credits
+      and is judged against ONLY its own binding of the Portal's dispatch table; "*" means the
+      matched verb routed through the whole table, and reaches and credits every binding of it
+      (never UNSERVED_CAPABILITY; a table with no bindings gives no edge).
     optional: true
   - name: auth
     type: any
-    description: 'call, dispatch: the credential presented to an authed Portal and where it is loaded from.'
+    description: >-
+      call, dispatch: the credential presented to an authed Portal and where it is loaded from.
+      `from` takes an opaque source (env:NAME, a config key, vault:path) that wairon never resolves,
+      a modeled `component:<id>` (auth-source-wiring resolves it), or a checked `setting:<name>`: a
+      setting the presenting step's own component declares, resolved as a step's settings are
+      (SETTING_UNDECLARED otherwise) and counted as a citation of it.
     optional: true
   - name: detach
     type: bool
@@ -43,7 +55,12 @@ fields:
     optional: true
   - name: assertsGuarantees
     type: list<string>
-    description: 'call, dispatch: guarantees the step relies on from the called method.'
+    description: >-
+      call, dispatch: guarantees the step relies on from the called method. Only a call or dispatch
+      step carries them, because only the method it reaches can back them
+      (NARRATIVE_SEMANTIC_UNBACKED); on any other step type they are foreign (FOREIGN_STEP_FIELD),
+      and a retype to another type drops them and names them, never carrying a guarantee onto a step
+      it was not written for.
     optional: true
   - name: assertsInvariants
     type: list<string>
@@ -87,7 +104,15 @@ fields:
     optional: true
   - name: catches
     type: list<any>
-    description: 'try: error-to-handler regions.'
+    description: >-
+      try: error-to-handler regions of its guarded body. call: the catch edges of that one call —
+      when the called method fails with the named error, flow continues at the handler step;
+      otherwise it continues after the call. A whole method is guarded by catching its call where it
+      is called, so a guard never covers part of a body: steps that must be guarded together are a
+      method of their own, called from one call step that catches. The error a catch names is
+      checked against the guarded calls' declared result errors where those are closed (an enum, or
+      a kinded value-object), with panic and any always allowed (CATCH_ERROR_UNDECLARED); elsewhere
+      it is prose.
     optional: true
   - name: finallyStep
     type: int
@@ -109,19 +134,40 @@ fields:
     type: string
     description: 'throw: the raised error.'
     optional: true
+  - name: settings
+    type: list<string>
+    description: >-
+      Any step type: the settings of its own component this step uses, by name (a branch reading a
+      limit, a call passing a timeout, a local building a client from a URL). Each must be one the
+      component declares (component_spec.settings; SETTING_UNDECLARED otherwise) — only the
+      declaring component receives a setting. A citation is what keeps a declared setting from
+      SETTING_UNUSED. Design: inside the approval.
+    optional: true
+  - name: title
+    type: string
+    description: >-
+      A one-line name for the step, at most 80 characters and with no line break (a longer one, or
+      one with a line break, is refused at the write and reported as a load error): the label the
+      flowchart box shows, while the description stays the full text shown on hover and in the Steps
+      view. Optional: a step without one is drawn from its description, wrapped and clamped to its
+      box. For a call step it names what this caller does, never what the callee does: that is the
+      callee's contract's to say.
+    optional: true
 methods:
   - name: foreignFields
     signature: 'foreignFields(): string[]'
     returns: list<string>
     description: >-
       The fields this step carries that its own `type` cannot: every field set on it beyond what
-      every step carries (stepNumber, label, description, type, assertsGuarantees,
-      assertsInvariants) and what its type adds, in the order the step declares them. A field left
-      undefined is not carried, and an empty array counts as unset, so a cleared field is never
-      reported. The one per-type table behind it is what a retype rebuilds a step against and what
-      FOREIGN_STEP_FIELD reports.
+      every step carries (stepNumber, label, title, description, type, assertsInvariants, settings)
+      and what its type adds, in the order the step declares them. assertsGuarantees is a call and
+      dispatch field, not a common one; settings is common, since any step can read a setting (a
+      branch's condition, a loop's bound, a call's argument); title is common, since any step can be
+      named in one line. A field left undefined is not carried, and an empty array counts as unset,
+      so a cleared field is never reported. The one per-type table behind it is what a retype
+      rebuilds a step against and what FOREIGN_STEP_FIELD reports.
     sourcePath: src/models/step-config.ts
     symbol: narrativeStepForeignFields
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:53:32.013Z'
-updatedAt: '2026-10-04T23:39:56.374Z'
+updatedAt: '2026-12-22T02:22:07.009Z'

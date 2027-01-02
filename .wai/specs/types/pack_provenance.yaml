@@ -24,5 +24,9 @@ lint:
       reason: >-
         No named declaration: the record is the inline element type of LoadedExtensions.packs in
         src/core/extensions.ts, so there is no symbol a sourcePath could bind.
+      evidence:
+        - >-
+          src/core/extensions.ts:223 `packs: { name: string; ref: string; scope: LoadedPackScope;
+          version?: string }[];` is an inline element type of LoadedExtensions.packs.
 createdAt: '2026-07-14T18:56:28.020Z'
-updatedAt: '2026-10-07T06:30:22.593Z'
+updatedAt: '2026-12-11T12:03:08.532Z'

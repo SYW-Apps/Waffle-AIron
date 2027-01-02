@@ -1,0 +1,29 @@
+kind: value-object
+id: unchecked_claim
+name: UncheckedClaim
+description: >-
+  One claim of the change a reviewer did not verify: the known-unchecked list of a review, so nobody
+  reads it as checked. An unchecked claim is not a finding against its author.
+subsystem: sdd_core
+fields:
+  - name: ref
+    type: string
+    description: >-
+      Where the claim is: a spec reference (`<subsystem>/<component>`, `<implementation>.<method>
+      step <n>`) or, for code, a file and line
+    optional: false
+  - name: claim
+    type: string
+    description: The claim left unchecked, in a few words
+    optional: false
+  - name: reason
+    type: string
+    description: >-
+      Why it was not checked: no code yet, out of the review's reach, a reader the reviewer could
+      not settle
+    optional: true
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: UncheckedClaim
+createdAt: '2026-12-11T17:39:52.140Z'
+updatedAt: '2026-12-11T17:53:50.914Z'

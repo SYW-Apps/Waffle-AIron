@@ -87,17 +87,17 @@ describe('delta merge: new elements without their arrays (F86)', () => {
     if (proj) fs.rmSync(proj, { recursive: true, force: true });
   });
 
-  it('adds an implementation method with no narrative as an intent-level method', () => {
+  it('adds an implementation method with no narrative as an open method', () => {
     proj = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-delta-f86-'));
     seedTree(proj);
     saveNarrative([{ stepNumber: 1, description: 'run it', type: 'local' }]);
 
     const report = updateSpec('implementation', 'flow_impl', {
-      methods: [{ name: 'drain', detail: 'intent', intent: 'Drains every queued item, then returns.' }],
+      methods: [{ name: 'drain', intent: 'Drains every queued item, then returns.' }],
     });
 
     const drain = loadImplementationSpec('flow_impl')!.methods.find((m) => m.name === 'drain')!;
-    expect(drain).toMatchObject({ name: 'drain', detail: 'intent', intent: 'Drains every queued item, then returns.' });
+    expect(drain).toMatchObject({ name: 'drain', intent: 'Drains every queued item, then returns.' });
     expect(drain.narrative).toEqual([]);
     expect(report.written).toBe(true);
   });

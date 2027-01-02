@@ -18,13 +18,17 @@ fields:
     optional: false
   - name: guidance
     type: string
-    description: The guidance delivered under this practice.
-    optional: false
+    description: The general guidance delivered under this practice, when it declares any.
+    optional: true
   - name: pack
     type: string
     description: 'Provenance: the name of the pack declaring this practice.'
     optional: false
+  - name: fills
+    type: list<slot_fill>
+    description: The slots of the built-in skills this practice fills.
+    optional: true
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-11-06T21:43:37.177Z'
-updatedAt: '2026-11-06T21:43:38.385Z'
+updatedAt: '2026-12-06T13:12:54.606Z'

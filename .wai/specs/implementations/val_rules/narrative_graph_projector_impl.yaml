@@ -1,0 +1,242 @@
+id: narrative_graph_projector_impl
+name: Narrative Graph Projector Implementation
+description: >-
+  Realizes the shared BFS narrative-graph walker moved out of graph.ts, deriving a NarrativeReach
+  from a seed set without persisting or mutating any state.
+contract: inarrative_graph_projector
+simPath: tests/core/validation.test.ts
+methods:
+  - name: walk
+    sourcePath: src/core/rules/narrative-graph-projector.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve WalkOptions: followDispatchTables defaults to true when unset, followRegisterEdges
+          defaults to true when unset. Initialize an empty NarrativeReach (reachedComponents and
+          reachedMethods both empty) and an empty FIFO queue of pending {compId, methodName}
+          entries. Counterparts come from ctx.implementersOf and ctx.abstractionsOf, which read the
+          local implements entries of every interface of ctx.interfaces once and are cycle-safe.
+          Reaching a method (the shared 'reach a method' behavior every step below uses) reaches its
+          counterparts too, each added and enqueued the same way, and transitively through a chain
+          of abstractions: for a non-Portal abstraction, the matching method of each of
+          ctx.implementersOf its component, abstract and concrete (an implementer's method counts as
+          reached when the abstraction's is, so an implementer no dependsOn names is reached through
+          its abstraction); for a Portal implementer, the matching verb of each Portal of
+          ctx.abstractionsOf its component (implementers are entered through their own entries, and
+          an abstraction's verb counts as reached when any implementer's, at any depth, is; an
+          abstraction verb nobody's implementer reaches stays unreached); and for an abstraction of
+          any type, the matching method of each abstraction of ctx.abstractionsOf its component,
+          marked reached (component and method) but never enqueued, so the lift up a chain does not
+          come down another branch to a sibling's implementers. A counterpart is a method of the
+          same name, and a counterpart already reached is not enqueued again, which also ends the
+          walk on a cyclic design
+        type: local
+      - stepNumber: 2
+        label: seedLoop
+        description: 'For each seed in seeds:'
+        type: loop
+        loopKind: forEach
+        over: seeds
+        endStep: 7
+      - stepNumber: 3
+        description: >-
+          Reach the seed's component (the shared 'reach a component' behavior reused everywhere
+          below): if reach.reachesComponent(seed.compId) is false, add seed.compId to
+          reachedComponents; then, only when followDispatchTables is true, flood the component's
+          dispatch table into the reach — for each binding whose target is in ctx.componentMap,
+          reach that bound component the same way and, if not already reached, add its bound method
+          to reachedMethods and enqueue it, recursively repeating the flood for a newly reached
+          bound Portal.
+        type: local
+      - stepNumber: 4
+        description: Does this seed target one specific method, or the whole component?
+        type: branch
+        condition: the seed declares a methodName
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Seed names one method: if reach.reachesMethod(seed.compId, seed.methodName) is false,
+          reach it as a method (add methodKey(seed.compId, seed.methodName) to reachedMethods and
+          push {compId: seed.compId, methodName: seed.methodName} onto the queue, with its
+          counterparts).
+        type: local
+      - stepNumber: 6
+        description: Continue to the next seed.
+        type: jump
+        toStep: 2
+      - stepNumber: 7
+        label: seedEnqueueAll
+        description: >-
+          Seed names no method: enqueue every contract method of the component — for each interface
+          in ctx.interfacesByComponent.get(seed.compId) and each of its methods, if
+          reach.reachesMethod(seed.compId, methodName) is false, reach it as a method (add
+          methodKey(seed.compId, methodName) to reachedMethods and push {compId: seed.compId,
+          methodName} onto the queue, with its counterparts).
+        type: local
+      - stepNumber: 8
+        label: bfsLoop
+        description: 'While the queue has pending entries:'
+        type: loop
+        condition: the queue is non-empty
+        loopKind: while
+        endStep: 20
+      - stepNumber: 9
+        description: Dequeue the next {compId, methodName} from the front of the queue.
+        type: local
+      - stepNumber: 10
+        label: guardEdges
+        description: >-
+          A Portal's guards run for its verbs as its dispatch table routes its capabilities, so they
+          are reached the same way, as if every verb a guard runs for called it: when compId is a
+          Portal declaring guards, for each guard g of its pipeline that runs for methodName (g
+          states no verbs, or lists methodName, or, on a generic dispatch Portal, lists a capability
+          of a binding of its dispatch table) whose component is in ctx.componentMap, reach
+          g.component (the shared reach-a-component behavior above) and, if
+          reach.reachesMethod(g.component, g.method) is false, reach it as a method (add
+          methodKey(g.component, g.method) to reachedMethods and push it onto the queue, with its
+          counterparts). A guard that names an unknown component or method contributes nothing
+          (guard-bindings reports it).
+        type: local
+      - stepNumber: 11
+        description: >-
+          Resolve the method's implementation: for each interface in
+          ctx.interfacesByComponent.get(compId), look up
+          ctx.implementationsByContract.get(interfaceId) for an implementation whose methods include
+          one named methodName; take the first (impl, methodImpl) match found, else leave both
+          undefined.
+        type: local
+      - stepNumber: 12
+        description: Did the method resolve to a real implementation?
+        type: branch
+        condition: impl or methodImpl is undefined (no implementation resolved for this method)
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          A reached method with no implementation contributes nothing — continue to the next queued
+          entry.
+        type: jump
+        toStep: 8
+      - stepNumber: 14
+        label: narrativeLoop
+        description: 'For each step in the resolved method''s narrative:'
+        type: loop
+        loopKind: forEach
+        over: methodImpl.narrative
+        endStep: 16
+      - stepNumber: 15
+        description: >-
+          Derive which reachability edges this narrative step contributes, from the step itself, the
+          tree's components and whether register handoffs count; a step type that carries no edge
+          contributes nothing and the walk moves to the next narrative step.
+        type: call
+        targetComponent: narrative_graph_projector
+        targetMethod: stepEdges
+      - stepNumber: 16
+        label: applyEdges
+        description: >-
+          Apply each derived edge: reach its component (the shared reach-a-component behavior above)
+          and, when the edge names a method, if reach.reachesMethod(component, method) is false,
+          reach it as a method (add methodKey(component, method) to reachedMethods and push {compId,
+          methodName} onto the queue, with its counterparts). Then continue to the next narrative
+          step; this is also the narrative loop's last body step.
+        type: local
+      - stepNumber: 17
+        label: declaredCallLoop
+        description: >-
+          For each reference in the resolved method's declared calls (none when it declares none):
+          the narrative-less spelling of a call step, and the only edges a method with no narrative
+          contributes — there is no fallback behind them, so a collaborator the method does not name
+          is not reached.
+        type: loop
+        loopKind: forEach
+        over: methodImpl.calls
+        endStep: 19
+      - stepNumber: 18
+        label: declaredCallParse
+        description: >-
+          Read the reference apart into the component it names and the method on it; a reference
+          that is not "<component>.<method>", or one naming a component ctx.componentMap does not
+          hold, contributes no edge and the walk moves to the next reference
+          (narrative-target-references is what reports either).
+        type: local
+      - stepNumber: 19
+        label: declaredCallApply
+        description: >-
+          Reach the named component (the shared reach-a-component behavior above) and, if
+          reach.reachesMethod(component, method) is false, reach it as a method (add
+          methodKey(component, method) to reachedMethods and push {compId, methodName} onto the
+          queue, with its counterparts). This is also the declared-call loop's last body step.
+        type: local
+      - stepNumber: 20
+        label: bfsContinue
+        description: Continue to the next queued entry.
+        type: jump
+        toStep: 8
+      - stepNumber: 21
+        description: 'The queue is empty: return the walk''s reach.'
+        type: return
+        outcome: the accumulated NarrativeReach (reachedComponents, reachedMethods)
+  - name: stepEdges
+    sourcePath: src/core/rules/narrative-graph-projector.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Only call, register and dispatch narrative steps carry reachability edges; branch on the
+          step's type — any other type contributes nothing.
+        type: switch
+        'on': the narrative step's type
+        cases:
+          - value: call
+            step: 2
+          - value: register
+            step: 4
+          - value: dispatch
+            step: 6
+        defaultStep: 8
+      - stepNumber: 2
+        label: callEdge
+        description: >-
+          Call step: when it also declares targetComponent and targetMethod, contribute one edge
+          naming targetComponent and targetMethod; otherwise this step contributes no edge.
+        type: local
+      - stepNumber: 3
+        description: Return the call step's edge
+        type: return
+        outcome: one edge to targetComponent.targetMethod, or none
+      - stepNumber: 4
+        label: registerEdge
+        description: >-
+          Register step: only when followRegisterEdges is true and the step also declares
+          targetComponent and targetMethod, contribute one edge naming targetComponent and
+          targetMethod exactly as a call step does — the callback is reached wherever its
+          registering narrative is, but the edge is skipped entirely when the option is off.
+        type: local
+      - stepNumber: 5
+        description: Return the register step's edge
+        type: return
+        outcome: one edge to targetComponent.targetMethod, or none when the option is off
+      - stepNumber: 6
+        label: dispatchEdge
+        description: >-
+          Dispatch step: when it declares targetComponent, contribute an edge naming targetComponent
+          (the routed Portal) and no method, then look up its dispatch table: for a named
+          capability, the ONE binding whose capability equals the step's; for the capability "*",
+          EVERY binding of the table. For each such binding whose bound component is in
+          ctx.componentMap, contribute an edge naming that bound component and its bound method
+          (none when the table has no matching binding).
+        type: local
+      - stepNumber: 7
+        description: Return the dispatch step's edges
+        type: return
+        outcome: >-
+          the routed Portal's edge, plus the bound server's edge for the one binding a named
+          capability names, or for every binding of the table when the capability is "*"
+      - stepNumber: 8
+        description: Any other step type carries no reachability edge
+        type: return
+        outcome: no edges
+lint:
+  allow: []
+status: complete
+createdAt: '2026-09-14T23:13:09.851Z'
+updatedAt: '2026-12-14T22:23:21.459Z'

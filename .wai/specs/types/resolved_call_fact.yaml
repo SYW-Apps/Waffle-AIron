@@ -85,7 +85,22 @@ fields:
       by a value the checker cannot name. Its landings name the port alone, never what will answer
       it
     optional: true
+  - name: line
+    type: int
+    description: >-
+      The 1-based line the call's invoked name starts on, the point call_site_fact.line takes: the
+      property name of a member call, the identifier of a bare one, and the start of the call
+      expression for any other callee. With the file and the name it finds the resolved calls a call
+      site stands for. Absent on a reference, which is no call
+    optional: true
+  - name: foreign
+    type: list<ForeignCallTargetFact>
+    description: >-
+      Every place the call lands in another project's code (its source or its build output): what a
+      call into a member's or a sibling external's library is, whatever the receiver's spelling.
+      Absent when there is none, as for a library whose types do not resolve
+    optional: true
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-10-07T18:28:29.773Z'
-updatedAt: '2026-10-27T17:52:18.924Z'
+updatedAt: '2026-12-31T17:54:20.944Z'

@@ -1,0 +1,538 @@
+id: project_clone_orchestrator_impl
+name: Project Clone Orchestrator Implementation
+description: >-
+  src/core/clone.ts — the clone workflow: prepare the plan from the source, then (unless dryRun)
+  export, stage, leave project members out, copy non-contained parts in, rewrite the staged copy,
+  commit.
+contract: iproject_clone_orchestrator
+sourcePath: src/core/clone.ts
+methods:
+  - name: copyInto
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Prepare the plan from the source alone; every refusal before staging (no project or no L0,
+          a root of the copy whose destination holds authored design, a tree the export would
+          refuse, an id, a part or a location the plan cannot take) raises here with nothing written
+          in the source or the destination
+        type: call
+        targetComponent: project_clone_orchestrator
+        targetMethod: prepare
+      - stepNumber: 2
+        description: Asked only for the plan?
+        type: branch
+        condition: request.dryRun is true
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer the plan, marked dryRun, with no roots carried and no approval record left out:
+          nothing was exported, staged or written in the source or the destination
+        type: return
+        outcome: dry run
+      - stepNumber: 4
+        description: >-
+          Export the source tree without derived outputs (generated/, docs/) or machine-local state,
+          its contained parts included; the export's own refusals repeat what prepare already
+          refused
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: exportSpecTree
+      - stepNumber: 5
+        description: >-
+          Everything from the stage through the commit is undone on failure: the staged copy is
+          discarded and a destination folder the clone created is removed
+        type: try
+        endStep: 16
+        catches:
+          - error: any failure from the stage through the commit
+            step: 19
+      - stepNumber: 6
+        description: >-
+          Stage the archive inside the destination (resolved to an absolute folder) with
+          dropApprovals set and without replaceExisting, so no lock is carried in and a root whose
+          destination holds authored design refuses the clone (prepare refused it first, read-only);
+          the stage cleans up its own staging directory when it fails, and creating that directory
+          may create the destination folder
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: stageSpecTree
+      - stepNumber: 7
+        description: >-
+          Take out of the staged tree's roots, parts and approvalsDropped every root of
+          plan.leftOutRoots and every root nested beneath one (a contained part inside a left-out
+          project member included), so the commit moves none of them; their staged files go with the
+          staging directory
+        type: local
+      - stepNumber: 8
+        description: For each non-contained part the plan brings in
+        type: loop
+        loopKind: forEach
+        over: plan.copiedParts
+        endStep: 9
+      - stepNumber: 9
+        description: >-
+          Copy its .wai from the folder the source's scan read it from into the staged copy at
+          `<alias>` with the export's file selection, without its lock or parent pin, adding it to
+          the staged roots and parts; refused when the destination's `<alias>` folder holds authored
+          design; the source folder is only read
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: addStagedPart
+      - stepNumber: 10
+        description: >-
+          Bind the staging directory as the project root for the reads and writes that follow (the
+          root binding a hosted request runs under), so the spec repository and the configuration
+          read and write the staged copy and never the source
+        type: local
+      - stepNumber: 11
+        description: >-
+          Apply the plan to the staged copy; it answers the staged copy's specs as they were copied,
+          before any spec changed: the source side of the origin record, exactly what the clone
+          copied
+        type: call
+        targetComponent: project_clone_orchestrator
+        targetMethod: rewriteStaged
+      - stepNumber: 12
+        description: >-
+          Read the staged copy's own specs as the clone wrote them, by approval key: the start side
+          of the origin record. A copied-in part keeps its `members/<alias>/` key, so both sides key
+          each spec alike
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 13
+        description: >-
+          Write the clone's origin record into the staged .wai, replacing any the source carried:
+          the source's location — `hosted:<request.hostedRecords.sourceId>` for a hosted clone, else
+          the source root relative to the destination (absolute only when no relative form exists) —
+          every source spec with its kind, id and source digest and, when the clone kept it, its
+          start digest, and the plan's implementationsToReview. It commits with the rest of the
+          staged copy
+        type: call
+        targetComponent: origin_store
+        targetMethod: write
+      - stepNumber: 14
+        description: >-
+          Remove the tree write-lock files the rewrite left in the staged copy (`.spec-write.lock*`
+          in each staged .wai): machine-local state, which no archive carries and the clone must not
+          carry either
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 15
+        description: 'Restore the source binding: the staged copy is complete'
+        type: local
+      - stepNumber: 16
+        description: >-
+          Swap the staged copy (the project and every part it carries) into the destination, all or
+          nothing within the process: a failed move is undone by the commit and then raised here
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: commitStagedSpecTree
+      - stepNumber: 17
+        description: >-
+          Assemble the report: the destination, the plan applied, the roots carried, the roots whose
+          lock was left out, the backup path the commit's import result names when it set an
+          unauthored tree aside, and the staging directory when the commit could not remove it
+        type: local
+      - stepNumber: 18
+        description: Return the report; the caller validates the destination for the clone's findings
+        type: return
+        outcome: cloned
+      - stepNumber: 19
+        label: discard
+        description: >-
+          Restore the source binding and discard the staged copy when the stage produced one, best
+          effort: the discard never raises and answers whether the staging directory is gone (a
+          failed stage already removed its own)
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: discardStagedSpecTree
+      - stepNumber: 20
+        description: Did the clone create the destination folder (it did not exist before)?
+        type: branch
+        condition: plan.createsDestination is true
+        onTrueStep: 21
+        onFalseStep: 24
+      - stepNumber: 21
+        description: >-
+          Remove the destination folder the clone created, best effort: a failure is caught here and
+          never replaces the original failure
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 23
+      - stepNumber: 22
+        description: >-
+          Removed: the destination is absent again, and with it everything an earlier cleanup left
+          inside it (a staging directory, a committed root the commit could not undo), so none of
+          that is named any more
+        type: jump
+        toStep: 24
+      - stepNumber: 23
+        label: destinationLeft
+        description: >-
+          Not removed: note the destination folder as left behind; the earlier leftovers inside it
+          stay named
+        type: local
+      - stepNumber: 24
+        label: reraise
+        description: >-
+          Re-raise the original failure, never a cleanup failure (a CommitFailure's cause when the
+          commit failed), naming only what remains, read as data: the CommitFailure's leftovers list
+          and a staging directory the discard could not remove, each dropped when it lies inside a
+          created destination folder that was removed; plus the destination folder itself when the
+          clone created it and could not remove it. With nothing named, the destination is as it was
+        type: throw
+        error: the original failure
+  - name: prepare
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the source's configuration, for its effective id (project_config.effectiveId), its
+          project type, paths and the declarations the plan rewrites
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Read the source's L0 system spec
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 3
+        description: 'Is there no project to clone: no configuration, no effective id, or no L0?'
+        type: branch
+        condition: load returned null, effectiveId answered none, or loadSystemSpec returned null
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse: nothing here to clone (with no L0, exactly as exportSpecTree refuses: no spec tree
+          to export)
+        type: throw
+        error: 'no-project: the bound root holds no project with an id and an L0 to clone from'
+      - stepNumber: 5
+        description: Resolve the destination to an absolute folder, take the source root and the clone's time
+        type: local
+      - stepNumber: 6
+        description: >-
+          Do the destination folder and its parent folder exist? Recorded as
+          source.destinationExists (a failed clone removes a folder it created and nothing else) and
+          source.destinationParentExists (the plan refuses a missing parent, so --report refuses it
+          too); reads only
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 7
+        description: >-
+          Resolve native real paths, read-only: the source root's, and the destination's nearest
+          existing ancestor's with the remaining segments appended as given (source.realRoot,
+          source.realDestination) — links resolved, case and 8.3 short names canonical — for the
+          plan's exact destination-in-source check (another name for the same volume is a stated
+          limit)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: realPathNative
+      - stepNumber: 8
+        description: >-
+          Inspect the source's chained roots: its roots are the contained project members the clone
+          leaves out, its parts the contained parts it carries, its skipped mounts what the export
+          would refuse
+        type: call
+        targetComponent: spec_loader
+        targetMethod: inspectChainedRoots
+      - stepNumber: 9
+        description: For each inspected root
+        type: loop
+        loopKind: forEach
+        over: inspection.roots
+        endStep: 10
+      - stepNumber: 10
+        description: >-
+          Does it hold a .wai? One that does not is a root the export would count as skipped
+          (no-spec-tree)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 11
+        description: >-
+          Read the bound root's scanned parts, each with its storage, the folder it was read from
+          and its availability
+        type: call
+        targetComponent: spec_loader
+        targetMethod: listProjectRoots
+      - stepNumber: 12
+        description: For each part the copy carries (contained, or path and git ones it brings in)
+        type: loop
+        loopKind: forEach
+        over: the bound root's parts
+        endStep: 15
+      - stepNumber: 13
+        description: >-
+          Does its folder hold a .wai? A non-contained part whose folder holds none is one the copy
+          would refuse (partsWithoutTree)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 14
+        description: Bind the configuration to the part's folder, a read only
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 15
+        description: >-
+          Read the part's specs folder: its own configuration's paths.specsDir resolved against the
+          part's folder, else its .wai/specs (partSpecsDirs) — the one location a part's
+          configuration holds that the scan reads
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: specsDir
+      - stepNumber: 16
+        description: >-
+          For each root the stage will judge or the commit restore — '.', every inspected root and
+          contained part, and each non-contained part's `<alias>` — read-only
+        type: loop
+        loopKind: forEach
+        over: the roots of the copy
+        endStep: 17
+      - stepNumber: 17
+        description: Does that root's destination hold authored design?
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: hasAuthoredSpecs
+      - stepNumber: 18
+        description: Is any root of the copy occupied by a design?
+        type: branch
+        condition: the destination of any root of the copy holds authored design
+        onTrueStep: 19
+        onFalseStep: 20
+      - stepNumber: 19
+        description: >-
+          Refuse, naming each such root, so --report refuses exactly what the stage would: a clone
+          never replaces a design
+        type: throw
+        error: the destination already holds an authored spec tree at these roots
+      - stepNumber: 20
+        description: >-
+          Read the source's L1s and keep the project's own (its parts' included), for their
+          designDepth and profile
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 21
+        description: >-
+          Load the project's extensions, for each loaded profile's rules.designDepth — the defaults
+          the effective depth falls back to
+        type: call
+        targetComponent: extension_orchestrator
+        targetMethod: loadProjectExtensions
+      - stepNumber: 22
+        description: >-
+          Read the source's implementations and keep the ids the project owns (its parts' included),
+          leaving out those qualified into a member or an external, each with the catalogue entry
+          ids its reaches name, read by external_reach.read so the version is left off as every
+          other reader of a reach leaves it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 23
+        description: >-
+          Read the project's catalogue at the source root and keep the ids of its entries of kind
+          library; a part has no catalogue of its own, so its implementations' reaches resolve here
+          too. A catalogue folder the configuration names and that does not exist is read as the
+          catalogue answers it, never refused here: the plan only lists, and validate reports the
+          folder
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: read
+      - stepNumber: 24
+        description: >-
+          Digest the source tree's content into its StateId, the state clonedFrom records — the same
+          digest the export stamps on its archive
+        type: call
+        targetComponent: state_hash
+        targetMethod: compute
+        assertsGuarantees:
+          - idempotent
+      - stepNumber: 25
+        description: >-
+          Derive the plan from the request, the source facts (its id, that state, the roots and
+          their native real paths, whether the destination and its parent folder exist, the time),
+          the configuration, the inspection, the roots without a .wai, the parts, those without a
+          .wai and their specs folders, the L1s, the profile depths, the implementation ids, their
+          reaches, the catalogue's libraries and the L0's targetLanguage (read at step 2); whatever
+          the plan cannot take — a blank language or one asked with keepLinkage, a missing
+          destination parent or a destination in the source included — raises here, before anything
+          is written
+        type: call
+        targetComponent: clone_plan_orchestrator
+        targetMethod: derive
+      - stepNumber: 26
+        description: Return the plan
+        type: return
+        outcome: the plan
+  - name: rewriteStaged
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Make the staged project.yaml the clone's in one write: its id, clonedFrom, the designDepth
+          the plan decided, the emptied debt register when linkage goes, and the rewritten locations
+          — a left-out project member now referenced, each copied part now contained at `<alias>`,
+          so every part the clone carries lies inside the staged copy. The other relocated locations
+          are written for the destination; while the staging directory (one level below it) is bound
+          they resolve one folder off, and nothing below reads or writes through them: the loads
+          read the staged .wai and the staged contained parts only, and every spec keyed under a
+          member's or an external's alias — all a relocated location could lead the scan to — is
+          skipped
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: recordClone
+      - stepNumber: 2
+        description: For each part copied in
+        type: loop
+        loopKind: forEach
+        over: plan.copiedParts
+        endStep: 4
+      - stepNumber: 3
+        description: Bind the configuration to the copied part's folder (`<alias>` inside the staged copy)
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 4
+        description: >-
+          Remove its partOf (setPartOf with none): the part is contained now, and a contained part
+          declaring partOf is MEMBER_KIND_MISMATCH
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: setPartOf
+      - stepNumber: 5
+        description: >-
+          Read the staged copy's own specs as they were copied, each by its approval key with its
+          kind, id and design digest: the configuration is the clone's now, so a copied-in part is
+          found at `<alias>` and keyed `members/<alias>/` as the source keys it, and no spec has
+          been deleted or rewritten yet
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 6
+        description: >-
+          For each implementation the plan leaves out — only the bound root's own keys, never an id
+          qualified with a member's or an external's alias
+        type: loop
+        loopKind: forEach
+        over: plan.droppedImplementations
+        endStep: 7
+      - stepNumber: 7
+        description: Note it for deletion from the staged copy, its narratives with it
+        type: local
+      - stepNumber: 8
+        description: Does the plan change the language?
+        type: branch
+        condition: plan.language is set
+        onTrueStep: 9
+        onFalseStep: 11
+      - stepNumber: 9
+        description: Read the staged L0
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 10
+        description: >-
+          Write it back with targetLanguage set to plan.language, everything else as it was: briefs,
+          the type mapping, reserved words and the method names code spells now follow the new
+          language
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSystemSpec
+      - stepNumber: 11
+        description: Is there nothing else to rewrite?
+        type: branch
+        condition: >-
+          plan.dropLinkage is false, plan.subsystemDepths is empty and
+          plan.subsystemLanguagesCleared is empty
+        onTrueStep: 20
+        onFalseStep: 12
+      - stepNumber: 12
+        description: Read the staged subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 13
+        description: Read the staged components
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 14
+        description: Read the staged contracts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 15
+        description: >-
+          Read the staged implementations; the ones noted for deletion are still read here (nothing
+          is deleted before step 20) and skipped below
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 16
+        description: Read the staged types
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 17
+        description: >-
+          For each spec just read that is keyed as the bound root's own, whose file lies inside the
+          staging directory and that is not noted for deletion — a spec whose id is qualified with a
+          member's or an external's alias is skipped, read or not, so no write can reach a folder
+          outside the staged copy and no relocated path is ever resolved for a write
+        type: loop
+        loopKind: forEach
+        over: the bound root's own specs of the staged copy
+        endStep: 19
+      - stepNumber: 18
+        description: >-
+          Compute its clone form: a subsystem plan.subsystemDepths names gets that designDepth (the
+          shallower of its source depth and interfaces); a subsystem plan.subsystemLanguagesCleared
+          names loses its targetLanguage; when the plan drops linkage, the spec without its code
+          linkage and its allows' evidence (subsystem_spec, component_spec, interface_spec,
+          implementation_spec or type_spec .withoutLinkage, each reading lint_allow.withoutLinkage),
+          and without every lint allow whose code plan.droppedAllowCodes names; its status kept
+        type: local
+      - stepNumber: 19
+        description: >-
+          Note its clone form for writing back when it differs; a part's spec lands in its staged
+          part folder
+        type: local
+      - stepNumber: 20
+        label: apply
+        description: >-
+          Apply every noted delete and write in one in-place rewrite of the staged copy, under one
+          scan of the tree instead of one per spec: each spec is one the staged index holds, written
+          where it stands
+        type: call
+        targetComponent: spec_loader
+        targetMethod: rewriteInPlace
+      - stepNumber: 21
+        label: done
+        description: 'Done: the staged copy is the clone; answer the specs as copied'
+        type: return
+        outcome: rewritten
+lint:
+  allow:
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: prepare
+      while:
+        steps: 26
+      reason: >-
+        prepare gathers the inputs of one pure plan and hands them to derive in one call (step 25):
+        its steps are those reads with the refusals and loops that guard them (configuration, L0,
+        destination, real paths, roots, parts, authored roots, L1s, profiles, implementations,
+        catalogue, state digest); a second method would only move part of the list, not shorten it
+      evidence:
+        - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
+status: complete
+createdAt: '2026-12-12T01:15:17.767Z'
+updatedAt: '2026-12-14T07:13:24.757Z'

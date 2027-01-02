@@ -1,7 +1,7 @@
 import { ensureInstanceIdentity, getInstanceIdentity } from './instance.js';
 import { createUnit, getOrganizationUnit, listProjectPlacements, placeProject } from './organization.js';
 import { listProjectRecords } from './projects.js';
-import { writeVersion } from './upgrade.js';
+import { writeVersion } from './instance-version-store.js';
 import { WAIRON_MAJOR } from '../config/defaults.js';
 import type { HostConfig, PrincipalSubject } from './types.js';
 

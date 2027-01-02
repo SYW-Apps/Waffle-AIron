@@ -1,0 +1,16 @@
+id: share_access_repository
+name: Share Access Repository
+description: >-
+  Facade over the owned share-access store and index for the per-link access log. Pure 1:1
+  forwarding — the append write to the store, the per-link listing read to the index; consumers use
+  this facade only, never the inner blocks.
+subsystem: sdd_host
+group: host_sharing
+componentType: Repository
+owns:
+  - share_access_store
+  - share_access_index
+dependsOn: []
+status: complete
+createdAt: '2026-07-17T22:09:35.252Z'
+updatedAt: '2026-12-23T20:53:51.373Z'

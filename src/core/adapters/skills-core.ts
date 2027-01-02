@@ -4,4 +4,4 @@
 // Identity re-exports of the core portals: the packs whose skills extend the
 // built-ins, and the configuration naming the enabled targets.
 // ---------------------------------------------------------------------------
-export { loadProjectExtensions, loadProjectConfig } from '../index.js';
+export { loadProjectExtensions, loadProjectConfig, practiceSelection } from '../index.js';

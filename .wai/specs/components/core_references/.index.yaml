@@ -1,0 +1,17 @@
+kind: group
+id: core_references
+name: Cross-project references and inputs
+description: >-
+  How a project reaches other projects: export tables, the one reference resolver, the pinned build
+  inputs, surface snapshots, external producers and a part's parent context.
+holds: components
+intent: >-
+  Reading another project's names always goes through exports, pins and snapshots under one
+  resolver; keeping those together keeps every cross-project read answering the same way.
+responsibility: >-
+  Resolving names across project boundaries: export tables and their resolver, the reference reader
+  and resolver, the inputs lock and pinned snapshots, stored surface snapshots, producers of
+  externals, and a part's view of its parent.
+subsystem: sdd_core
+createdAt: '2026-12-22T01:36:20.770Z'
+updatedAt: '2026-12-22T01:36:21.168Z'

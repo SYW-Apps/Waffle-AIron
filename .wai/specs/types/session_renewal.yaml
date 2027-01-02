@@ -1,0 +1,25 @@
+kind: value-object
+id: session_renewal
+name: SessionRenewal
+description: >-
+  What one successful renewal with the identity provider changes on an SSO browser session: when the
+  provider must vouch next, the refresh token to hold (a rotated one replaces the old), and the
+  subject as the provider now describes it (display name and email refreshed).
+subsystem: sdd_host
+fields:
+  - name: renewAt
+    type: string
+    description: ISO-8601 time by which the provider must vouch again
+    optional: false
+  - name: providerRefreshToken
+    type: string?
+    description: The refresh token to hold from now on; none keeps the one held
+    optional: false
+  - name: subject
+    type: PrincipalSubject
+    description: The session's subject with its display name and email as the provider now states them
+    optional: false
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-11-29T23:34:35.786Z'
+updatedAt: '2026-11-29T23:34:36.394Z'

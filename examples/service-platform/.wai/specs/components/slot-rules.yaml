@@ -1,0 +1,9 @@
+schemaVersion: 1.0.0
+id: slot-rules
+name: Slot Rules
+description: Picks the pickup slot for a dispatch day at a given instant; takes the instant as a parameter, so it reads no clock.
+subsystem: dispatch
+componentType: Orchestrator
+dependencyClass: pure
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

@@ -1,0 +1,22 @@
+kind: value-object
+id: relay_rest
+name: RelayRest
+description: >-
+  How a relayed session goes on after one connection: what to do next, with the journal as it stands
+  then.
+status: complete
+subsystem: sdd_mcp
+fields:
+  - name: next
+    type: relay_next
+    description: What to do next
+    optional: false
+  - name: journal
+    type: relay_journal
+    description: The journal, the requests in flight answered
+    optional: false
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayRest
+createdAt: '2027-01-01T13:54:43.020Z'
+updatedAt: '2027-01-01T13:54:43.476Z'

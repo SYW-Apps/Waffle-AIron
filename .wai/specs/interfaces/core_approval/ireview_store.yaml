@@ -1,0 +1,119 @@
+id: ireview_store
+name: Review Store Interface
+description: >-
+  Read and write the checkout's latest reviews, its review series and the dev server's announced
+  address.
+component: review_store
+methods:
+  - name: save
+    description: >-
+      Write one review as the latest of its kind: .wai/.local/reviews/human.yaml for a human
+      approval, agent.yaml for an agent review, replacing the one before it (only the latest can
+      still match the design as it stands). Creates the folder, and the .wai/.gitignore line that
+      keeps .local/ out of git, when absent.
+    signature: 'save(review: DesignReview): void'
+    returns: void
+    params:
+      - name: review
+        type: DesignReview
+        description: The review to keep
+    effect: write
+    previousNames:
+      - ireview_store.saveReview
+  - name: latest
+    description: >-
+      The latest review of one kind, or none (absent, unreadable or unparsable). Any other file in
+      the folder, such as a review request an earlier dev build wrote, is never read.
+    signature: 'latest(by: ApprovalApprover): DesignReview?'
+    returns: DesignReview?
+    params:
+      - name: by
+        type: ApprovalApprover
+        description: human or agent
+    effect: read
+    previousNames:
+      - ireview_store.latestReview
+  - name: announceDevServer
+    description: >-
+      Record the URL of the dev server now serving this project (.wai/.local/dev-server.json, with
+      its process id).
+    signature: 'announceDevServer(url: string, pid: int): void'
+    returns: void
+    params:
+      - name: url
+        type: string
+        description: The dev page's URL
+      - name: pid
+        type: int
+        description: The dev server's process id
+    effect: write
+  - name: withdrawDevServer
+    description: Remove the announcement, when it is this process's.
+    signature: 'withdrawDevServer(pid: int): void'
+    returns: void
+    params:
+      - name: pid
+        type: int
+        description: The process id that announced it
+    effect: write
+  - name: devServer
+    description: >-
+      The announced dev server's URL when its process is still alive, else none (a stale
+      announcement from a crashed server is ignored).
+    signature: 'devServer(): string?'
+    returns: string?
+    params: []
+    effect: read
+  - name: swap
+    description: >-
+      Replace the latest agent review with this one only while the stored agent review is still the
+      one it replaces: the same approval identity (stateId) and the same recorded time (at) as
+      expected. Answers true when it wrote; false, writing nothing, when the stored one is absent or
+      another (a newer review replaced it). The check reads agent.yaml immediately before the write,
+      in the same call, so a review recorded between the caller's read and its write is never
+      overwritten by a ruling meant for the older one. Two races remain, both known limits. First,
+      it does not lock the file across processes: a review written in the instant between this
+      call's read and its write is overwritten, and the next read of the review shows which one
+      holds. Second, only an agent review is swapped, and recordAgentReview's own save stays the
+      unconditional save: a ruling saved after recordAgentReview read the previous review and before
+      it saved is not carried into the new review, so when the new review repeats that finding
+      unchanged it reads open there again, and blocks when it is at or above the review gate (it
+      fails closed: it blocks until it is ignored once more).
+    signature: 'swap(review: DesignReview, stateId: string, at: string): bool'
+    returns: bool
+    params:
+      - name: review
+        type: DesignReview
+        description: The agent review to keep (its rulings changed)
+      - name: stateId
+        type: string
+        description: The approval identity the stored agent review must name
+      - name: at
+        type: string
+        description: The recorded time the stored agent review must have
+    effect: write
+  - name: series
+    description: >-
+      The review series as kept (.wai/.local/reviews/series.yaml), or none (absent, unreadable or
+      unparsable: a series read as none starts again at round 1, failing toward more review, never
+      less).
+    signature: 'series(): ReviewSeries?'
+    returns: ReviewSeries?
+    params: []
+    effect: read
+  - name: saveSeries
+    description: >-
+      Write the review series, replacing the one kept (.wai/.local/reviews/series.yaml). Creates the
+      folder, and the .wai/.gitignore line that keeps .local/ out of git, when absent. Like save, it
+      does not lock the file across processes: two rounds recorded at the same instant keep the one
+      written last.
+    signature: 'saveSeries(series: ReviewSeries): void'
+    returns: void
+    params:
+      - name: series
+        type: ReviewSeries
+        description: The series to keep
+    effect: write
+status: complete
+createdAt: '2026-11-07T02:36:54.020Z'
+updatedAt: '2026-12-21T21:19:26.039Z'

@@ -1,0 +1,60 @@
+kind: value-object
+id: stage_version
+name: StageVersion
+description: >-
+  The record of one released version in a git-less project's stage store
+  (.wai/stages/<stage>/<number>.yaml, beside its design archive <number>.waitree): which version,
+  what it releases, where it came from, who promoted it and when, the override reason when one was
+  given, and the surface snapshot it releases at project audience with that snapshot's content
+  digest. A version promoted up keeps its number; each stage folder keeps its own copy of the
+  record.
+subsystem: sdd_core
+fields:
+  - name: number
+    type: int
+    description: >-
+      The version's number, per project: one more than the highest number any stage folder holds
+      when dev is promoted; kept as the version moves up
+    optional: false
+  - name: stage
+    type: string
+    description: The stage this copy of the record belongs to
+    optional: false
+  - name: key
+    type: ReleaseKey
+    description: What the version releases
+    optional: false
+  - name: from
+    type: string
+    description: The stage it was promoted from (dev for a new version)
+    optional: false
+  - name: promotedAt
+    type: datetime
+    description: When it was promoted into this stage
+    optional: false
+  - name: promotedBy
+    type: string
+    description: >-
+      Who promoted it: the local approver identity (git author, else user@host), or the agent's
+      label with lockedVia-like provenance in via
+    optional: false
+  - name: via
+    type: string
+    description: The agent that ran the promotion (sdd_promote_stage passes it), absent for a human's
+    optional: true
+  - name: overrideReason
+    type: string
+    description: The reason given to promote past an incompatible consumer, kept with the promotion
+    optional: true
+  - name: surface
+    type: SurfaceSnapshot
+    description: 'The version''s surface snapshot at project audience: the producer''s whole export table'
+    optional: false
+  - name: surfaceDigest
+    type: string
+    description: The content digest of that snapshot
+    optional: false
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:32:04.476Z'
+updatedAt: '2026-12-18T10:32:05.146Z'

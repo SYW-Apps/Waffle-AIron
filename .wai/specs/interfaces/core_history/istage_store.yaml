@@ -1,0 +1,127 @@
+id: istage_store
+name: Stage Store Interface
+description: >-
+  Read and write the stage records and versions in the bound project's stage folder: .wai/stages/ of
+  the bound project (locally, and on the local development server, which places nothing), or, on a
+  hosting server, the stage folder the binding's stage placement answers for the bound root (its
+  record's, outside its tree). The placement is the hosting server's, carried by every binding in
+  its process, so a root bound under another is placed by its own record, never by the outer one;
+  where the placement answers no folder for the bound root, a read or write refuses, naming the
+  root, and never falls back to <root>/.wai/stages/. Every `.wai/stages/` below names that folder.
+component: stage_store
+methods:
+  - name: record
+    description: >-
+      The stage's record (.wai/stages/<stage>.yaml), or none while the stage has never held a
+      version. A record that exists but does not parse fails closed, naming the file: a stage that
+      cannot be read is never read as empty.
+    signature: 'record(stage: string): StageRecord?'
+    returns: StageRecord?
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+    guarantees:
+      - idempotent
+    effect: read
+  - name: writeRecord
+    description: >-
+      Write the stage's record, replacing the one before, through a temporary sibling renamed into
+      place.
+    signature: 'writeRecord(record: StageRecord): void'
+    returns: void
+    params:
+      - name: record
+        type: StageRecord
+        description: The record; its stage names the file
+    effect: write
+  - name: versions
+    description: >-
+      The records of every version the stage's folder holds, by number ascending; empty when it has
+      none. Read for any folder under .wai/stages/, a stage the ladder no longer names included.
+    signature: 'versions(stage: string): list<StageVersion>'
+    returns: list<StageVersion>
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+    guarantees:
+      - idempotent
+    effect: read
+  - name: archive
+    description: >-
+      The design archive of one version of the stage's folder, or none when the folder has no such
+      version.
+    signature: 'archive(stage: string, number: int): bytes?'
+    returns: bytes?
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+      - name: number
+        type: int
+        description: The version's number
+    guarantees:
+      - idempotent
+    effect: read
+  - name: writeVersion
+    description: >-
+      Add one version to its stage's folder: the archive first, then its record, each through a
+      temporary sibling renamed into place, so a version whose record is readable always has its
+      archive; then raise .wai/stages/numbers.yaml to its number when it is at least the highest
+      number given (the version's own folder already counts it).
+    signature: 'writeVersion(version: StageVersion, archive: bytes): void'
+    returns: void
+    params:
+      - name: version
+        type: StageVersion
+        description: The version's record; its stage and number name the files
+      - name: archive
+        type: bytes
+        description: Its design archive
+    effect: lifecycle
+  - name: removeVersion
+    description: >-
+      Remove one version from the stage's folder: its record first, then its archive; a version
+      already gone is no failure.
+    signature: 'removeVersion(stage: string, number: int): void'
+    returns: void
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+      - name: number
+        type: int
+        description: The version's number
+    guarantees:
+      - idempotent
+    effect: lifecycle
+  - name: lastNumber
+    description: >-
+      The highest version number this project ever gave (.wai/stages/numbers.yaml, else the highest
+      any folder under .wai/stages/ holds, else 0): version numbers are per project and never given
+      twice, so a pruned number never names another design, and a new version takes one more.
+    signature: 'lastNumber(): int'
+    returns: int
+    params: []
+    guarantees:
+      - idempotent
+    effect: read
+  - name: removeRecord
+    description: >-
+      Remove the stage's record (.wai/stages/<stage>.yaml), so the stage holds no version again; a
+      record already gone is no failure. Only a failed family promotion takes it, putting back a
+      stage that held nothing before the promotion moved it; the versions in the stage's folder
+      stay.
+    signature: 'removeRecord(stage: string): void'
+    returns: void
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+    guarantees:
+      - idempotent
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-18T10:35:15.051Z'
+updatedAt: '2026-12-19T13:08:43.448Z'

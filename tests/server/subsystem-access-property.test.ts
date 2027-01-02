@@ -102,7 +102,7 @@ function rng(seed: number): () => number {
   };
 }
 
-const CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create'] as const;
+const CAPS = ['project:read', 'project:create', 'project:write', 'project:admin', 'approval:decide', 'share:create', 'stage:promote'] as const;
 const VALUES: PermissionValue[] = ['yes', 'approval', 'no', 'inherit'];
 const actor = { userId: 'seed', kind: 'human' as const, issuer: 'local' };
 

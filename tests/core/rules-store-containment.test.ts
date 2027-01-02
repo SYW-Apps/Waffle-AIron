@@ -122,21 +122,23 @@ describe('INDEX_DOES_IO — an Index keeps a lookup in memory and does no IO', (
       const res = validateProject();
       const found = byCode(res, 'INDEX_DOES_IO');
       expect(found).toHaveLength(1);
-      expect(found[0].severity).toBe('warning');
+      expect(found[0].severity).toBe('error');
       expect(found[0].message).toContain('slot-index');
+      expect(found[0].message).toMatch(/keyed lookup becomes a read method on the Store/);
+      expect(found[0].message).toMatch(/computed read becomes a Query of the Repository/);
       expect(found[0].message).toContain('slot-adapter');
       expect(byCode(res, 'ARCHITECTURE_VIOLATION_INDEX_DEP')).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
 
-  it('is silenced by a lint.allow naming the Adapter as its site, and by no other', () => {
+  it('is an error in 7.0: a lint.allow naming the Adapter does not silence it, and is itself reported', () => {
     const proj = createTempProject();
     indexOverAdapter(proj, '\nlint:\n  allow:\n    - code: INDEX_DOES_IO\n      at: slot-adapter\n      reason: reads through the adapter until 7.0');
     proj.activate();
     try {
       const res = validateProject();
-      expect(byCode(res, 'INDEX_DOES_IO')).toHaveLength(0);
-      expect(byCode(res, 'UNUSED_LINT_ALLOW')).toHaveLength(0);
+      expect(byCode(res, 'INDEX_DOES_IO')).toHaveLength(1);
+      expect(byCode(res, 'UNUSED_LINT_ALLOW')).toHaveLength(1);
     } finally { proj.cleanup(); }
   });
 

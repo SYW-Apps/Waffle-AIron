@@ -2,7 +2,8 @@
  * Pattern-ownership fixtures, for the four rules that judge it:
  * doctrine/pattern-membership.ts (who may own and what a claim must name),
  * pattern-containment.ts (what each pattern must contain), unowned-blocks.ts
- * (the data blocks no pattern owns) and member-visibility.ts.
+ * (the data blocks no pattern owns), registry-shape.ts (what a Registry may
+ * be) and member-visibility.ts.
  *
  * Documented intents pinned here:
  *  - EMPTY_PATTERN (error): a pattern must own member blocks.
@@ -12,17 +13,19 @@
  *  - PATTERN_OWNS_PATTERN (error): patterns own only building blocks (a block
  *    owning a pattern is BLOCK_OWNS_MEMBERS, not this code).
  *  - SHARED_OWNED_MEMBER (error): a block has exactly one owner.
- *  - REPOSITORY_CONTAINMENT (error): Repository owns only Store/Registry/
- *    Index/Query/Adapter.
+ *  - REPOSITORY_CONTAINMENT (error): Repository owns only Store/Index/Query/
+ *    Adapter (a Registry member is REGISTRY_WRITE_PATH's one finding).
  *  - FEATURE_COMPONENT_CONTAINMENT (error): exactly one Orchestrator + one or
  *    more Views, nothing else.
  *  - ROUTER_COMPONENT_CONTAINMENT (error, two documented behaviors): must own
  *    a Portal facade AND at least one routed child.
  *  - VISIBILITY_VIOLATION (error): nobody reaches a block privately owned by
  *    ANOTHER pattern; the facade, the owner itself, and siblings are legal.
- *  - REGISTRY_WITHOUT_STORE (warning): a standalone Registry with no Store to
- *    write to is mistyped or orphaned; Repository-owned Registries reach
- *    their Store as a sibling and are exempt (documented).
+ *  - REGISTRY_WRITE_PATH (error): a Registry no Supervisor keeps that
+ *    depends on a Store or that a Repository owns is a write path, retired
+ *    in 7.0 — its methods belong on the Store.
+ *  - REGISTRY_UNSUPERVISED (warning): a standalone Registry no Supervisor
+ *    keeps and with no Store is a mistyped Store or a directory nobody keeps.
  *  - UNOWNED_QUERY (error): a Query computes reads over its own Repository's
  *    Store, so it is always a Repository member.
  */
@@ -36,7 +39,7 @@ const SYSTEM = {
 const PHARMACY_SUB = { id: 'pharmacy', description: 'Medication dispensing and refill management for the clinic.' };
 
 const MEDICATION_STORE = { id: 'medication-store', componentType: 'Store', description: 'Holds the medication inventory records.' };
-const MEDICATION_REGISTRY = { id: 'medication-registry', componentType: 'Registry', description: 'Validated write path for medication inventory records.' };
+const MEDICATION_INDEX = { id: 'medication-code-index', componentType: 'Index', description: 'In-memory lookup of medication inventory records by code.' };
 
 export default [
   // -------------------------------------------------------------------------
@@ -71,10 +74,10 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication store and its write registry.',
-          owns: ['medication-store', 'medication-registry'],
+          owns: ['medication-store', 'medication-code-index'],
         },
         MEDICATION_STORE,
-        MEDICATION_REGISTRY,
+        MEDICATION_INDEX,
       ],
     },
   }),
@@ -162,10 +165,10 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication data blocks.',
-          owns: ['medication-store', 'medication-registry'],
+          owns: ['medication-store', 'medication-code-index'],
         },
         MEDICATION_STORE,
-        MEDICATION_REGISTRY,
+        MEDICATION_INDEX,
       ],
     },
   }),
@@ -314,7 +317,7 @@ export default [
   defineRuleFixture({
     code: 'REPOSITORY_CONTAINMENT',
     expectFire: false,
-    reason: 'The Repository owns exactly the documented member set: Store, Registry, Index, Query, and (optionally) a backend Adapter.',
+    reason: 'The Repository owns exactly the documented member set: Store, Index, Query, and (optionally) a backend Adapter.',
     scenario:
       'The medication repository owns its store, write registry, read index, reorder query, and the backing database adapter — the full documented containment.',
     tree: {
@@ -325,13 +328,39 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication data blocks.',
-          owns: ['medication-store', 'medication-registry', 'medication-lookup-index', 'medication-reorder-query', 'medication-db-adapter'],
+          owns: ['medication-store', 'medication-code-index', 'medication-lookup-index', 'medication-reorder-query', 'medication-db-adapter'],
         },
         MEDICATION_STORE,
-        MEDICATION_REGISTRY,
+        MEDICATION_INDEX,
         { id: 'medication-lookup-index', componentType: 'Index', description: 'Read projection for medication lookups.' },
         { id: 'medication-reorder-query', componentType: 'Query', description: 'Computed read of the medications below their reorder level.' },
         { id: 'medication-db-adapter', componentType: 'Adapter', description: 'Backend adapter to the pharmacy database.' },
+      ],
+    },
+  }),
+
+  defineRuleFixture({
+    code: 'REPOSITORY_CONTAINMENT',
+    severity: 'error',
+    anchoredTo: 'dispensing-repository',
+    expectFire: true,
+    scenario:
+      'The dispensing repository owns, beside its store, the directory of live dispensing robots that the robot supervisor registers each robot in — a directory inside a data facade.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [PHARMACY_SUB],
+      components: [
+        { id: 'dispensing-repository', componentType: 'Repository', description: 'Facade over the dispensing records.', owns: ['dispensing-store', 'robot-handle-registry'] },
+        { id: 'dispensing-store', componentType: 'Store', description: 'Holds the dispensing records.' },
+        { id: 'robot-handle-registry', componentType: 'Registry', description: 'Directory of the live dispensing robots, looked up by id.' },
+        { id: 'robot-supervisor', componentType: 'Supervisor', description: 'Starts and stops the dispensing robots.', dependsOn: ['robot-handle-registry'] },
+      ],
+      interfaces: [
+        { id: 'irobot_handle_registry', component: 'robot-handle-registry', methods: [{ name: 'enroll', description: 'Enroll a live robot handle under its id.', effect: 'lifecycle' }] },
+        { id: 'irobot_supervisor', component: 'robot-supervisor', methods: [{ name: 'startRobot', description: 'Start one dispensing robot.' }] },
+      ],
+      implementations: [
+        { id: 'robot_supervisor_impl', contract: 'irobot_supervisor', methods: [{ name: 'startRobot', narrative: [{ stepNumber: 1, type: 'call', description: 'Enroll the started robot.', targetComponent: 'robot-handle-registry', targetMethod: 'enroll' }] }] },
       ],
     },
   }),
@@ -477,10 +506,10 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication data blocks.',
-          owns: ['medication-store', 'medication-registry'],
+          owns: ['medication-store', 'medication-code-index'],
         },
         MEDICATION_STORE,
-        MEDICATION_REGISTRY,
+        MEDICATION_INDEX,
         {
           id: 'refill-reminder-orchestrator',
           componentType: 'Orchestrator',
@@ -504,10 +533,10 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication data blocks.',
-          owns: ['medication-store', 'medication-registry'],
+          owns: ['medication-store', 'medication-code-index'],
         },
         MEDICATION_STORE,
-        MEDICATION_REGISTRY,
+        MEDICATION_INDEX,
         {
           id: 'refill-reminder-orchestrator',
           componentType: 'Orchestrator',
@@ -522,7 +551,7 @@ export default [
     expectFire: false,
     reason: 'A sibling member of the SAME pattern may reach a co-owned block (documented: the owning pattern and siblings are inside the visibility group).',
     scenario:
-      'Inside the medication repository, the write registry reaches its sibling medication store to persist validated records.',
+      'Inside the medication repository, the code index reads its sibling medication store to project the records it looks up.',
     tree: {
       system: SYSTEM,
       subsystems: [PHARMACY_SUB],
@@ -531,58 +560,24 @@ export default [
           id: 'medication-repository',
           componentType: 'Repository',
           description: 'Facade over the medication data blocks.',
-          owns: ['medication-store', 'medication-registry'],
+          owns: ['medication-store', 'medication-code-index'],
         },
         MEDICATION_STORE,
-        { ...MEDICATION_REGISTRY, dependsOn: ['medication-store'] },
+        { ...MEDICATION_INDEX, dependsOn: ['medication-store'] },
       ],
     },
   }),
 
   // -------------------------------------------------------------------------
-  // REGISTRY_WITHOUT_STORE
+  // REGISTRY_WRITE_PATH
   // -------------------------------------------------------------------------
   defineRuleFixture({
-    code: 'REGISTRY_WITHOUT_STORE',
-    severity: 'warning',
+    code: 'REGISTRY_WRITE_PATH',
+    severity: 'error',
     anchoredTo: 'consent-form-registry',
     expectFire: true,
     scenario:
-      'The consent form registry stands alone with no Store dependency, so its write path leads nowhere the durability machinery can see.',
-    tree: {
-      system: SYSTEM,
-      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
-      components: [
-        { id: 'consent-form-registry', componentType: 'Registry', description: 'Validated write path for patient consent forms.' },
-      ],
-    },
-  }),
-  defineRuleFixture({
-    code: 'REGISTRY_WITHOUT_STORE',
-    expectFire: false,
-    reason: 'The Registry depends on the Store it writes to — the documented write-path wiring.',
-    scenario:
-      'The consent form registry writes validated consent forms into the consent form store it depends on.',
-    tree: {
-      system: SYSTEM,
-      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
-      components: [
-        {
-          id: 'consent-form-registry',
-          componentType: 'Registry',
-          description: 'Validated write path for patient consent forms.',
-          dependsOn: ['consent-form-store'],
-        },
-        { id: 'consent-form-store', componentType: 'Store', description: 'Holds the signed patient consent forms.' },
-      ],
-    },
-  }),
-  defineRuleFixture({
-    code: 'REGISTRY_WITHOUT_STORE',
-    expectFire: false,
-    reason: 'Repository-owned Registries reach their Store as a sibling member and are exempt from the dependency requirement (documented).',
-    scenario:
-      'The consent form registry lives inside the consent form repository next to its sibling store, so the write path is the sibling edge.',
+      'The consent form repository keeps a registry beside its store that validates each consent form and writes it into the store — the write path 7.0 retired.',
     tree: {
       system: SYSTEM,
       subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
@@ -594,7 +589,112 @@ export default [
           owns: ['consent-form-store', 'consent-form-registry'],
         },
         { id: 'consent-form-store', componentType: 'Store', description: 'Holds the signed patient consent forms.' },
-        { id: 'consent-form-registry', componentType: 'Registry', description: 'Validated write path for patient consent forms.' },
+        { id: 'consent-form-registry', componentType: 'Registry', description: 'Validated write path for patient consent forms.', dependsOn: ['consent-form-store'] },
+      ],
+    },
+  }),
+  defineRuleFixture({
+    code: 'REGISTRY_WRITE_PATH',
+    severity: 'error',
+    anchoredTo: 'referral-registry',
+    expectFire: true,
+    scenario:
+      'A standalone referral registry writes incoming referrals into the referral store it depends on, outside any Repository.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        { id: 'referral-store', componentType: 'Store', description: 'Holds the incoming referrals.' },
+        { id: 'referral-registry', componentType: 'Registry', description: 'Validated write path for incoming referrals.', dependsOn: ['referral-store'] },
+      ],
+    },
+  }),
+  defineRuleFixture({
+    code: 'REGISTRY_WRITE_PATH',
+    expectFire: false,
+    reason: 'The write lives on the Store itself and the Repository owns only its Store and Index — the 7.0 shape, with no Registry at all.',
+    scenario:
+      'The consent form repository writes consent forms straight into its store, which checks them through pure consent rules, beside an in-memory index.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        {
+          id: 'consent-form-repository',
+          componentType: 'Repository',
+          description: 'Facade over the consent form data blocks.',
+          owns: ['consent-form-store', 'consent-form-index'],
+        },
+        { id: 'consent-form-store', componentType: 'Store', description: 'Holds the signed patient consent forms.', dependsOn: ['consent-rules'] },
+        { id: 'consent-form-index', componentType: 'Index', description: 'In-memory lookup of consent forms by patient.', dependsOn: ['consent-form-store'] },
+        { id: 'consent-rules', componentType: 'Orchestrator', dependencyClass: 'pure', description: 'Pure rules a consent form must satisfy.' },
+      ],
+    },
+  }),
+  defineRuleFixture({
+    code: 'REGISTRY_WRITE_PATH',
+    severity: 'error',
+    anchoredTo: 'intake-worker-registry',
+    expectFire: true,
+    scenario:
+      'The intake worker supervisor owns the directory of its live intake workers, and that directory writes its entries into a checkpoint store — a directory writes to no Store, so it is a write path even under its Supervisor.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        { id: 'intake-worker-supervisor', componentType: 'Supervisor', description: 'Supervises the live intake workers.', owns: ['intake-worker-registry'] },
+        { id: 'intake-worker-registry', componentType: 'Registry', description: 'Directory of the live intake workers, looked up by id.', dependsOn: ['intake-checkpoint-store'] },
+        { id: 'intake-checkpoint-store', componentType: 'Store', description: 'Holds the intake checkpoints a restarted worker resumes from.' },
+      ],
+    },
+  }),
+
+  defineRuleFixture({
+    code: 'REGISTRY_WRITE_PATH',
+    expectFire: false,
+    reason: 'A Registry a Supervisor owns that holds the live handles itself and writes to no Store is a directory, the one shape a Registry has.',
+    scenario:
+      'The intake worker supervisor owns the directory of its live intake workers, which holds their handles itself.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        { id: 'intake-worker-supervisor', componentType: 'Supervisor', description: 'Supervises the live intake workers.', owns: ['intake-worker-registry'] },
+        { id: 'intake-worker-registry', componentType: 'Registry', description: 'Directory of the live intake workers, looked up by id.' },
+      ],
+    },
+  }),
+
+  // -------------------------------------------------------------------------
+  // REGISTRY_UNSUPERVISED
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'REGISTRY_UNSUPERVISED',
+    severity: 'warning',
+    anchoredTo: 'consent-form-registry',
+    expectFire: true,
+    scenario:
+      'The consent form registry stands alone with no Store and no Supervisor keeping it, so it is either a mistyped store holding the forms itself or a directory nobody maintains.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        { id: 'consent-form-registry', componentType: 'Registry', description: 'Holds the signed patient consent forms.' },
+      ],
+    },
+  }),
+  defineRuleFixture({
+    code: 'REGISTRY_UNSUPERVISED',
+    expectFire: false,
+    reason: 'A Supervisor owns the Registry as its supervision state: the directory of live things it keeps, the one shape a Registry has.',
+    scenario:
+      'The intake worker supervisor owns the directory of its live intake workers.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [{ id: 'patient-intake', description: 'Patient intake, eligibility, and consent handling.' }],
+      components: [
+        { id: 'intake-worker-supervisor', componentType: 'Supervisor', description: 'Supervises the live intake workers.', owns: ['intake-worker-registry'] },
+        { id: 'intake-worker-registry', componentType: 'Registry', description: 'Directory of the live intake workers, looked up by id.' },
       ],
     },
   }),

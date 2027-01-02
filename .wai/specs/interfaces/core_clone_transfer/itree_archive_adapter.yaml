@@ -1,0 +1,309 @@
+id: itree_archive_adapter
+name: Tree Archive Adapter Interface
+description: >-
+  The archive + filesystem boundary for spec-tree transfer: three forwards onto the SDK's .waitree
+  capabilities, and the staging/backup/swap directory operations that keep an import recoverable.
+  The only place in sdd_core that touches archive bytes or moves a spec tree on disk.
+component: tree_archive_adapter
+methods:
+  - name: buildTreeArchive
+    description: Pack the supplied tree roots' .wai directories into .waitree archive bytes (SDK forward).
+    signature: >-
+      buildTreeArchive(roots: list<tree_root_source>, projectName: string, stateId?: string,
+      includeDerived?: bool): TreeBuildResult
+    returns: TreeBuildResult
+    params:
+      - name: roots
+        type: list<tree_root_source>
+      - name: projectName
+        type: string
+      - name: stateId
+        type: string
+        optional: true
+      - name: includeDerived
+        type: bool
+        optional: true
+  - name: inspectTreeArchive
+    description: >-
+      Read what a .waitree archive declares — envelope, entry count, inflated size, compatibility —
+      without extracting anything (SDK forward).
+    signature: 'inspectTreeArchive(archive: bytes): TreeArchiveInfo'
+    returns: TreeArchiveInfo
+    params:
+      - name: archive
+        type: bytes
+  - name: extractTreeArchive
+    description: >-
+      Extract a .waitree archive into a destination directory under the SDK's enforced tree limits,
+      optionally refusing executable entries (SDK forward). Callers extract into a staging
+      directory, never into a live tree.
+    signature: >-
+      extractTreeArchive(archive: bytes, destDir: string, refuseExecutableEntries?: bool):
+      TreeExtractionResult
+    returns: TreeExtractionResult
+    params:
+      - name: archive
+        type: bytes
+      - name: destDir
+        type: string
+      - name: refuseExecutableEntries
+        type: bool
+        optional: true
+  - name: hasSpecTree
+    description: >-
+      Whether a project root already holds a spec tree (a .wai directory carrying a project config).
+      Drives the BACKUP decision — whatever is there is preserved, bootstrap or not.
+    signature: 'hasSpecTree(root: string): bool'
+    returns: bool
+    params:
+      - name: root
+        type: string
+    guarantees:
+      - idempotent
+  - name: createStagingDir
+    description: >-
+      Allocate an empty, uniquely named staging directory INSIDE the destination root and return its
+      path. Extraction lands here first, so a rejected or corrupt archive never touches the live
+      tree. Inside rather than beside the root on purpose: the swap stays a same-filesystem rename
+      AND nothing is ever written outside the project's isolated root, which the hosted tenant model
+      requires.
+    signature: 'createStagingDir(destDir: string): string'
+    returns: string
+    params:
+      - name: destDir
+        type: string
+  - name: commitStagedTree
+    description: >-
+      Swap a fully extracted staging tree into place, all or nothing within the process. Only roots
+      the staged copy holds a .wai for take part: a root the archive lists without one (its .wai
+      held only machine-local or derived files) has nothing to commit, is skipped, and its
+      destination is left as it is, unbacked and untouched. First every taking-part root whose
+      destination holds a .wai (or a legacy .wairon) has it moved aside into one timestamped backup
+      inside the destination root, under .wai-backups/, kept in its original shape — the decision is
+      per root, and an existing tree is never deleted without its backup. Then each staged root's
+      .wai is moved into position, and the project's own state its set-aside tree held, which no
+      archive carries, is copied into it: its stage store (.wai/stages/), its history log
+      (.wai/.local/history.jsonl) and its checkpoint store (.wai/.local/checkpoints/), so an import
+      replaces a project's design and never its released versions, its history or its checkpoints.
+      The commit records every folder it creates (.wai-backups/ when new, the backup's folders, each
+      missing parent folder of a staged root's target — checked before it is created, so only
+      folders it created are recorded). When any move or copy fails, what was done is undone
+      (undoMoves), every undo action best effort: each committed root removed, each set-aside tree
+      moved back, the recorded folders removed deepest first, each only when empty. Then a
+      CommitFailure is always raised: its cause is the ORIGINAL failure, and its leftovers list, as
+      data, every path that could not be undone — each root left in .wai-backups/<ts>/ with that
+      path, each committed root not removed, each folder left behind (named in its message too);
+      with no leftovers the destination is as it was. A process killed mid-commit is not covered.
+    signature: >-
+      commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): result<string,
+      commit_failure>
+    returns: result<string, commit_failure>
+    params:
+      - name: stagingDir
+        type: string
+      - name: destDir
+        type: string
+      - name: roots
+        type: list<string>
+  - name: discardStagingDir
+    description: >-
+      Remove a staging directory and everything under it. Best-effort cleanup after a committed or
+      abandoned import; never throws, because failing to tidy must not fail an import that already
+      succeeded nor replace the failure being cleaned up after. Answers whether the directory is
+      gone, so a caller on a failure path can name one left behind.
+    signature: 'discardStagingDir(stagingDir: string): bool'
+    returns: bool
+    params:
+      - name: stagingDir
+        type: string
+    guarantees:
+      - idempotent
+  - name: hasAuthoredSpecs
+    description: >-
+      Whether a project root holds AUTHORED design — any spec beyond the L0 system index a bootstrap
+      writes. Drives the REFUSAL decision, and deliberately NOT the same question as hasSpecTree:
+      every hosted project is provisioned with a project config and an empty L0 spec the moment it
+      is created, so treating "has a tree" as "has a design" would make importing into a fresh
+      project impossible without an override — turning the guard into noise everyone routinely
+      overrides. A bootstrap tree is not a design; anything authored on top of it is.
+    signature: 'hasAuthoredSpecs(root: string): bool'
+    returns: bool
+    params:
+      - name: root
+        type: string
+    guarantees:
+      - idempotent
+  - name: dropStagedApprovals
+    description: >-
+      Remove the approval record (.wai/lock.json) of every staged root before the staged tree is
+      swapped into place, and answer the roots it was removed from, so the imported design reads as
+      never approved until someone who may approve it locks it.
+    signature: 'dropStagedApprovals(stagingDir: string, roots: list<string>): list<string>'
+    returns: list<string>
+    params:
+      - name: stagingDir
+        type: string
+      - name: roots
+        type: list<string>
+    effect: write
+  - name: dropStagedPartInputs
+    description: >-
+      Remove the build inputs a non-contained part kept for itself from its staged copy at
+      relativePath: its .wai/inputs.lock.yaml, whose only entry for a part is the pinned `parent`,
+      and its .wai/externals/ folder, which holds only that parent excerpt. A contained part keeps
+      no inputs of its own — its parent finds it — so the part brought into a staged tree carries
+      neither. Answers whether anything was removed; refuses a relativePath that escapes the staging
+      directory.
+    signature: 'dropStagedPartInputs(stagingDir: string, relativePath: string): bool'
+    returns: bool
+    params:
+      - name: stagingDir
+        type: string
+      - name: relativePath
+        type: string
+        description: The part's project-relative path in the staged tree
+    effect: write
+  - name: removeCreatedFolders
+    description: >-
+      Remove the folders a failed operation created, deepest first, each only when it is empty, best
+      effort: never raises, so a cleanup failure never replaces the failure being undone. Answers
+      the folders it could not remove (still holding something, or refused by the filesystem), for
+      the caller to name.
+    signature: 'removeCreatedFolders(folders: list<string>): list<string>'
+    returns: list<string>
+    params:
+      - name: folders
+        type: list<string>
+        description: The folders the operation created, absolute
+    effect: io
+  - name: undoMoves
+    description: >-
+      Undo a failed commit's moves, every action best effort: remove each root's .wai already moved
+      into place, move each set-aside tree back from the backup into place, then remove the folders
+      the commit created (removeCreatedFolders). Each action catches its own failure and the undo
+      goes on with the next, so nothing here ever raises or replaces the move failure being undone.
+      Answers what could not be undone: each committed root it could not remove, each set-aside root
+      left in the backup (with its path under .wai-backups/<ts>/), and each created folder left
+      behind.
+    signature: >-
+      undoMoves(destDir: string, backupDir: string, committedRoots: list<string>, setAsideRoots:
+      list<string>, createdFolders: list<string>): list<string>
+    returns: list<string>
+    params:
+      - name: destDir
+        type: string
+      - name: backupDir
+        type: string
+        description: The commit's timestamped backup folder
+      - name: committedRoots
+        type: list<string>
+        description: The roots moved into place, newest last
+      - name: setAsideRoots
+        type: list<string>
+        description: The roots whose existing tree was moved into the backup
+      - name: createdFolders
+        type: list<string>
+        description: Every folder the commit created, in creation order
+    effect: io
+  - name: adoptStagedProjectId
+    description: >-
+      Give the staged top root the project id an import was asked for. The staged root's effective
+      id is the one its .wai/project.yaml declares, else the one its name defaults to (as
+      effectiveProjectId reads it, and as its lock recorded it). When that equals projectId nothing
+      is written — its approval stands. When it differs, write projectId as the declared id (the old
+      one is not added to previousIds, and every other setting is kept as written) and remove that
+      root's approval record (.wai/lock.json), which approved the design under the other id. Answers
+      the effective id it replaced (absent when nothing was written) and whether an approval record
+      was removed. Refuses a staged top root with no configuration: an archive without one is no
+      project tree to give an id.
+    signature: 'adoptStagedProjectId(stagingDir: string, projectId: string): staged_id_adoption'
+    returns: staged_id_adoption
+    params:
+      - name: stagingDir
+        type: string
+        description: The staging directory, laid out as a project root
+      - name: projectId
+        type: string
+        description: The id the top root must carry
+    effect: write
+  - name: commitStagedDesign
+    description: >-
+      Swap only the DESIGN SET of each named staged root into place, all or nothing within the
+      process: a reset's commit, which replaces dev's design and leaves every other file of the
+      project's .wai as it is (its context, generated outputs, agents, stage store, history log,
+      checkpoints, reviews, the spec tree's write lock and anything else). The design set is exactly
+      what a tree archive carries of a project's design, all inside its .wai: its project.yaml (the
+      staged one, already merged by the caller), its specs folder, its catalogue folder when it lies
+      inside .wai, its lock record (.wai/lock.json), its inputs lock (.wai/inputs.lock.yaml) and its
+      pinned snapshots (.wai/externals/), each present or absent as the staged copy has it. Each
+      item's path is read from both configurations: what is set aside from the live project.yaml,
+      what is moved in from the staged one (so a catalogue folder the reset changes is set aside at
+      dev's path and moved in at the source's). A catalogue folder outside .wai (a shared
+      ../catalogue, or a folder at the project root) is no part of it, on either side: it is shared,
+      read live, and never moved. First each named root's live design set is moved aside into one
+      timestamped backup inside the destination root, under .wai-backups/, kept at its relative
+      paths, and recorded; then each staged item is moved into place. A root the staging directory
+      holds but the call does not name (a contained project member the archive carried, which a
+      reset takes from its own source) is never moved. When any move fails, what was done is undone,
+      every action best effort (committed items removed, set-aside items moved back, created folders
+      removed deepest first), and a CommitFailure is raised with the original cause and, as data,
+      every path left behind. Answers the backup directory.
+    signature: >-
+      commitStagedDesign(stagingDir: string, destDir: string, roots: list<string>): result<string,
+      commit_failure>
+    returns: result<string, commit_failure>
+    params:
+      - name: stagingDir
+        type: string
+        description: The staging directory, laid out as the destination root
+      - name: destDir
+        type: string
+        description: The destination project root
+      - name: roots
+        type: list<string>
+        description: >-
+          The project-relative roots whose design set is swapped: the project's own '.' and its
+          contained parts
+    effect: io
+  - name: restoreDesign
+    description: >-
+      Put back a design set commitStagedDesign swapped in, from its backup, every action best effort
+      and never raising: each named root's design items now in place removed, the set-aside items
+      moved back from the backup to their paths. The undo of a family reset whose later commit
+      failed. Answers what could not be put back: each path left in the backup, each item not
+      removed.
+    signature: 'restoreDesign(destDir: string, backupDir: string, roots: list<string>): list<string>'
+    returns: list<string>
+    params:
+      - name: destDir
+        type: string
+        description: The destination project root
+      - name: backupDir
+        type: string
+        description: The backup commitStagedDesign answered
+      - name: roots
+        type: list<string>
+        description: The roots the commit swapped
+    effect: io
+  - name: designDigest
+    description: >-
+      The SHA-256 digest of a project root's design set as a reset replaces it, exactly what a tree
+      archive carries of its design: for the root and each contained part, the files of its specs
+      folder, of its catalogue folder when that lies inside .wai (a catalogue outside .wai is
+      shared, read live and left out), its lock record, inputs lock and pinned snapshots, each by
+      its project-relative path (POSIX, sorted) and bytes, and the policy fields of its project.yaml
+      (projectType, rules, composition, network, extensions.packs, catalogue) in canonical JSON,
+      never its other settings. Two roots holding the same design set digest alike; any change to
+      what a reset would replace changes it. A root with no .wai digests the empty set.
+    signature: 'designDigest(root: string): string'
+    returns: string
+    params:
+      - name: root
+        type: string
+        description: The absolute project root
+    guarantees:
+      - idempotent
+    effect: io
+status: complete
+createdAt: '2026-08-12T17:24:09.167Z'
+updatedAt: '2026-12-20T00:24:51.558Z'

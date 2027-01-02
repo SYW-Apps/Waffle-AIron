@@ -1,0 +1,44 @@
+kind: value-object
+id: retired_technology
+name: RetiredTechnology
+description: >-
+  One technology name the retirement met, with every implementation that declared it and what became
+  of it.
+fields:
+  - name: name
+    type: string
+    description: The technology's name as declared (a bare entry, or the `name` of a `{ name, matches }` entry)
+    optional: false
+  - name: implementations
+    type: list<string>
+    description: The implementations that declared it, by id
+    optional: false
+  - name: outcome
+    type: technology_retirement_outcome
+    description: What became of it
+    optional: false
+  - name: entryId
+    type: string
+    description: The catalogue entry id its reaches name, when moved
+    optional: true
+  - name: entryWritten
+    type: bool
+    description: >-
+      True when the retirement wrote the entry into the project's own catalogue; false when an entry
+      already held the id, or when the catalogue folder is shared and the entry is only proposed
+    optional: false
+  - name: proposal
+    type: external_system?
+    description: >-
+      The entry as proposed: written, or, with a shared catalogue folder, for its owner to add. Its
+      kind is always library: the author confirms it
+    optional: false
+  - name: message
+    type: string
+    description: One line saying what happened and what, if anything, the author owes
+    optional: false
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: RetiredTechnology
+createdAt: '2026-12-02T17:39:15.670Z'
+updatedAt: '2026-12-02T17:39:16.284Z'

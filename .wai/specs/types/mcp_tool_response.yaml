@@ -36,5 +36,9 @@ lint:
         No named declaration: the envelope is the inline return type `{ jsonrpc: '2.0'; id; result:
         McpToolResult }` of the data-plane tool dispatch in src/server/request.ts, so there is no
         symbol a sourcePath could bind.
+      evidence:
+        - >-
+          src/server/request.ts:475 and :533 return the inline type `{ jsonrpc: '2.0'; id: unknown;
+          result: McpToolResult } | undefined`; no named alias.
 createdAt: '2026-09-18T19:30:34.884Z'
-updatedAt: '2026-10-07T06:30:21.243Z'
+updatedAt: '2026-12-11T12:03:00.401Z'

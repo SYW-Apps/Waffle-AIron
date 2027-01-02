@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { logger } from '../utils/logger.js';
 import { listRules as listActiveRules } from '../core/validation.js';
-import type { SddRule } from '../core/rules/index.js';
+import type { SddRule, RuleCode } from '../core/rules/index.js';
 import { loadProjectConfig, projectConfigExists, loadProjectExtensions } from '../core/index.js';
 
 // ---------------------------------------------------------------------------
@@ -11,6 +11,22 @@ import { loadProjectConfig, projectConfigExists, loadProjectExtensions } from '.
 // registry, the issue codes it can emit, default severities, and any
 // project-level overrides from rules.sddRuleSeverity.
 // ---------------------------------------------------------------------------
+
+/**
+ * The active rule catalogue's code entries that declare recode transitions
+ * (RuleCode.recodedFrom), built-ins and loaded pack rules alike: the only
+ * pairs the doctor's allow relocation retargets.
+ */
+export function recodedCodes(): RuleCode[] {
+  return listActiveRules().flatMap((rule) => rule.codes).filter((c) => (c.recodedFrom?.length ?? 0) > 0);
+}
+
+/** The lines printed under a code that declares a recode or an unjudged-by list. */
+function codeNotes(c: RuleCode): string[] {
+  const notes = (c.recodedFrom ?? []).map((r) => `recoded from ${r.code} (since ${r.since})`);
+  if (c.unjudgedBy?.length) notes.push(`unjudged where ${c.unjudgedBy.join(', ')} fires`);
+  return notes;
+}
 
 export function listRules(): void {
   let overrides: Record<string, 'error' | 'warning' | 'notice' | 'off'> = {};
@@ -54,6 +70,7 @@ export function listRules(): void {
           `    ${sevLabel(effective)} ${c.code}${overridden ? chalk.magenta(` (override; default ${c.defaultSeverity})`) : ''}`,
         );
         console.log(`            ${chalk.dim(c.summary)}`);
+        for (const note of codeNotes(c)) console.log(`            ${chalk.dim(note)}`);
       }
       console.log('');
     }

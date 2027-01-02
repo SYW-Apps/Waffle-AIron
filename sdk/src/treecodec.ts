@@ -82,6 +82,7 @@ export function serializeTreeManifest(manifest: TreeArchiveManifest): string {
   if (manifest.entryDigests !== undefined) clean.entryDigests = manifest.entryDigests;
   if (manifest.generatedBy !== undefined) clean.generatedBy = manifest.generatedBy;
   if (manifest.generatedAt !== undefined) clean.generatedAt = manifest.generatedAt;
+  if (manifest.parts !== undefined && manifest.parts.length > 0) clean.parts = manifest.parts;
   // Step 2: return the wairon-tree.yaml text.
   return yamlDump(clean, { sortKeys: false });
 }
@@ -98,15 +99,19 @@ export function defaultTreeLimits(): PackExtractionLimits {
  * relative to the root's `.wai/` directory.
  */
 export function selectTreeFiles(files: PackFile[], includeDerived: boolean): PackFile[] {
-  // Step 1: did the caller ask for regenerable artifacts too?
+  // Step 1: drop every file of machine-local state, whatever includeDerived
+  // says — .local/, the spec write lock (.spec-write.lock*) and transactions/
+  // belong to one checkout and no archive carries them.
+  const portable = files.filter((file) => !isMachineLocalPath(file.path));
+  // Step 2: did the caller ask for regenerable artifacts too?
   if (includeDerived) {
-    // Step 2: return the file map unchanged — an explicit full-fidelity archive.
-    return files;
+    // Step 3: return the remaining file map, regenerable artifacts included.
+    return portable;
   }
-  // Step 3: drop every file under a regenerable root — a moved tree carries the
+  // Step 4: drop every file under a regenerable root — a moved tree carries the
   // design, not its rendered output, which the destination regenerates.
-  const kept = files.filter((file) => !isDerivedPath(file.path));
-  // Step 4: return the portable design state.
+  const kept = portable.filter((file) => !isDerivedPath(file.path));
+  // Step 5: return the portable design state.
   return kept;
 }
 
@@ -259,6 +264,7 @@ function validateEnvelope(raw: unknown): TreeArchiveManifest {
   if (!Array.isArray(o.roots) || o.roots.length === 0 || o.roots.some((r) => typeof r !== 'string' || !r)) {
     throw new Error('tree envelope: roots must be a non-empty list of project-relative directories');
   }
+  if (o.parts !== undefined) validateEnvelopeParts(o.parts, o.roots as string[]);
   const manifest: TreeArchiveManifest = {
     formatVersion: o.formatVersion,
     projectName: o.projectName,
@@ -274,7 +280,36 @@ function validateEnvelope(raw: unknown): TreeArchiveManifest {
   }
   if (typeof o.generatedBy === 'string') manifest.generatedBy = o.generatedBy;
   if (typeof o.generatedAt === 'string') manifest.generatedAt = o.generatedAt;
+  if (Array.isArray(o.parts) && o.parts.length > 0) manifest.parts = o.parts as string[];
   return manifest;
+}
+
+/** An envelope's optional parts list: strings only, each one a directory roots lists. */
+function validateEnvelopeParts(parts: unknown, roots: string[]): void {
+  if (!Array.isArray(parts) || parts.some((p) => typeof p !== 'string' || !p)) {
+    throw new Error('tree envelope: parts must be a list of project-relative directories');
+  }
+  const stray = (parts as string[]).filter((p) => !roots.includes(p));
+  if (stray.length > 0) {
+    throw new Error(`tree envelope: parts names directories roots does not list (${stray.join(', ')})`);
+  }
+}
+
+/** Root-relative names of machine-local state: one checkout's, never an archive's. */
+const MACHINE_LOCAL_DIRS = ['.local', 'transactions'];
+/**
+ * A git-less project's stage store: committed, but never archived. The archive is
+ * also what a released version holds, and a version never holds versions.
+ */
+const NEVER_ARCHIVED_DIRS = ['stages'];
+const SPEC_WRITE_LOCK = '.spec-write.lock';
+
+/** True for a path no archive carries, relative to a root's .wai/ directory. */
+function isMachineLocalPath(relPath: string): boolean {
+  const first = relPath.split('/')[0];
+  return MACHINE_LOCAL_DIRS.includes(first)
+    || NEVER_ARCHIVED_DIRS.includes(first)
+    || first.startsWith(SPEC_WRITE_LOCK);
 }
 
 /** True for a path under a regenerable root, relative to a root's .wai/ directory. */

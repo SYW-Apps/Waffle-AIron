@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api';
 import { ThemeCog } from '../ThemeControls';
+import { clearSignInNotice, signInNotice } from '../signin';
 
 interface LoginOptions {
   passwordLogin: boolean;
@@ -16,6 +17,8 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Why the screen is here: the session ended, or the provider could not sign the user in silently.
+  const [notice] = useState<string | null>(signInNotice);
 
   useEffect(() => {
     get<LoginOptions>('/web/login-options')
@@ -28,6 +31,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
     setErr('');
     try {
       await post('/web/login', { user, password });
+      clearSignInNotice();
       onSignedIn();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Sign-in failed.');
@@ -38,6 +42,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   async function signInSso(providerId: string) {
     setBusy(true);
     setErr('');
+    clearSignInNotice();
     try {
       const { url } = await post<{ url: string }>('/web/sso/start', {
         providerId,
@@ -57,6 +62,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
       <ThemeCog />
       <div className="syw-card login-card">
         <div className="brand">wairon</div>
+        {notice && <p className="hint" role="status">{notice}</p>}
         {!opts && <p className="hint">Loading sign-in options…</p>}
         {nothing && <p className="hint">No sign-in method is configured on this instance.</p>}
         {opts?.passwordLogin && (

@@ -1,0 +1,10 @@
+schemaVersion: 1.0.0
+id: dispatch
+name: Dispatch
+description: Accepts a shop's dispatch request, picks the pickup slot and books the carrier pickup in the background.
+parentSystem: ParcelDispatch
+publicInterfaces:
+  - component: shop-portal
+    details: The dispatch request a shop sends
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

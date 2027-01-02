@@ -1,0 +1,20 @@
+kind: enum
+id: finding_origin
+name: FindingOrigin
+description: >-
+  Whether a review finding is a new discovery or a failure of an earlier fix. The share of
+  recurrences across rounds is what tells whether a change of method worked.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: FindingOrigin
+values:
+  - name: new
+    description: Found in text no earlier round had corrected
+  - name: recurrence
+    description: >-
+      Found in text an earlier round just fixed, or in another place holding a claim an earlier
+      round closed: a failure of that fix, not a new discovery
+createdAt: '2026-12-11T17:39:42.347Z'
+updatedAt: '2026-12-11T17:39:42.743Z'

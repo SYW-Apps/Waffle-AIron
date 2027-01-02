@@ -1,0 +1,16 @@
+kind: group
+id: host_local_dev
+name: Local dev server
+description: >-
+  What only the local `wairon dev` server does: the dev page's cockpit, the tree watcher and the
+  served project's registration.
+holds: components
+intent: >-
+  The local development server runs on one developer's machine for one working tree; its parts never
+  run on a shared hosted instance, so they read apart from the hosted ones.
+responsibility: >-
+  The local development server's own behaviour: the dev page cockpit, watching the served tree, and
+  registering what `wairon dev` serves.
+subsystem: sdd_host
+createdAt: '2026-12-22T01:35:04.221Z'
+updatedAt: '2026-12-22T02:01:16.197Z'

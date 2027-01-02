@@ -20,7 +20,11 @@ fields:
       rules.conformance (source roots, exclusions, the unclaimed dial, the carried debt register,
       test roots) and the rules.sddRuleSeverity overrides of the codes those rules declare. Computed
       by gate_identity.analyzer, the same projection discipline as the gate identity's, over the
-      half the gate identity leaves out.
+      half the gate identity leaves out. It is provenance, not a check: a lock of an unchanged
+      approval reads it back only to decide whether the evidence recorded beside the approval moved
+      and is refreshed, and no gate, status or verdict compares it, because every gate judges code
+      with a fresh run. It is kept for comparing recorded results across approved versions, where
+      two results judged under different doctrines are not comparable counts.
     optional: false
   - name: grade
     type: AnalysisGradeLabel
@@ -32,4 +36,4 @@ fields:
 methods: []
 sourcePath: src/models/lock.ts
 createdAt: '2026-09-30T05:47:11.385Z'
-updatedAt: '2026-10-04T23:40:44.211Z'
+updatedAt: '2026-12-12T00:49:40.828Z'

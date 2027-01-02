@@ -1,0 +1,17 @@
+kind: enum
+id: stage_entry_kind
+name: StageEntryKind
+description: >-
+  How a version came to be held by a stage: promoted into it from the stage below, or put back by a
+  revert.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/stages.ts
+values:
+  - name: promoted
+    description: Promoted into the stage from the stage below (from dev, a new version)
+  - name: reverted
+    description: 'Put back by a revert: a version the stage held before'
+createdAt: '2026-12-19T02:41:21.707Z'
+updatedAt: '2026-12-19T02:41:22.164Z'

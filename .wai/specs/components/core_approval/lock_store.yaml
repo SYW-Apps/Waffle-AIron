@@ -1,0 +1,20 @@
+id: lock_store
+name: Lock Store
+description: >-
+  The project's commit-scoped lock record boundary (.wai/lock.json): read the current LockRecord or
+  write a new one. A standalone read-through Store — the file is the persistence medium, this
+  component is the state boundary; every read hits the file, so hydration is definitionally covered.
+  (Previously mistyped as a file-backed Registry; retyped per the registry-taxonomy review so the
+  durability machinery sees it.)
+subsystem: sdd_core
+group: core_approval
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+lint:
+  allow: []
+status: complete
+createdAt: '2026-07-04T12:44:48.994Z'
+updatedAt: '2026-12-22T01:40:31.404Z'

@@ -10,7 +10,7 @@ fields:
     optional: false
   - name: project
     type: string
-    description: The project root, absolute.
+    description: The project root, absolute (its live root, not the rehearsal's).
     optional: false
   - name: changes
     type: list<UpgradeChange>
@@ -23,4 +23,4 @@ fields:
 methods: []
 sourcePath: src/upgrade/types.ts
 createdAt: '2026-10-18T13:04:09.589Z'
-updatedAt: '2026-10-18T13:04:10.508Z'
+updatedAt: '2026-12-26T16:15:01.213Z'

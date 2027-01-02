@@ -1,0 +1,20 @@
+id: operations_portal
+name: Operations Portal
+description: >-
+  Control-plane HTTP entrypoint for read-only operational insight: instance health, resource usage,
+  and advisory quota reporting. Exposure is governed by HostExposurePolicy; durable backups are
+  handled out-of-band via platform data-volume snapshots, not this surface.
+subsystem: sdd_host
+group: host_operations
+componentType: Portal
+owns: []
+dependsOn:
+  - host_server
+  - operations_orchestrator
+transport: HTTP
+invokedBy:
+  kind: entry
+  caller: Clients served through the listener admin_portal under "/operations"
+status: complete
+createdAt: '2026-07-09T09:09:32.066Z'
+updatedAt: '2026-12-22T01:37:45.692Z'

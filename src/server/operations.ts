@@ -42,7 +42,7 @@ import type {
 // and do no I/O of their own (per diagnostics / quota_rules). The
 // orchestrator authenticates through the single auth authority and authorizes by
 // Principal grants (operations:read, or an instance-wide admin grant); it lists
-// project records through the project registry and delegates all derivation to
+// project records through the project store and delegates all derivation to
 // diagnostics and quota rules. It performs NO writes and NO audit (every method is a read).
 // Exported as plain functions so both the HTTP operations portal
 // (handleOperationsRequest, below) and any in-process caller reach the same

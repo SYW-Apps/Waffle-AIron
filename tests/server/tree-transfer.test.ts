@@ -158,6 +158,9 @@ describe('hosted spec-tree transfer', () => {
     expect(payload.suggestedFileName).toBe('source-system.waitree');
     expect(payload.stateId).toMatch(/^[0-9a-f]{64}$/);
     expect(payload.archiveBase64.length).toBeGreaterThan(0);
+    // Small enough to answer inline when no delivery is asked for, and the answer says so.
+    expect(payload.delivery).toBe('inline');
+    expect(payload.reason).toMatch(/inline limit/);
 
     // 'target' was created but never authored — a freshly provisioned project
     // carries only an empty L0 spec, so the import needs no replace override.
@@ -169,6 +172,8 @@ describe('hosted spec-tree transfer', () => {
     expect(result.projectName).toBe('Source System');
     // The bootstrap tree it replaced was still preserved, costing nothing.
     expect(result.replaced).toBe(true);
+    // The imported top root answers to the destination record's id.
+    expect(result.renamedFrom).toBe('source-system');
 
     // The tree really landed in the TARGET project's isolated root.
     const targetConfig = path.join(dataDir, 'projects', 'target', '.wai', 'project.yaml');
@@ -180,8 +185,12 @@ describe('hosted spec-tree transfer', () => {
     createPlacedProject(cfg, MASTER, 'plain');
     createPlacedProject(cfg, MASTER, 'approved');
     const sourceRoot = seedTree('source', 'Source System');
+    // The tree already answers to the destination's record id, so the import
+    // writes no id and an approval record can stand (an id rewrite always drops it).
+    const configFile = path.join(sourceRoot, '.wai', 'project.yaml');
+    fs.writeFileSync(configFile, fs.readFileSync(configFile, 'utf8').replace('schemaVersion: 1.0.0\n', 'schemaVersion: 1.0.0\nid: approved\n'));
     // The source tree carries an approval record, as a committed tree does.
-    const record = JSON.stringify({ format: 3, stateId: { algorithm: 'a', digest: 'd' }, lockedAt: '2026-01-01T00:00:00.000Z', status: 'ready' });
+    const record = JSON.stringify({ format: 4, parts: {}, stateId: { algorithm: 'a', digest: 'd' }, lockedAt: '2026-01-01T00:00:00.000Z', status: 'ready' });
     fs.writeFileSync(path.join(sourceRoot, '.wai', 'lock.json'), record);
     allow(dataDir, 'u-admin', 'project:read', 'project', 'source');
     allow(dataDir, 'u-admin', 'project:admin', 'project', 'plain');
@@ -194,6 +203,7 @@ describe('hosted spec-tree transfer', () => {
     const plain = await call(token, 'plain', 'sdd_host_import_tree', { archiveBase64 });
     expect(plain.isError, plain.text).toBe(false);
     expect(JSON.parse(plain.text).approvalsDropped).toEqual(['.']);
+    expect(JSON.parse(plain.text).renamedFrom).toBe('approved');
     expect(fs.existsSync(path.join(dataDir, 'projects', 'plain', '.wai', 'project.yaml'))).toBe(true);
     expect(fs.existsSync(path.join(dataDir, 'projects', 'plain', '.wai', 'lock.json'))).toBe(false);
 
@@ -201,6 +211,7 @@ describe('hosted spec-tree transfer', () => {
     const approved = await call(token, 'approved', 'sdd_host_import_tree', { archiveBase64 });
     expect(approved.isError, approved.text).toBe(false);
     expect(JSON.parse(approved.text).approvalsDropped).toBeUndefined();
+    expect(JSON.parse(approved.text).renamedFrom).toBeUndefined();
     expect(fs.readFileSync(path.join(dataDir, 'projects', 'approved', '.wai', 'lock.json'), 'utf8')).toBe(record);
   });
 
@@ -255,9 +266,15 @@ describe('hosted spec-tree transfer', () => {
     const result = JSON.parse(replaced.text);
     expect(result.replaced).toBe(true);
     expect(result.backupPath).toBeTruthy();
+    // Every path is stated relative to the project's root: no instance path leaks.
+    expect(result.destDir).toBe('.');
+    expect(path.isAbsolute(result.backupPath)).toBe(false);
+    expect(replaced.text).not.toContain(dataDir);
+    expect(replaced.text.toLowerCase()).not.toContain(dataDir.split(path.sep).join('/').toLowerCase());
     expect(fs.readFileSync(targetConfig, 'utf8')).toContain('Incoming');
     // Recoverable: the previous tree sits intact under the backup.
-    expect(fs.readFileSync(path.join(result.backupPath, '.wai', 'project.yaml'), 'utf8')).toContain('Existing');
+    const targetRoot = path.join(dataDir, 'projects', 'target');
+    expect(fs.readFileSync(path.join(targetRoot, result.backupPath, '.wai', 'project.yaml'), 'utf8')).toContain('Existing');
   });
 
   it('ALWAYS refuses executable content arriving over the wire', async () => {

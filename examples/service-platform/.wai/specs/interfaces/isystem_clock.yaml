@@ -1,0 +1,13 @@
+schemaVersion: 1.0.0
+id: isystem_clock
+name: ISystemClock
+description: The current instant.
+component: system-clock
+methods:
+  - name: now
+    description: Answers the current instant on the platform clock.
+    params: []
+    returns: datetime
+    effect: io
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

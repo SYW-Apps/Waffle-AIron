@@ -92,13 +92,13 @@ describe('pattern-membership: only a pattern\'s owns makes it an owner', () => {
     expect(byCode(issues, 'UNOWNED_STORE')).toEqual([]);
   });
 
-  it('a building block owning a Registry does not exempt it from REGISTRY_WITHOUT_STORE', () => {
+  it('a building block owning a Registry does not exempt it from REGISTRY_UNSUPERVISED', () => {
     const proj = createTempProject();
     proj.subsystem('intake');
     proj.component('consent-orchestrator', 'intake', 'Orchestrator', 'owns: [consent-registry]');
     proj.component('consent-registry', 'intake', 'Registry');
     const issues = proj.validate();
-    expect(byCode(issues, 'REGISTRY_WITHOUT_STORE').map(i => i.specId)).toEqual(['consent-registry']);
+    expect(byCode(issues, 'REGISTRY_UNSUPERVISED').map(i => i.specId)).toEqual(['consent-registry']);
   });
 
   it('depending on a block-claimed member is no VISIBILITY_VIOLATION naming the block a pattern', () => {

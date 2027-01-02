@@ -1,0 +1,38 @@
+id: ishare_access_store
+name: Share Access Store Interface
+description: >-
+  Private storage contract for the per-link access-log entries. Append-only by use; loaded fresh per
+  call; every write is one locked read-modify-write of share-access.json.
+component: share_access_store
+methods:
+  - name: load
+    description: Load the persisted access-log collection; a missing file yields an empty set.
+    signature: 'load(): list<ShareAccessEntry>'
+    returns: list<ShareAccessEntry>
+    params: []
+  - name: rewrite
+    description: >-
+      Read the access log fresh and persist what the change makes of it, holding the file's write
+      lock (file_write_lock) across both via write-temp-then-rename, so two processes appending at
+      once keep both entries; a change that throws writes nothing; a file that exists but cannot be
+      read or parsed throws and nothing is written. Answers the log written.
+    signature: 'rewrite(change: (entries: ShareAccessEntry[]) => ShareAccessEntry[]): ShareAccessEntry[]'
+    returns: list<ShareAccessEntry>
+    guarantees:
+      - atomic
+    effect: write
+  - name: append
+    description: Stamp id/timestamp on the entry, append it through the store, and return the stored entry.
+    signature: 'append(entry: ShareAccessEntry): ShareAccessEntry'
+    returns: ShareAccessEntry
+    params:
+      - name: entry
+        type: ShareAccessEntry
+    guarantees:
+      - atomic
+    effect: write
+    previousNames:
+      - ishare_access_registry.append
+status: complete
+createdAt: '2026-07-17T22:29:31.826Z'
+updatedAt: '2026-12-23T21:51:40.554Z'

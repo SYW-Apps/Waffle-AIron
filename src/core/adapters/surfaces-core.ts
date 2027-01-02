@@ -7,10 +7,12 @@
 // ---------------------------------------------------------------------------
 export {
   loadSystemSpec,
+  // The bound project's catalogue of external systems, which the design export carries as externalSystems.
+  readCatalogue,
   loadComponentSpecs,
   loadInterfaceSpecs,
   loadTypeSpecs,
-  // The type group tree the design export carries as typeGroups.
+  // The group tree, of every kind, the design export carries as groups.
   loadGroupSpecs,
   computeStateId,
   // The resolved export table the projector flattens, and the configuration
@@ -30,6 +32,8 @@ export {
   // The project graph, whose direct project members the design export lists
   // as dependencies (their L0 tables read through resolveProjectExports).
   projectFamily,
+  // The family's top root, for naming the ids its projects answer to.
+  resolveChainingParent,
   // `wairon externals add` / sdd_add_external: one external declaration
   // written into the bound project's configuration, and taken back out when
   // the producer contradicts it.
@@ -47,4 +51,25 @@ export {
   approvedRevision,
   // A live member's tree at the approval it is judged against: what its consumer's relation and binding compare with.
   memberRevisions,
+  // What differs between a project's tree and its own approval on record: read with a
+  // producer's root, whether its design is approved as it stands (a pin requires it).
+  diffAgainstApproval,
 } from '../index.js';
+// The project's inputs, read and written through sdd_core's published inputs
+// portal: the inputs lock, the pinned snapshots, a part's parent excerpt and
+// the imported foreign surfaces — and the lock-gated pinned inputs, the one
+// answer to which pin counts.
+export {
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  pinnedInputs,
+} from '../inputs-portal.js';

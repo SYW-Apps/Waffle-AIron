@@ -3,7 +3,7 @@
 // hold it — `topology_repository`, and nothing but a facade.
 //
 // Every function here is a single forward to the member that owns the work:
-// the writes to `domain_registry` (./domains.ts), the file to `topology_store`
+// the domain writes to `topology_store` (./domains.ts), the file to `topology_store`
 // (../config/loader.ts). It holds no logic of its own by construction, which is
 // what a Repository facade is for; anything that needed a decision would belong
 // in a member instead, and the moment one appears here the pattern has been
@@ -19,7 +19,7 @@
 // spec tree as well as the configuration, which is workflow and lives ABOVE
 // this facade in `domain_projector`; the four methods that used to publish it
 // from here — `resolve`, `find`, `listFreeStanding` and `deriveFromSubsystems`
-// — went with it, together with a `saveConfig` no caller outside the registry
+// — went with it, together with a `saveConfig` no caller outside the store
 // ever wanted. A facade publishing a method for no consumer is a surface
 // somebody has to keep true.
 //
@@ -34,7 +34,7 @@ import { addFreeStandingDomain, removeFreeStandingDomain } from './domains.js';
 import { loadTopologyConfig } from '../config/loader.js';
 
 // ---------------------------------------------------------------------------
-// The domains — through the registry.
+// The domains — through the store's domain writes.
 //
 // Only the writable set is here. A domain bound to a subsystem is derived from
 // the spec tree on every call and can be neither added nor removed; a

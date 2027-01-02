@@ -1,0 +1,29 @@
+kind: enum
+id: relay_end_kind
+name: RelayEndKind
+description: Why the frames over one admitted connection stopped; only an ended session is over.
+status: complete
+subsystem: sdd_mcp
+fields: []
+methods: []
+sourcePath: src/mcp/shared/types.ts
+symbol: RelayEndKind
+values:
+  - name: ended
+    description: 'The session''s own input closed: the AI tool ended the session'
+  - name: dropped
+    description: >-
+      The connection to the shared wairon closed while the session lasts: the shared wairon ended or
+      crashed (out of memory included)
+  - name: parked
+    description: >-
+      The relay closed the connection itself: nothing went either way for the park time and no
+      request was in flight. The session lasts, and the relay reaches the shared wairon again on the
+      client's next bytes
+  - name: moved
+    description: >-
+      The relay closed the connection itself, with no request in flight, because the client's roots
+      bind another project than the connection was opened for: the session is opened again at once,
+      on that project's thread
+createdAt: '2026-12-25T19:30:26.609Z'
+updatedAt: '2027-01-01T14:59:39.443Z'

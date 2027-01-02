@@ -68,7 +68,7 @@ const iface = (): InterfaceSpec => ({
 
 const impl = (): ImplementationSpec => ({
   id: 'worker_impl', name: 'worker_impl', description: 'impl', contract: 'iworker',
-  detailLevel: 'sketch', technologies: [], methods: [],
+  detailLevel: 'sketch', methods: [],
   status: 'draft', createdAt: now, updatedAt: now,
 } as unknown as ImplementationSpec);
 

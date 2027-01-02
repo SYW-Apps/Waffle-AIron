@@ -19,7 +19,12 @@ const BUILTIN_BASES = {
   projector: 'Orchestrator',
   composer: 'Orchestrator',
   codec: 'Orchestrator',
+  guard: 'Orchestrator',
   gateway: 'Portal',
+  clock: 'Adapter',
+  'work-lane': 'Adapter',
+  secrets: 'Adapter',
+  log: 'Adapter',
 };
 
 let projectDir: string;
@@ -75,6 +80,11 @@ describe('loadProjectVariants', () => {
       expect(byId.get(id)).toMatch(/\bread\b/);
     }
     expect(byId.get('gateway')).toMatch(/`auth`/);
+    // The gateway lists its admission checks as guards and says nothing of timing; a guard never times a request.
+    expect(byId.get('gateway')).toMatch(/`guards`/);
+    expect(byId.get('guard')).toMatch(/never dispatches/i);
+    expect(byId.get('guard')).toMatch(/Timing a request is not/);
+    expect(byId.get('gateway')).not.toMatch(/\btim(e|ing)\b/i);
     for (const guidance of byId.values()) expect(guidance).not.toMatch(/Specialist/);
   });
 

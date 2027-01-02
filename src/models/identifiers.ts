@@ -15,6 +15,7 @@
 // (reservedWordProblem): only the tree's targetLanguage can answer it, and the
 // zod schemas that refine ids with identifierProblem cannot see it.
 import { ownGet } from '../utils/own.js';
+import { methodCodeName } from './method-names.js';
 
 // ---------------------------------------------------------------------------
 
@@ -203,30 +204,42 @@ function alternative(text: string, casing: string | undefined): string {
 }
 
 /**
+ * The word a language's code writes for a member name: a METHOD name as that
+ * language spells it (naming_rule_config.methodCodeName(name, none,
+ * language) — PascalCase `Match` is `match` in Rust, `lock` is `Lock` in
+ * C#), a parameter or field as written.
+ */
+function codeWord(text: string, kind: 'method' | 'param' | 'field', language: string | undefined): string {
+  return kind === 'method' ? methodCodeName(text, undefined, language) : text;
+}
+
+/**
  * identifier.reservedIn — why the target language cannot use `text` as this
  * kind of identifier, naming the language and offering an alternative that
  * fits the casing; null when it can, when the kind is not a member name, or
- * when the language has no table. Pure.
+ * when the language has no table. A method name is judged as the language's
+ * code spells it (methodCodeName), never as the spec stores it. Pure.
  */
 export function reservedWordProblem(text: string, kind: IdentifierKind, targetLanguage?: string, casing?: string): string | null {
   if (kind !== 'method' && kind !== 'param' && kind !== 'field') return null;
-  // No targetLanguage: judged as TypeScript — the convention whose camelCase
-  // the tree is already judged by (methodCasingFor), so the two never disagree.
+  // No targetLanguage: judged by the TypeScript table, and the answer says so.
   const declared = targetLanguage?.trim() ? targetLanguage.trim().toLowerCase() : undefined;
   const table = ownGet(LANGUAGES, declared ?? 'typescript');
   if (!table) return null;
-  const reserved = (table.kinds.has(kind) && table.reserved.has(text)) || (table.extra?.[kind]?.has(text) ?? false);
+  const word = codeWord(text, kind, declared);
+  const reserved = (table.kinds.has(kind) && table.reserved.has(word)) || (table.extra?.[kind]?.has(word) ?? false);
   if (!reserved) return null;
   // A word the language can escape is no error: reservedWordEscape notices it.
-  if (table.escape?.(text)) return null;
+  if (table.escape?.(word)) return null;
   const what = kind === 'param' ? 'parameter' : kind;
-  const why = kind === 'method' && text === 'constructor'
-    ? `in ${table.label} a class method named "constructor" is the class's constructor, so no ${what} can be named so`
-    : `"${text}" is a word ${table.label} reserves, so no ${table.label} ${what} can be named so`;
+  const spelled = word === text ? '' : ` (its code spells it "${word}")`;
+  const why = kind === 'method' && word === 'constructor'
+    ? `in ${table.label} a class method named "constructor" is the class's constructor, so no ${what} can be named so${spelled}`
+    : `"${word}" is a word ${table.label} reserves, so no ${table.label} ${what} can be named so${spelled}`;
   const language = declared !== undefined
     ? `targetLanguage ${declared}`
-    : 'no targetLanguage is declared, so the tree is judged as TypeScript, the convention its camelCase method casing follows';
-  return `"${text}": ${why} (${language}) — choose another, e.g. "${alternative(text, kind === 'method' ? casing : undefined)}"`;
+    : 'no targetLanguage is declared, so the tree is judged as TypeScript';
+  return `"${text}": ${why} (${language}) — choose another, e.g. "${alternative(word, kind === 'method' ? casing : undefined)}"`;
 }
 
 /**
@@ -240,8 +253,9 @@ export function reservedWordEscape(text: string, kind: IdentifierKind, targetLan
   const declared = targetLanguage?.trim() ? targetLanguage.trim().toLowerCase() : undefined;
   const table = ownGet(LANGUAGES, declared ?? 'typescript');
   if (!table?.escape) return null;
-  const reserved = (table.kinds.has(kind) && table.reserved.has(text)) || (table.extra?.[kind]?.has(text) ?? false);
-  const spelled = reserved ? table.escape(text) : null;
+  const word = codeWord(text, kind, declared);
+  const reserved = (table.kinds.has(kind) && table.reserved.has(word)) || (table.extra?.[kind]?.has(word) ?? false);
+  const spelled = reserved ? table.escape(word) : null;
   if (!spelled) return null;
   return `"${text}": a word ${table.label} reserves; the code spells it ${spelled} (targetLanguage ${declared ?? 'typescript'})`;
 }

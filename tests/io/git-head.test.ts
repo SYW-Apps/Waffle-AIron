@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { head, headFile, hasBranch } from '../../src/io/git-head.js';
+import { head, headFile } from '../../src/io/git-head.js';
 
 const SHA = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
@@ -30,8 +30,6 @@ describe('io/git-head (git_head_adapter): HEAD read without running git', () => 
     write(path.join(root, '.git', 'refs', 'heads', 'feat', 'x'), SHA + '\n');
     expect(head(root)).toEqual({ branch: 'feat/x', commit: SHA });
     expect(headFile(root)).toBe(path.join(root, '.git', 'HEAD'));
-    expect(hasBranch(root, 'feat/x')).toBe(true);
-    expect(hasBranch(root, 'feat/y')).toBe(false);
   });
 
   it('finds the repository of a project in a subfolder', () => {
@@ -49,10 +47,8 @@ describe('io/git-head (git_head_adapter): HEAD read without running git', () => 
     write(path.join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
     write(path.join(root, '.git', 'packed-refs'), '# pack-refs\n' + SHA2 + ' refs/heads/other\n' + SHA + ' refs/heads/main\n^' + SHA2 + '\n');
     expect(head(root)).toEqual({ branch: 'main', commit: SHA });
-    expect(hasBranch(root, 'other')).toBe(true);
     write(path.join(root, '.git', 'HEAD'), 'ref: refs/heads/unborn\n');
     expect(head(root)).toEqual({ branch: 'unborn' });
-    expect(hasBranch(root, 'unborn')).toBe(false);
   });
 
   it('follows a worktree .git file to its gitdir and the refs of the common folder', () => {
@@ -66,7 +62,6 @@ describe('io/git-head (git_head_adapter): HEAD read without running git', () => 
     write(path.join(work, '.git'), 'gitdir: ' + gitdir + '\n');
     expect(head(work)).toEqual({ branch: 'wt', commit: SHA2 });
     expect(headFile(work)).toBe(path.join(gitdir, 'HEAD'));
-    expect(hasBranch(work, 'loose')).toBe(true);
     // a relative gitdir is read against the file's folder
     const rel = tmp();
     write(path.join(rel, 'g', 'HEAD'), 'ref: refs/heads/r\n');
@@ -84,7 +79,6 @@ describe('io/git-head (git_head_adapter): HEAD read without running git', () => 
     const root = tmp();
     expect(head(root)).toBeUndefined();
     expect(headFile(root)).toBeUndefined();
-    expect(hasBranch(root, 'main')).toBe(false);
     write(path.join(root, '.git'), 'not a pointer');
     expect(head(root)).toBeUndefined();
     fs.rmSync(path.join(root, '.git'));

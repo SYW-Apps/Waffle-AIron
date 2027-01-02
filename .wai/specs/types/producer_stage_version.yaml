@@ -1,0 +1,79 @@
+kind: value-object
+id: producer_stage_version
+name: ProducerStageVersion
+description: >-
+  The version a stage holds now as the stage gate resolved it from where a project keeps its stages
+  (a StagedSource): a staged external's producer, handed down to the pin and the live comparison
+  (which cannot judge a release themselves), or a family member whose stages are its own (a `../`
+  sibling's or a git source's), which the promotion gate verifies against the release key its
+  parent's version records. With git (a git source, or a path source in a git repository): the
+  stage's branch, its version commit and the local repository that commit is read from (a
+  full-history mirror of a git source, the sibling's own repository for a path one). Without git:
+  the version number and its snapshot. Either way the release key the version records. A problem in
+  place of a version when none can be taken: the project's ladder has no such stage, its stage
+  branch's own configuration does not map the stage to that branch, the stage holds no version yet,
+  or the version it holds fails the held test.
+subsystem: sdd_core
+fields:
+  - name: alias
+    type: string
+    description: The external's alias in the consumer, or the member's alias in its parent.
+    optional: false
+  - name: stage
+    type: string
+    description: The stage named by the declaration.
+    optional: false
+  - name: branch
+    type: string
+    description: 'With git: the producer''s branch for the stage, as its ladder maps it.'
+    optional: true
+  - name: commit
+    type: string
+    description: 'With git: the version commit the stage branch holds now.'
+    optional: true
+  - name: number
+    type: int
+    description: 'Without git: the number of the version the stage holds now.'
+    optional: true
+  - name: repository
+    type: string
+    description: >-
+      With git: the local repository the version commit is read from: a full-history mirror of a git
+      source in the cache, or the sibling's own repository.
+    optional: true
+  - name: dir
+    type: string
+    description: 'With git: the producer''s root inside that repository, relative; empty at its root.'
+    optional: true
+  - name: surface
+    type: SurfaceSnapshot
+    description: >-
+      Without git: the version's snapshot at project audience, as the producer's stage store records
+      it; the pin narrows it to the consumer's audience.
+    optional: true
+  - name: overrideReason
+    type: string
+    description: >-
+      The reason the producer recorded for promoting this version past incompatible consumers: its
+      committed override for the stage and the version's release key, or the git-less version's
+      overrideReason.
+    optional: true
+  - name: unknownStage
+    type: bool
+    description: True when the producer's ladder has no stage of that name (EXTERNAL_STAGE_UNKNOWN).
+    optional: true
+  - name: problem
+    type: string
+    description: Why no version is answered, naming the fix; absent when one is.
+    optional: true
+  - name: key
+    type: ReleaseKey
+    description: >-
+      The release key the version records (with git, the one its version commit's lock record and
+      inputs lock give, members included on a family root; without git, the stage record's
+      version's): what a family member is matched by. Absent when no version is answered.
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T22:12:10.902Z'
+updatedAt: '2026-12-19T17:01:28.514Z'

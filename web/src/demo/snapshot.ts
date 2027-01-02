@@ -76,11 +76,17 @@ export async function demoGet<T>(path: string): Promise<T> {
 }
 
 /** Tools that change a design; asked for here they are refused rather than reported missing. */
-const WRITE_TOOL = /^sdd_(add|update|delete|define|set|write|rename|move|pin|remove|promote|demote|attach|detach|adopt|internalize|externalize|initialize|request)_/;
+const WRITE_TOOL = /^sdd_((add|update|delete|define|set|write|rename|move|pin|remove|promote|demote|attach|detach|adopt|internalize|externalize|initialize)_|lock$|review$|reset_dev$|host_promote_stage$|host_stage_prune$|host_stage_import$)/;
+
+/** A write the demo refuses: a write tool, or a checkpoint taken or removed (listing them is a read). */
+function writes(name: string, args: object): boolean {
+  if (WRITE_TOOL.test(name)) return true;
+  return name === 'sdd_checkpoint' && (args as { action?: unknown }).action !== 'list';
+}
 
 /** A recorded MCP tool call, by tool name and arguments. */
 export async function demoMcp<T>(name: string, args: object): Promise<T> {
-  if (WRITE_TOOL.test(name)) throw new DemoError(READ_ONLY_MESSAGE, 403);
+  if (writes(name, args)) throw new DemoError(READ_ONLY_MESSAGE, 403);
   const index = await loadIndex();
   const file = index.mcp[mcpKey(name, args)];
   if (!file) throw new DemoError(NOT_IN_DEMO_MESSAGE, 404);

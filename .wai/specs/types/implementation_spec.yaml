@@ -27,25 +27,22 @@ fields:
       of its own. Relative to the root of the project that holds the spec; for a chained
       subproject's implementation, that subproject's own root.
     optional: true
-  - name: detail
-    type: NarrativeDetail
-    description: Narrative detail default for its methods
-    optional: true
   - name: methods
     type: list<MethodImplementation>
     description: >-
       Per-method L5 narratives (see method_implementation): name, sourcePath, narrative steps,
-      detail, intent, conformance, symbol. A dispatch step routes a named capability through a
-      target Portal's dispatch table — validated against that table (UNSERVED_CAPABILITY) and
-      traversed by reachability, unlike a bare call to the generic handle. A register step
-      (targetComponent + targetMethod, target resolved exactly like a call step against a declared
-      dependency's contract) hands the target method to the runtime as a callback — a
-      deferred-invocation edge: unused-detection treats the registered method as reached wherever
-      its registering narrative is (so the callback correctly returns to unused if its registrar
-      does), while call-graph conformance exempts register steps from CALL_STEP_UNREALIZED because a
-      registration references the callback rather than invoking it. Each method may also name its
-      own source file, override the conformance tier, and bind an explicit realizing symbol
-      (code-level name) for intent-language renames — e.g. a store's put realized by saveSnapshot.
+      intent, declared calls, conformance, symbol. A dispatch step routes a capability through a
+      target Portal's dispatch table — a named capability only its own binding, validated against
+      that table (UNSERVED_CAPABILITY), the capability "*" the whole table — and is traversed by
+      reachability, unlike a bare call to the generic handle. A register step (targetComponent +
+      targetMethod, target resolved exactly like a call step against a declared dependency's
+      contract) hands the target method to the runtime as a callback — a deferred-invocation edge:
+      unused-detection treats the registered method as reached wherever its registering narrative is
+      (so the callback correctly returns to unused if its registrar does), while call-graph
+      conformance exempts register steps from CALL_STEP_UNREALIZED because a registration references
+      the callback rather than invoking it. Each method may also name its own source file, override
+      the conformance tier, and bind an explicit realizing symbol (code-level name) for
+      intent-language renames — e.g. a store's put realized by saveSnapshot.
     optional: false
   - name: status
     type: SpecStatus
@@ -66,13 +63,6 @@ fields:
       The committed integration-sim harness file (project-relative, shareable N:1); integration
       conformance proves it exists and that its import graph wires this component's real modules and
       each direct dependency's
-    optional: true
-  - name: technologies
-    type: list<Technology>
-    description: >-
-      External technologies this implementation binds to (e.g. mysql), each a bare name or `{ name,
-      matches }` (see technology); its component's ownership tree becomes each technology's home,
-      which the technology-boundaries rule enforces by matching each technology's tokens
     optional: true
   - name: lint
     type: LintConfig
@@ -119,13 +109,14 @@ fields:
     type: string
     description: >-
       Portal-only code linkage: the router entry this Portal's own file exports — the table or
-      function the server actually dispatches; a class's method is written `Class.method`. Whatever
-      process serves the Portal hands it its requests through this entry, which replaces the retired
-      listener mount's `via`. Route coverage reads the routes out of it, completing a route's
-      unconstrained leading segment from the first segments of the Portal's own HTTP endpoint paths.
-      Export conformance holds the file to it (UNREALIZED_EXPORT_HANDLE), and an import of it is
-      declared publication, not an undeclared crossing. Outside the approval, like every linkage
-      field
+      function the server actually dispatches; a class's method is written `Class.method`, and an
+      entry another module exports is written `<module>#<entry>` (`<module>#Class.method`), or the
+      module alone. Whatever process serves the Portal hands it its requests through this entry,
+      which replaces the retired listener mount's `via`. Route coverage reads the routes out of it,
+      completing a route's unconstrained leading segment from the first segments of the Portal's own
+      HTTP endpoint paths. Export conformance holds the file to it (UNREALIZED_EXPORT_HANDLE), and
+      an import of it is declared publication, not an undeclared crossing. Outside the approval,
+      like every linkage field
     optional: true
   - name: bindings
     type: list<string>
@@ -140,6 +131,36 @@ fields:
       name the binding still declares is reported with the rename the snapshot traces. A binding
       named by one component's implementations alone is in that component's brief fence; one several
       components name is listed as shared.
+    optional: true
+  - name: reaches
+    type: list<string>
+    description: >-
+      The external systems this implementation's code reaches, each a catalogue entry id,
+      `<id>@<version>` when the entry lists versions (external_reach.read reads one): the manifest
+      line of the realization, replacing wairon 6's `technologies`. Declared on the implementation,
+      not the component, because two realizations of one contract reach different systems (an
+      in-memory store and a MySQL one). The declaring component's ownership tree becomes the
+      system's home in this project, which the external-boundaries rule enforces with the entry's
+      tokens. Never derived from narrative steps: a reach is an architecture decision, judged before
+      any narrative exists. Never this project's own code.
+    optional: true
+  - name: settingBindings
+    type: map<string, string>
+    description: >-
+      Code linkage: the name each setting of this implementation's component is read under in code,
+      by setting name (`{ databaseUrl: DATABASE_URL }`, `{ databaseUrl:
+      ConnectionStrings__SafeShipping }`): how a setting reaches the code differs per language and
+      platform, so the declaration stays neutral and the binding says it. Outside the approval, like
+      sourcePath: naming, moving or removing one never reopens it. A binding belongs to its own
+      implementation: several implementations of one contract (one engine per deployment, a Postgres
+      and a MySQL realization) each bind a setting for their own realization, and different names
+      across them are legitimate. A key the component does not declare is SETTING_BINDING_UNKNOWN; a
+      bound name that no analyzed source file holds as a string literal, a key segment of one or a
+      property-access name is SETTING_BINDING_UNREALIZED — every analyzed file is searched, because
+      the composition root, not this implementation's file, usually reads it (a notice while the
+      project declares no source roots, rules.conformance.sourceRoots, which is when the composition
+      root is read). A binding is never a citation: it keeps no setting from SETTING_UNUSED.
+      Per-language implementations of one contract (feedback R6) are Phase 2.
     optional: true
 methods:
   - name: sourceFiles
@@ -158,15 +179,39 @@ methods:
       This implementation as the approval sees it: the design it states with its CODE LINKAGE, its
       readiness and its volatile metadata left out. Linkage is every field that says where or how
       the design is realized in code rather than what the design is — its own sourcePath and
-      simPath, its router, its injectedParams, its spec-level conformance tier, and on each method
-      the method's sourcePath, symbol, exportedVia and conformance tier; readiness is its status
+      simPath, its router, its injectedParams, its settingBindings, its spec-level conformance tier,
+      on each method the method's sourcePath, symbol, exportedVia and conformance tier, and each
+      lint allow's evidence (read through lint_allow.designView); readiness is its status
       (draft/design/complete says how far authoring is, never what the design says); the volatile
-      metadata is createdAt and updatedAt. Everything else stays: the contract, technologies (the
-      vendor binding is design: TECH_LEAKAGE judges it), the detail dial, each method's narrative,
-      intent and declared calls, the rename trace, lint and ext. Pure: over the spec's own fields;
-      the same spec always gives the same view, so a sourcePath added, moved or removed, or a status
-      promoted, never changes it.
+      metadata is createdAt and updatedAt. Everything else stays: the contract, reaches (which
+      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), each method's narrative,
+      intent, declared calls and cited settings, the rename trace, lint and ext. Pure: over the
+      spec's own fields; the same spec always gives the same view, so a sourcePath or a setting
+      binding added, moved or removed, or a status promoted, never changes it.
     symbol: implementationDesignView
+  - name: externalReaches
+    signature: 'externalReaches(): list<external_reach>'
+    params: []
+    returns: list<external_reach>
+    description: >-
+      Every reach this implementation declares, read (external_reach.read), in declared order; empty
+      when it declares none. Pure.
+    symbol: implementationReaches
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): ImplementationSpec'
+    params: []
+    returns: ImplementationSpec
+    description: >-
+      This implementation with its code linkage left out and everything else kept, for a copy whose
+      code is elsewhere (a clone): its own sourcePath, simPath, bindings, router, injectedParams,
+      settingBindings and spec-level conformance tier, on each method the method's sourcePath,
+      symbol, exportedVia and conformance tier, and each lint allow's evidence
+      (lint_allow.withoutLinkage) are removed. Its status is kept (readiness is not linkage), and
+      createdAt and updatedAt are left to the store that writes the copy. Reads the linkage half of
+      the design-view table (DESIGN_VIEW_FIELDS), so what a clone drops is exactly what the approval
+      leaves out as linkage. Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: implementationWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-10-09T16:54:35.834Z'
+updatedAt: '2026-12-23T07:26:32.215Z'

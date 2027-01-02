@@ -1,0 +1,17 @@
+id: surface_store
+name: Surface Store
+description: >-
+  Authoritative state for this project's stored surface snapshots (.wai/surfaces/). Read-through:
+  every read is the file read through the surface fs adapter and every write goes straight to the
+  file, nothing is held in memory, so there is nothing to hydrate and no copy to go stale across
+  processes.
+subsystem: sdd_core
+group: core_references
+componentType: Store
+owns: []
+dependsOn:
+  - surface_fs_adapter
+durability: read-through
+status: complete
+createdAt: '2026-07-10T23:12:17.571Z'
+updatedAt: '2026-12-22T01:40:21.140Z'

@@ -1,0 +1,167 @@
+id: validation_thread_impl
+name: Validation Thread Implementation
+description: >-
+  One Node worker thread, started on the first job, loading the validator once and keeping its memo
+  warm between jobs. Jobs run in arrival order; each binds its root, and the session it was posted
+  from, only for its own run. A process that does not hold the thread's entry (a packaged executable
+  built without it) runs each job on its own thread instead, so the gate is slower there but always
+  answers. So does a process whose thread exited before answering without raising an error — a
+  packaged executable whose file on disk was replaced after the process started, so the thread loads
+  from a build that is not its own: the thread is then lost for the life of the process, logged once
+  on stderr, and every job from then on runs on the calling thread. A thread that raises an error
+  (out of memory, say) still fails its jobs: running that gate again on the calling thread could
+  take the process down with it.
+contract: ivalidation_thread
+sourcePath: src/core/validation-runner.ts
+simPath: tests/core/validation-runner.test.ts
+methods:
+  - name: run
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Can the thread be started here: is its entry at hand, the built worker file beside this
+          module or, under a source run, the TypeScript source with its loader, and has no thread of
+          this process been lost?
+        type: branch
+        condition: the worker's entry is found and no thread was lost
+        onFalseStep: 16
+      - stepNumber: 2
+        description: Start the worker thread when none runs
+        type: local
+      - stepNumber: 3
+        description: >-
+          Post the job to the thread, after the jobs before it. Beside the job the message carries
+          the session id and the session folder of the scope that posted it (none outside a
+          session), outside the ValidationJob type, and the thread binds them with the root for this
+          job's run only: a path a finding shows relative to the current folder is shown from the
+          session's folder there too
+        type: local
+      - stepNumber: 4
+        description: Which gate does the job ask for?
+        type: switch
+        'on': the job's gate
+        cases:
+          - value: owner
+            step: 5
+          - value: as_complete
+            step: 7
+          - value: family
+            step: 9
+        defaultStep: 5
+      - stepNumber: 5
+        label: own
+        description: 'On the thread, bound to the job''s root: the owner''s gate through the memo'
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateProject
+      - stepNumber: 6
+        description: Go on to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 7
+        label: asComplete
+        description: 'On the thread, bound to the job''s root: the as-complete gate through the memo'
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateAsComplete
+      - stepNumber: 8
+        description: Go on to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        label: family
+        description: 'On the thread, bound to the job''s root: the family run'
+        type: call
+        targetComponent: family_validator
+        targetMethod: run
+      - stepNumber: 10
+        label: answer
+        description: 'Was the thread lost: did it exit before answering without raising an error?'
+        type: branch
+        condition: the thread exited before answering without raising an error
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
+          Mark the thread lost for the life of the process and log that once on stderr: the jobs
+          still waiting on it, this one included, run on the calling thread from here on
+        type: local
+      - stepNumber: 12
+        description: Run this job here instead
+        type: jump
+        toStep: 16
+      - stepNumber: 13
+        label: failed
+        description: 'Did the thread fail the job: answer an error, or raise one?'
+        type: branch
+        condition: the thread answered or raised an error
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Fail the caller with the thread's error
+        type: throw
+        error: the validation thread failed the job
+      - stepNumber: 15
+        label: done
+        description: Answer the result the thread handed back
+        type: return
+        outcome: the gate's result
+      - stepNumber: 16
+        label: inline
+        description: >-
+          No entry to start the thread from, or the thread was lost: run the job here, on the
+          calling thread, bound to the job's root and the session it was posted from. The process
+          waits for the gate instead of serving beside it, and the gate still answers rather than
+          failing on a loader the process does not have or a thread that cannot load
+        type: switch
+        'on': the job's gate
+        cases:
+          - value: owner
+            step: 17
+          - value: as_complete
+            step: 19
+          - value: family
+            step: 21
+        defaultStep: 17
+      - stepNumber: 17
+        label: ownHere
+        description: 'Here, bound to the job''s root: the owner''s gate through the memo'
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateProject
+      - stepNumber: 18
+        description: Answer the owner's gate
+        type: return
+        outcome: the gate's result
+      - stepNumber: 19
+        label: asCompleteHere
+        description: 'Here, bound to the job''s root: the as-complete gate through the memo'
+        type: call
+        targetComponent: validation_memo
+        targetMethod: validateAsComplete
+      - stepNumber: 20
+        description: Answer the as-complete gate
+        type: return
+        outcome: the gate's result
+      - stepNumber: 21
+        label: familyHere
+        description: 'Here, bound to the job''s root: the family run'
+        type: call
+        targetComponent: family_validator
+        targetMethod: run
+      - stepNumber: 22
+        description: Answer the family run
+        type: return
+        outcome: the gate's result
+    symbol: runOnThread
+  - name: stop
+    narrative:
+      - stepNumber: 1
+        description: Terminate the thread, failing every job still waiting
+        type: local
+      - stepNumber: 2
+        description: Answer once it has exited
+        type: return
+        outcome: stopped
+    symbol: stopThread
+status: complete
+createdAt: '2026-11-11T23:26:18.619Z'
+updatedAt: '2027-01-01T16:07:39.394Z'

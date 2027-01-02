@@ -60,7 +60,6 @@ methods:
           inside that member, exactly as the family root derives them
         type: return
         outcome: list<NetworkFlow>
-    detail: full
   - name: explain
     narrative:
       - stepNumber: 1
@@ -121,7 +120,6 @@ methods:
         description: Answer allowed with the flows and their chains
         type: return
         outcome: allowed
-    detail: full
 status: complete
 createdAt: '2026-10-06T13:11:56.327Z'
-updatedAt: '2026-10-07T18:49:12.676Z'
+updatedAt: '2026-12-07T18:27:13.295Z'

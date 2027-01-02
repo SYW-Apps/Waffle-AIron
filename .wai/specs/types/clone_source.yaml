@@ -1,0 +1,60 @@
+kind: value-object
+id: clone_source
+name: CloneSource
+description: >-
+  The facts about the source of a clone and where it goes, gathered by the clone workflow before the
+  plan is derived, so the plan itself reads no disk and no clock.
+fields:
+  - name: projectId
+    type: string
+    description: The source project's effective id
+    optional: false
+  - name: stateId
+    type: string
+    description: The content state the export stamped on the archive
+    optional: false
+  - name: root
+    type: string
+    description: The source project root, absolute
+    optional: false
+  - name: destination
+    type: string
+    description: The clone's project root, absolute
+    optional: false
+  - name: at
+    type: datetime
+    description: The time the clone is made, recorded in clonedFrom
+    optional: false
+  - name: destinationExists
+    type: bool
+    description: >-
+      Whether the destination folder existed before the clone; when it did not, a failed clone
+      removes the folder it created, so the destination is left as it was
+    optional: false
+  - name: destinationParentExists
+    type: bool
+    description: >-
+      Whether the destination's parent folder exists; the clone refuses when it does not, so the
+      only folder a clone ever creates is the destination itself
+    optional: false
+  - name: realRoot
+    type: string
+    description: >-
+      The source root's native real path (files_adapter.realPathNative): every symlink and junction
+      resolved and every segment in its canonical on-disk spelling
+    optional: false
+  - name: realDestination
+    type: string
+    description: >-
+      The destination's real path: its nearest existing ancestor resolved natively
+      (files_adapter.realPathNative: links resolved, canonical on-disk spelling, 8.3 short names
+      expanded), the remaining segments appended as given. A destination inside the source must pass
+      through the source's existing folders, so the exact comparison with realRoot catches a symlink
+      or junction, another case and a short name. A stated limit: another name for the same volume
+      (a UNC administrative share, a subst drive, a second mount) is not resolved to the source's
+      path
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:11:08.183Z'
+updatedAt: '2026-12-12T02:42:33.453Z'

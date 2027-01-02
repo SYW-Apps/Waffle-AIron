@@ -1,0 +1,33 @@
+kind: value-object
+id: param_derivation_report
+name: ParamDerivationReport
+description: >-
+  What deriving params from prose signatures found and did, in the scope asked: how many contract
+  methods carry only a prose signature, how many of them derive cleanly, how many were adopted,
+  every method with its derivation or its blocks, and the replacement-map entries nothing used.
+subsystem: sdd_core
+fields:
+  - name: proseOnly
+    type: int
+    description: Contract methods in scope that declare no params and carry a prose signature
+    optional: false
+  - name: derivable
+    type: int
+    description: Of those, the methods whose every param position derives
+    optional: false
+  - name: adopted
+    type: int
+    description: 'Methods the run wrote params onto: 0 without apply'
+    optional: false
+  - name: methods
+    type: list<ParamDerivation>
+    description: Every prose-only method in scope, derivable or blocked
+    optional: false
+  - name: unusedReplacements
+    type: list<string>
+    description: Replacement-map keys no position named, so a typo in the map is never silent
+    optional: false
+methods: []
+sourcePath: src/core/param-derivation.ts
+createdAt: '2026-12-01T22:14:24.646Z'
+updatedAt: '2026-12-01T22:14:25.060Z'

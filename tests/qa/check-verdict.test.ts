@@ -11,6 +11,10 @@ import { execFileSync, spawnSync } from 'child_process';
 
 const SCRIPT = path.resolve(__dirname, '..', '..', 'qa', 'scripts', 'check-verdict.mjs');
 
+/** A plugin launch file as stamp-version writes it: a version field and a pinned CLI. */
+const MCP_JSON = (v: string, extra = ''): string =>
+  `{\n  "version": "${v}",\n  "mcpServers": { "wairon": { "command": "npx", "args": ["-y", "@wairon/cli@${v}", "mcp", "serve"${extra}] } }\n}\n`;
+
 describe('qa/scripts/check-verdict.mjs', () => {
   let repo: string;
   const git = (...args: string[]): string => execFileSync('git', args, {
@@ -42,6 +46,9 @@ describe('qa/scripts/check-verdict.mjs', () => {
     write('src/a.ts', 'export const a = 1;\n');
     write('package.json', '{}\n');
     write('release-notes/6.0.0.md', '# wairon 6.0.0\n\n- a highlight\n');
+    write('plugins/wairon/.mcp.json', MCP_JSON('6.0.0-dev.9'));
+    write('plugins/wairon/skills/sdd-architect/SKILL.md', 'skill\n');
+    write('packs/wairon/pack.yaml', 'name: wairon\n');
     rc = commit('rc');
     main = git('rev-parse', '--abbrev-ref', 'HEAD');
   });
@@ -131,5 +138,36 @@ describe('qa/scripts/check-verdict.mjs', () => {
     write('package.json', '{"version":"1"}\n');
     commit('bump');
     expect(check().out).toContain('package.json');
+  });
+
+  it('fails when shipped pack or plugin skill content changed after the RC, and names it', () => {
+    git('reset', '-q', '--hard', 'HEAD~1');
+    expect(check().code).toBe(0);
+    for (const [file, text] of [
+      ['packs/wairon/pack.yaml', 'name: wairon\nversion: 2\n'],
+      ['plugins/wairon/skills/sdd-architect/SKILL.md', 'skill, edited\n'],
+      ['plugins/wairon/skills/sdd-review/SKILL.md', 'a new skill\n'],
+    ] as const) {
+      write(file, text);
+      commit(`edit ${file}`);
+      const r = check();
+      expect(r.code, r.out).toBe(1);
+      expect(r.out).toContain(file);
+      git('reset', '-q', '--hard', 'HEAD~1');
+    }
+  });
+
+  it('ignores a plugin manifest change that is only the version stamp, but not one that changes more', () => {
+    write('plugins/wairon/.mcp.json', MCP_JSON('6.0.0'));
+    commit('release(6.0.0): plugin manifests stamped');
+    const stamped = check();
+    expect(stamped.code, stamped.out).toBe(0);
+
+    write('plugins/wairon/.mcp.json', MCP_JSON('6.0.0', ', "--verbose"'));
+    commit('plugin launch flag');
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('plugins/wairon/.mcp.json');
+    git('reset', '-q', '--hard', 'HEAD~2');
   });
 });

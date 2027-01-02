@@ -1,0 +1,47 @@
+kind: value-object
+id: tree_delivery
+name: TreeDelivery
+description: >-
+  What sdd_host_export_tree answers: the exported archive's details, and either the archive inline
+  as base64 or a download link to it.
+subsystem: sdd_host
+fields:
+  - name: projectName
+    type: string
+    optional: false
+  - name: roots
+    type: list<string>
+    optional: false
+  - name: fileCount
+    type: int
+    optional: false
+  - name: stateId
+    type: string
+    optional: true
+  - name: suggestedFileName
+    type: string
+    optional: false
+  - name: skipped
+    type: list<any>
+    description: Mounts left out under allowPartial, as the export reports them
+    optional: false
+  - name: delivery
+    type: tree_delivery_kind
+    description: How the archive is delivered
+    optional: false
+  - name: reason
+    type: string
+    description: 'Why this delivery: asked for, or chosen by the archive''s size against the inline limit'
+    optional: false
+  - name: archiveBase64
+    type: string
+    description: 'inline only: the archive bytes'
+    optional: true
+  - name: download
+    type: transfer_link
+    description: 'link only: where to fetch the archive, once'
+    optional: true
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T18:35:26.285Z'
+updatedAt: '2026-12-14T18:35:31.901Z'

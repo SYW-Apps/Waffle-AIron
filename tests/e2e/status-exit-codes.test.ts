@@ -39,8 +39,9 @@ function runStatus(cwd: string): Promise<CliResult> {
         timeout: 120_000,
         maxBuffer: 16 * 1024 * 1024,
         // The FORCE_COLOR=1 case, decided at import time in a real terminal:
-        // the colours are part of what must not have changed.
-        env: { ...process.env, FORCE_COLOR: '1' },
+        // the colours are part of what must not have changed. A NO_COLOR of the
+        // shell running the tests would make Node warn on stderr about the pair.
+        env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
       },
       (error, stdout, stderr) => {
         const code = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
@@ -190,13 +191,13 @@ const HEALTHY_STDOUT = [
   '',
   `${bold(colour(34, '● System:'))} ${bold('TestSystem')} ${colour(32, '(100% Complete)')}`,
   // How much of the design is binding, beside the percentage that cannot say it.
-  gray('  Detail: 0 method(s) state their calls (binding), 1 leave routes open (the design allows each collaborator their component depends on).'),
+  gray('  Detail: 1 method(s) state their calls (binding), 0 leave routes open (the design allows each collaborator their component depends on).'),
   `${gray('└── ')}${bold(colour(36, '[Subsystem] sub-a'))} ${colour(32, '(100%)')}`,
   `${gray('    └── ')}${colour(35, '[Component: Orchestrator] comp-a')} ${colour(32, '(100%)')}`,
   `${gray('        ├── ')}${colour(34, 'Interface: icomp-a')} (1 methods)`,
   `${gray('        └── ')}${colour(32, 'Implementation: comp-a-impl')}${colour(32, ' -> src/one.ts')}`,
   // The approval state, always said — a project never locked included.
-  `${bold(colour(34, 'Approval:'))} this project is never approved (\`wairon lock\` approves the design)`,
+  `${bold(colour(34, 'Approval:'))} this project is not locked yet (\`wairon lock\` approves and locks the design)`,
   // What the percentages measure, always said.
   `${colour(36, 'ℹ')}  ${gray('The percentages measure authoring progress, not approval: 80% once a component\'s component, contract and '
     + 'implementation specs are written, 100% once its implementation names source files that exist (capped at 50% '

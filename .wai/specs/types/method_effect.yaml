@@ -7,7 +7,8 @@ description: >-
   Supervisor may call a data component it does not own only through read and lifecycle methods
   (SUPERVISOR_WRITE_SHORTCUT). A library verb's effect decides which logic may call it directly
   (LIBRARY_CALL_IMPURE): pure logic may call only none, read logic none and read, and an undeclared
-  effect counts as neither.
+  effect counts as neither. A pure method is spelled `none`: `pure` is not a value, and a write or a
+  file that names it is refused with that said.
 fields: []
 methods: []
 sourcePath: src/models/specs.ts
@@ -30,4 +31,4 @@ values:
       Reaches outside the process: files, the network, the clock, randomness. Never callable from
       pure or read logic
 createdAt: '2026-10-04T23:33:01.790Z'
-updatedAt: '2026-10-06T12:53:36.083Z'
+updatedAt: '2026-12-08T13:41:54.267Z'

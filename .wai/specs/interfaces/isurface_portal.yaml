@@ -66,15 +66,21 @@ methods:
         type: string
   - name: pinExternals
     description: >-
-      Pin the bound project's declared externals (the named aliases, else all): snapshots under
-      .wai/externals/ and the lock at .wai/externals.lock.yaml. The caller must gate on reach
-      itself.
-    signature: 'pinExternals(aliases?: list<string>): list<ExternalPin>'
+      Pin the bound project's declared hosted and git externals and its staged externals (the named
+      aliases, else all) from each producer's approved state, a staged one from the version its
+      stage holds as `versions` hands it in: snapshots under .wai/externals/ and the entries in
+      .wai/inputs.lock.yaml. An unstaged path producer is read live and never pinned. The caller
+      must gate on reach itself.
+    signature: 'pinExternals(aliases?: list<string>, versions?: list<ProducerStageVersion>): list<ExternalPin>'
     returns: list<ExternalPin>
     params:
       - name: aliases
         type: list<string>
         description: The aliases to pin; all declared externals when omitted
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: getExternalsStatus
     description: >-
@@ -82,12 +88,20 @@ methods:
       changed, renamed (named by the producer's rename trace, with the new name) or removed; what
       cannot be compared is EXTERNAL_CHECK_UNAVAILABLE. Offline, no producer is read over the
       network. Writes nothing.
-    signature: 'getExternalsStatus(offline?: bool): list<ExternalStatus>'
+    signature: >-
+      getExternalsStatus(offline?: bool, versions?: list<ProducerStageVersion>):
+      list<ExternalStatus>
     returns: list<ExternalStatus>
     params:
       - name: offline
         type: bool
-        description: Read no producer over the network (default false)
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: >-
+          The version each staged external's stage holds now, as the stage gate resolved it: what
+          such an external is compared with
         optional: true
   - name: listExternals
     description: List the bound project's declared externals, how each resolves and what is pinned for it.
@@ -96,9 +110,9 @@ methods:
     params: []
   - name: listPinnedExternals
     description: >-
-      The bound project's declared externals, each with its lock entry and pinned snapshot, read
-      from its own .wai/externals files only — what the owner's gate judges a reference into another
-      project against. Pure 1:1 forward.
+      The bound project's declared hosted and git externals, each with its lock entry and pinned
+      snapshot, read from its own .wai files only: what the owner's gate judges a reference into
+      another project against. A path producer carries no entry. Pure 1:1 forward.
     signature: 'listPinnedExternals(): list<PinnedExternal>'
     returns: list<PinnedExternal>
     params: []
@@ -141,12 +155,16 @@ methods:
       sdd_remove_external) — its declaration and its pin together, so no orphaned pin is left; an
       orphaned pin alone is removed too. Dispatched to the external-declarations workflow.
     signatureFrom: external_declarations.remove
-  - name: updateExternalUse
+  - name: updateExternal
     description: >-
-      Published: add and remove `use` imports of one declared external (`wairon externals use`,
-      sdd_update_external) — refused in one sentence, an added name checked against what the
-      producer exports to this project. Dispatched to the external-declarations workflow.
-    signatureFrom: external_declarations.updateUse
+      Published: change one declared external field by field — add and remove `use` imports and give
+      it a new location (`wairon externals use`, sdd_update_external) — refused in one sentence, an
+      added name checked against what the producer exports to this project, a new location against
+      the id its producer answers to, the pin following the location. Dispatched to the
+      external-declarations workflow.
+    signatureFrom: external_declarations.update
+    previousNames:
+      - isurface_portal.updateExternalUse
   - name: listConsumers
     description: >-
       Published: the projects that consume the bound project — the family in reach, and with search
@@ -186,6 +204,44 @@ methods:
     returns: list<ExternalStatus>
     params: []
     effect: io
+  - name: lockedPacks
+    description: >-
+      The `packs` section of the bound project's inputs lock (surface_orchestrator.lockedPacks).
+      Pure 1:1 forward.
+    signatureFrom: surface_orchestrator.lockedPacks
+    effect: read
+  - name: recordPacks
+    description: >-
+      Record the packs as they resolved now in the bound project's inputs lock
+      (surface_orchestrator.recordPacks). Pure 1:1 forward.
+    signatureFrom: surface_orchestrator.recordPacks
+    effect: write
+  - name: stageConsumers
+    description: >-
+      Published: the consumers in the searched folders that pin the bound project at a stage, each
+      judged against what a promotion to that stage releases (see
+      surface_orchestrator.stageConsumers) — the impact step of `wairon stage check` and `wairon
+      promote`.
+    signature: >-
+      stageConsumers(stage: string, search: list<string>, root?: string, surface?: SurfaceSnapshot):
+      list<StageConsumerImpact>
+    returns: list<StageConsumerImpact>
+    params:
+      - name: stage
+        type: string
+        description: The stage being promoted to
+      - name: search
+        type: list<string>
+        description: The folders to scan for consumer checkouts
+      - name: root
+        type: string
+        description: 'With git: a folder holding the bound project''s design at the promoted commit'
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-10T23:13:16.280Z'
-updatedAt: '2026-10-17T16:35:54.403Z'
+updatedAt: '2026-12-18T22:26:16.359Z'

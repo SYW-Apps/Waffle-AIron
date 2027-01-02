@@ -1,0 +1,49 @@
+kind: value-object
+id: reset_outcome
+name: ResetOutcome
+description: >-
+  The answer to a reset of dev: what each project of the family is (or, on a dry run, would be)
+  reset to.
+subsystem: sdd_core
+fields:
+  - name: source
+    type: string
+    description: The source as asked
+    optional: false
+  - name: projects
+    type: list<ProjectReset>
+    description: The reset project first, then each project member reset with it in walk order
+    optional: false
+  - name: discarded
+    type: bool
+    description: >-
+      Whether the design as it stood was held by no checkpoint, so the reset (asked with discard)
+      dropped it; on a dry run, whether it would drop it, discard asked or not, so a caller learns
+      before resetting that discard is needed
+    optional: false
+  - name: wrote
+    type: bool
+    description: 'Whether dev was written: false on a dry run'
+    optional: false
+  - name: approvalLines
+    type: list<ResetApprovalLine>
+    description: >-
+      A written reset: what it says of each project's approval (approvalLines), worded once by the
+      reset itself so the CLI, an attached CLI and the dev page print the same lines; absent on a
+      dry run
+    optional: true
+methods:
+  - name: approvalLines
+    signature: 'approvalLines(): list<ResetApprovalLine>'
+    params: []
+    returns: list<ResetApprovalLine>
+    description: >-
+      What a written reset says of each project's approval, read from the approval each project came
+      back with: the projects never approved (absent), those whose record certifies another identity
+      (stale: a new approval is owed) and those whose approval was not reported, each named; only
+      when every project's record certifies the design restored does it say that no new approval is
+      owed. One wording for the local reset and the hosted one
+    symbol: resetApprovalLines
+sourcePath: src/models/history.ts
+createdAt: '2026-12-19T23:52:00.706Z'
+updatedAt: '2026-12-25T09:53:08.815Z'

@@ -1,0 +1,51 @@
+id: irule_store
+name: Rule Store Interface
+description: >-
+  Raw accessors over the in-memory rule set, in registration order. Written by the rule registry,
+  read by the rule index.
+component: rule_store
+methods:
+  - name: add
+    description: Append a rule to the held set (registration order preserved).
+    signature: 'add(rule: SddRule): void'
+    returns: void
+    params:
+      - name: rule
+        type: SddRule
+  - name: list
+    description: Return every held rule in registration order.
+    signature: 'list(): list<SddRule>'
+    returns: list<SddRule>
+    params: []
+  - name: clear
+    description: Empty the held set, so a new validation run seeds its rules from nothing.
+    signature: 'clear(): void'
+    returns: void
+    params: []
+    effect: write
+  - name: registerBuiltinRules
+    description: Seed the built-in SDD conformance rule set into the store, in canonical run order.
+    signature: 'registerBuiltinRules(): void'
+    returns: void
+    params: []
+    effect: write
+    previousNames:
+      - irule_registry.registerBuiltinRules
+  - name: registerPackRules
+    description: >-
+      Register programmatic pack rules after the built-ins (so a later pack's rules run last),
+      appending each as given: the extension loader has already refused any entry that is not
+      rule-shaped, so the store checks nothing itself.
+    signature: 'registerPackRules(packRules: list<SddRule>): void'
+    returns: void
+    params:
+      - name: packRules
+        type: list<SddRule>
+    effect: write
+    previousNames:
+      - irule_registry.registerPackRules
+lint:
+  allow: []
+status: complete
+createdAt: '2026-07-14T19:17:10.227Z'
+updatedAt: '2026-12-23T21:52:00.134Z'
