@@ -815,9 +815,10 @@ methods:
         description: >-
           Read the lock readiness of that identity, under the approval settings the server was built
           with (mcp_server_options.approvalSettings: a hosted instance holds its projects' settings
-          itself) or else the project's own, for a Review section: the project id and the identity
-          under review, the approval settings (the review gate and the review round cap among them),
-          the baseline with the changed specs (the reviewer's work list, each spec read with
+          itself) or else the project's own, for a Review section (only one line saying why, when
+          the builder could not read the settings it holds): the project id and the identity under
+          review, the approval settings (the review gate and the review round cap among them), the
+          baseline with the changed specs (the reviewer's work list, each spec read with
           sdd_get_spec), under each changed spec the paths of its changed fields with their change
           (a long list cut with a count of the rest; a spec without kept fields says it changed as a
           whole), the latest agent review whatever identity it names (saying when the design moved
@@ -902,7 +903,7 @@ methods:
           project and of no use to a session that only starts work, and one line naming detail full,
           sdd_search_specs and sdd_validate_tree (status does not validate, so the findings are
           validate's to list). A report that failed to load is the explanation and is never cut. The
-          whole report stays the CLI's: only this answer is cut
+          whole report stays the CLI's over a local tree: only this answer is cut
         type: local
       - stepNumber: 18
         description: >-
@@ -1693,4 +1694,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-02T00:33:14.502Z'
+updatedAt: '2027-01-02T00:46:35.843Z'

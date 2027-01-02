@@ -42,7 +42,13 @@ fields:
       them: a hosted instance keeps its projects' settings itself. Omitted, they are read from the
       project, its family root and the machine, as everywhere locally
     optional: true
+  - name: approvalSettingsUnread
+    type: string
+    description: >-
+      Why the settings the builder holds could not be read: the status then says so instead of
+      showing a review state judged under other settings
+    optional: true
 methods: []
 sourcePath: src/mcp/server.ts
 createdAt: '2026-10-08T19:33:17.981Z'
-updatedAt: '2027-01-02T00:33:27.697Z'
+updatedAt: '2027-01-02T00:46:39.988Z'

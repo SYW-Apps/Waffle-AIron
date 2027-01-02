@@ -899,14 +899,17 @@ methods:
       - stepNumber: 36
         description: >-
           Read the lock readiness once, for the approval settings the instance holds for the bound
-          project; one that cannot be read leaves them out, and the status says itself what is wrong
-          with the tree
+          project; where they cannot be read (a malformed policy, a caller the readiness refuses)
+          keep the reason, which the status shows in place of a review state judged under other
+          settings
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: readiness
       - stepNumber: 37
         label: scoped
-        description: Instantiate the scoped sdd_* MCP server, with those settings when they were read
+        description: >-
+          Instantiate the scoped sdd_* MCP server, with those settings, or with why they could not
+          be read
         type: call
         targetComponent: host_mcp_adapter
         targetMethod: createScopedServer
@@ -1033,4 +1036,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2027-01-02T00:34:36.890Z'
+updatedAt: '2027-01-02T00:46:34.180Z'
