@@ -25,6 +25,18 @@ let root = '';
 let client: Client;
 let saved: string | undefined;
 
+/** The L0 and the subsystem, the worker in both export tables or in none. */
+function exportWorker(exported: boolean): void {
+  saveSystemSpec({
+    schemaVersion: '1.0.0', name: 'msg-sys', vision: 'a message fixture', boundaries: [], globalRequirements: [],
+    publicInterfaces: exported ? [{ component: 'worker', from: 'dom', as: 'worker' }] : [], createdAt: now, updatedAt: now,
+  } as never);
+  saveSpec('subsystem', {
+    id: 'dom', name: 'dom', description: 'the domain', parentSystem: 'msg-sys',
+    publicInterfaces: exported ? [{ component: 'worker', details: 'the worker' }] : [], trustedLinks: [], status: 'draft', createdAt: now, updatedAt: now,
+  } as unknown as SubsystemSpec);
+}
+
 beforeEach(async () => {
   saved = process.env.WAIRON_CONFIG_DIR;
   invalidateSpecCache();
@@ -36,14 +48,7 @@ beforeEach(async () => {
     targets: [], rules: {}, createdAt: now, updatedAt: now,
   }));
   setProjectRoot(root);
-  saveSystemSpec({
-    schemaVersion: '1.0.0', name: 'msg-sys', vision: 'a message fixture', boundaries: [], globalRequirements: [],
-    publicInterfaces: [{ component: 'worker', from: 'dom', as: 'worker' }], createdAt: now, updatedAt: now,
-  } as never);
-  saveSpec('subsystem', {
-    id: 'dom', name: 'dom', description: 'the domain', parentSystem: 'msg-sys',
-    publicInterfaces: [{ component: 'worker', details: 'the worker' }], trustedLinks: [], status: 'draft', createdAt: now, updatedAt: now,
-  } as unknown as SubsystemSpec);
+  exportWorker(true);
   saveComponentSpec({
     id: 'worker', name: 'Worker', description: 'a worker component', subsystem: 'dom',
     componentType: 'Orchestrator', dependsOn: [], owns: [], status: 'draft', createdAt: now, updatedAt: now,
@@ -89,6 +94,18 @@ describe('the message of a structured answer', () => {
 
   it('says that consumers outside the family were not searched when a published component goes', async () => {
     expect(await message('sdd_delete_spec', { kind: 'component', id: 'worker', dryRun: true, force: true })).toMatch(/outside it were not searched/);
+  });
+
+  it('says what a review blocks, and where consumers were looked for', async () => {
+    // An Orchestrator in an export table is an error, and a design with errors is not reviewed.
+    exportWorker(false);
+    invalidateSpecCache();
+    portal.configureApproval('project', { agentReview: true });
+    const report = { findings: [{ ref: 'dom/worker', text: 'the worker loses writes', severity: 'error', origin: 'new' }], checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }], unchecked: [] };
+    expect(await message('sdd_review', { report })).toMatch(/gate in force \(error\): finding\(s\) 1 block the lock\. Fix them and start a new reviewer/);
+    expect(await message('sdd_review', { report: { ...report, findings: [] } })).toMatch(/nothing blocks the lock/);
+    expect(await message('sdd_list_consumers', {})).toMatch(/Only the family in reach was looked at/);
+    expect(await message('sdd_list_consumers', { search: [root] })).toBeUndefined();
   });
 
   it('says what to do once a wait for the approval ends, approved or not', async () => {

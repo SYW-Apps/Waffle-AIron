@@ -239,7 +239,8 @@ methods:
       - stepNumber: 2
         description: >-
           Compose the agent's live delegation brief via the core client adapter, passing the
-          session's practice entries, and shape the tool response
+          session's practice entries, and shape the tool response without the variant guidance and
+          the type mapping its instructions carry already
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: composeAgentBrief
@@ -812,30 +813,37 @@ methods:
         targetMethod: changedSinceReview
       - stepNumber: 11
         description: >-
-          Read the lock readiness of that identity, for a Review section: the project id and the
-          identity under review, the approval settings (the review gate and the review round cap
-          among them), the baseline with the changed specs (the reviewer's work list, each spec read
-          with sdd_get_spec), under each changed spec the paths of its changed fields with their
-          change (a long list cut with a count of the rest; a spec without kept fields says it
-          changed as a whole), the latest agent review whatever identity it names (saying when the
-          design moved after it) with its round and kind, its verdict derived against the review
-          gate and its whole report: each finding numbered with its series id, severity, security
-          tag, spec, reference, new or recurrence, and, when the human ignored it, its ruling (who,
-          when, why, and carried when the server carried it from an earlier review), so the next
-          reviewer knows that repeating the finding unchanged keeps the ruling and never sends one
-          itself; each claim checked with its evidence; each claim left unchecked with its reason;
-          the components whose code was and was not examined, so the next reviewer reads it as
-          information and not as ground already covered; with agent review on, the review series:
-          the round owed next and what it reads (full: the whole change; delta: the ledger and the
-          specs changed since the latest round, listed; sweep: the whole change cold once more), its
-          rounds against the cap, why it stopped when it did, and its ledger, each entry with its
-          id, first and latest round, status, severity, reference and text, so the next reviewer
-          continues an open finding by its id, sends a claim found false again with the id it had,
-          and never reports a settled one anew; and what the lock still needs, each blocking finding
-          named, or, when the lock already certifies this identity, that the design is locked (when
-          and by whom, an agent's unratified lock naming `wairon lock` to ratify it) and nothing is
-          owed. In the summary too, without the field lines; the report's lists appear in the
-          summary as well, since the reviewer reads the summary
+          Read the lock readiness of that identity, under the approval settings the server was built
+          with (mcp_server_options.approvalSettings: a hosted instance holds its projects' settings
+          itself) or else the project's own, for a Review section (only one line saying why, when
+          the builder could not read the settings it holds): the project id and the identity under
+          review, the approval settings (the review gate and the review round cap among them), the
+          baseline with the changed specs (the reviewer's work list, each spec read with
+          sdd_get_spec), under each changed spec the paths of its changed fields with their change
+          (a long list cut with a count of the rest; a spec without kept fields says it changed as a
+          whole), the latest agent review whatever identity it names (saying when the design moved
+          after it) with its round and kind, its verdict derived against the review gate and its
+          whole report: each finding numbered with its series id, severity, security tag, spec,
+          reference, new or recurrence, and, when the human ignored it, its ruling (who, when, why,
+          and carried when the server carried it from an earlier review), so the next reviewer knows
+          that repeating the finding unchanged keeps the ruling and never sends one itself; each
+          claim checked with its evidence; each claim left unchecked with its reason; the components
+          whose code was and was not examined, so the next reviewer reads it as information and not
+          as ground already covered; with agent review on, the review series: the round owed next
+          and what it reads (full: the whole change; delta: the ledger and the specs changed since
+          the latest round, listed; sweep: the whole change cold once more), its rounds against the
+          cap, why it stopped when it did, and its ledger, each entry with its id, first and latest
+          round, status, severity, reference and text, so the next reviewer continues an open
+          finding by its id, sends a claim found false again with the id it had, and never reports a
+          settled one anew; and what the lock still needs, each blocking finding named, or, when the
+          lock already certifies this identity, that the design is locked (when and by whom, an
+          agent's unratified lock naming `wairon lock` to ratify it) and nothing is owed. Whole for
+          detail full; detail review leaves out only the changed fields, which can be very many. The
+          summary keeps what an author acts on, each finding once: the verdict, each finding that
+          blocks (where what the lock still needs does not name it already; with agent review off
+          none blocks), how many other findings, checked and unchecked claims the report holds, the
+          open entries of the ledger that do not block and the count of the rest, naming detail
+          review for the whole
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -885,15 +893,17 @@ methods:
         type: local
       - stepNumber: 17
         description: >-
-          Unless detail full was asked for, cut the composed report to its summary: the leading
+          Unless detail full was asked for, cut the composed report to its summary (detail review is
+          this summary with the Review section as step 11 gives it for a reviewer): the leading
           staleness and transaction lines, the approval verdict, one count line per level and
           subsystem (members as projects), any finding line the report itself carries counted by
           code, the Externals section when present, the Practices in force section whole (an agent
-          that misses it misses instructions), the Review section without its field lines (the agent
-          review's report whole, since the next reviewer reads the summary), and one line naming
-          detail full, sdd_search_specs and sdd_validate_tree (status does not validate, so the
-          findings are validate's to list). A report that failed to load is the explanation and is
-          never cut. The whole report stays the CLI's: only this answer is cut
+          that misses it misses instructions), the Review section in the short form of step 11,
+          since the lists of a report and a settled ledger are most of the answer on a reviewed
+          project and of no use to a session that only starts work, and one line naming detail full,
+          sdd_search_specs and sdd_validate_tree (status does not validate, so the findings are
+          validate's to list). A report that failed to load is the explanation and is never cut. The
+          whole report stays the CLI's over a local tree: only this answer is cut
         type: local
       - stepNumber: 18
         description: >-
@@ -1380,7 +1390,8 @@ methods:
           normal outcome (bounded so the session is never stuck), names the wait and the cap when a
           longer one was cut, and tells the agent to make sure the human has its summary and how to
           approve, then end its turn, calling sdd_lock when the human says it is approved or waiting
-          again while they review; a timeout of 0 answers the readiness alone
+          again while they review; a timeout of 0 answers the readiness alone. Each review in the
+          answer is its summary, without the digest of every spec the store keeps beside it
         type: return
         outcome: the readiness
     symbol: sdd_await_review
@@ -1683,4 +1694,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-01T16:08:31.467Z'
+updatedAt: '2027-01-02T00:46:35.843Z'

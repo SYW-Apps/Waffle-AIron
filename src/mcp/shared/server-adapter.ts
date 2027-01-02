@@ -67,7 +67,8 @@ function keyOf(stamp: BuildStamp, env: NodeJS.ProcessEnv): { key: string; droppe
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) continue;
     if (isSessionVariable(name)) dropped.push(name);
-    else kept.push([name, value]);
+    // Windows reads a name in any case, and the shells spell them differently (Path, PATH).
+    else kept.push([process.platform === 'win32' ? name.toUpperCase() : name, value]);
   }
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const hash = crypto.createHash('sha256');

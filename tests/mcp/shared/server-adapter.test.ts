@@ -93,6 +93,10 @@ describe('the endpoint key', () => {
     expect(keyUnder(window(1))).toBe(keyUnder(window(2)));
   });
 
+  it.runIf(process.platform === 'win32')('on Windows a name counts in any case, as the platform reads it', () => {
+    expect(keyUnder((env) => { env['WAIRON_TEST_NAME'] = 'a'; })).toBe(keyUnder((env) => { env['Wairon_Test_Name'] = 'a'; }));
+  });
+
   it('a variable the deny-list does not name splits sharing', () => {
     expect(keyUnder((env) => { env['WAIRON_TEST_SPLIT'] = 'a'; })).not.toBe(keyUnder((env) => { env['WAIRON_TEST_SPLIT'] = 'b'; }));
   });

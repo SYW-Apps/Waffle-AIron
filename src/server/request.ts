@@ -686,11 +686,19 @@ export async function dispatchProjectLifecycleTool(
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout
         // elapses; the readiness names what is still missing. A wait that ran out unready answers the
-        // readiness with the next step beside it (the readiness itself keeps its shape for its other callers).
+        // readiness with the next step beside it, as the local tool does. Each review is its summary,
+        // without the per-spec digests the store keeps.
         {
           const waited = Number(args.timeoutSeconds ?? 300);
           const ready = await readiness(cfg, credential, projectId, undefined, waited);
-          value = waitEndedUnready(ready, waited) ? { ...ready, next: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : ready;
+          const { approval, agentReview, lastAgentReview, ...rest } = ready;
+          value = {
+            ...rest,
+            approval: approval && hostCore.summarizeReview(approval),
+            agentReview: agentReview && hostCore.summarizeReview(agentReview),
+            ...(lastAgentReview ? { lastAgentReview: hostCore.summarizeReview(lastAgentReview) } : {}),
+            ...(waitEndedUnready(ready, waited) ? { message: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : {}),
+          };
         }
         break;
       case 'sdd_host_await_approval':
@@ -1069,8 +1077,16 @@ export async function handleMcpRequest(
       return;
     }
 
-    // Steps 31–32: every other tool dispatches into a fresh scoped MCP server.
-    const server = createScopedServer(cfg.devMode === true);
+    // Steps 35-36: the status shows the lock readiness, judged under the settings this instance holds for
+    // the project (the local development server's are the checkout's own, which the status reads itself).
+    // Settings that cannot be read are said to be so, as the wait and the lock refuse on them.
+    let settings: LockReadiness['settings'] | undefined;
+    let unread: string | undefined;
+    if (cfg.devMode !== true && toolCall(body)?.name === 'sdd_get_status') {
+      try { settings = (await readiness(cfg, cred, projectId)).settings; } catch (e) { unread = e instanceof Error ? e.message : String(e); }
+    }
+    // Steps 37-38: every other tool dispatches into a fresh scoped MCP server.
+    const server = createScopedServer(cfg.devMode === true, settings, unread);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

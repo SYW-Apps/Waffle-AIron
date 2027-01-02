@@ -178,10 +178,11 @@ methods:
       - stepNumber: 8
         label: displaced
         description: >-
-          Another shared wairon won a race past the start lock and holds the path: refuse this new
-          connection by closing it unanswered, which the relay reads as unreachable, and admit no
-          new connection from then on; the sessions this process admitted before keep running until
-          they close, and idleExpired then ends the process without closing its server
+          The path no longer holds this process's socket (another shared wairon won a race past the
+          start lock and holds it, or nothing lies there any more): refuse this new connection by
+          closing it unanswered, which the relay reads as unreachable, and admit no new connection
+          from then on; the sessions this process admitted before keep running until they close, and
+          idleExpired then ends the process without closing its server
         type: throw
         error: the socket path holds another shared wairon
   - name: admit
@@ -461,4 +462,4 @@ methods:
         outcome: ended
 status: complete
 createdAt: '2027-01-01T13:47:05.023Z'
-updatedAt: '2027-01-01T17:23:50.139Z'
+updatedAt: '2027-01-01T23:44:38.196Z'

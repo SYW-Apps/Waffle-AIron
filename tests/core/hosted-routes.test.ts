@@ -118,7 +118,7 @@ describe('approval_portal.hostedRoutes on the core\'s own sentences', () => {
     expect(readiness.series?.stopped).toBeDefined();
     const missing = readiness.missing.join(' ');
     expect(missing).toContain('The review series stopped converging');
-    hosted(missing, "bring the ledger (sdd_get_status or the project's review page) to the human");
+    hosted(missing, "bring the ledger (sdd_get_status with detail: review, or the project's review page) to the human");
   });
 
   it('an agent\'s unratified lock: ratified by a human approver\'s own lock', () => {

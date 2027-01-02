@@ -266,7 +266,8 @@ export async function reviewDesign(client: string, session: string, report: Revi
       lines.push(`Blocking the lock: ${blocking.map(({ i }) => String(i + 1)).join(', ')}. Fix them and start a new reviewer, or a human ignores them; findings below the gate are notes and block nothing.`);
     }
     lines.push('It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.');
-    return structured(lines.join('\n'), summary);
+    const next = `Judged against the review gate in force (${gate}): ${blocking.length > 0 ? `finding(s) ${blocking.map(({ i }) => String(i + 1)).join(', ')} block the lock. Fix them and start a new reviewer, or a human ignores them` : 'nothing blocks the lock'}. A change of the design after it needs a new review.`;
+    return structured(lines.join('\n'), summary, next);
   } catch (e) {
     return errMessage(e);
   }
@@ -370,6 +371,16 @@ function listAgentBriefResources(): { uri: string; name: string; description: st
   } catch {
     return [];
   }
+}
+
+/** mcp_orchestrator.getAgentBrief step 2: the brief without the variant guidance and the type mapping its instructions carry already. */
+export function withoutRepeats(brief: AgentBrief): AgentBrief {
+  const { variantGuidance, typeMapping, ...rest } = brief;
+  return {
+    ...rest,
+    ...(variantGuidance && !brief.instructions.includes(variantGuidance.trim()) ? { variantGuidance } : {}),
+    ...(typeMapping && !typeMapping.every((line) => brief.instructions.includes(line)) ? { typeMapping } : {}),
+  };
 }
 
 /** Render an AgentBrief as the wairon-agent:// resource's markdown content. */

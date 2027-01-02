@@ -17,7 +17,7 @@ const HOSTED_ROUTES: readonly (readonly [RegExp, string])[] = [
   [/their `wairon lock` on this design ratifies it/g, "a human approver's lock of this design (sdd_host_lock_project) ratifies it"],
   [/`wairon lock` rewrites them/g, 'a lock rewrites them'],
   [/\(`wairon review ignore[^`]*`, or the review page\)/g, "(on the project's review page)"],
-  [/\(sdd_get_status, `wairon review` or the dev page\)/g, "(sdd_get_status or the project's review page)"],
+  [/\(sdd_get_status with detail: review, `wairon review` or the dev page\)/g, "(sdd_get_status with detail: review, or the project's review page)"],
   [/only the human turns it on \(`wairon approval --agent-review on` in this project or its family root, or the dev page\)\./g,
     "only a human turns it on: someone holding project:admin over the project, in its approval settings on the project's review page (or an instance administrator, for the instance default)."],
 ];

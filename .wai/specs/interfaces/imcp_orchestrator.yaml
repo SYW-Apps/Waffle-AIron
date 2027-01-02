@@ -87,8 +87,10 @@ methods:
       and the members this root declares with their paths. Members print as projects, not
       subsystems. By default the answer is the summary an agent's context can hold (approval
       verdict, counts per level and subsystem, any finding the report itself carries, what to read
-      next — sdd_validate_tree for the findings, since status does not validate); detail full
-      answers the whole report.
+      next — sdd_validate_tree for the findings, since status does not validate); detail review adds
+      the last agent review's whole report and the whole ledger, which a reviewer reads first, and
+      only detail full lists the changed fields under each changed spec (sdd_get_spec reads one
+      spec); detail full answers the whole report.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -102,7 +104,9 @@ methods:
         optional: true
       - name: detail
         type: StatusDetail
-        description: summary (the default) or full
+        description: >-
+          summary (the default), review (the last agent review's report and the ledger whole, for a
+          reviewer) or full
         optional: true
   - name: moveMember
     description: >-
@@ -141,7 +145,9 @@ methods:
     description: >-
       The sdd_get_agent_brief tool workflow: compose the live delegation brief for one resolved
       agent via the core client adapter, carrying the practices this session picked, and shape the
-      tool response — the always-fresh replacement for generated per-component agent files.
+      tool response: a field whose text the instructions carry already (the variant guidance, the
+      type mapping) is left out of it, so a subagent's prompt and the session fetching several
+      briefs hold it once — the always-fresh replacement for generated per-component agent files.
     signature: 'getAgentBrief(agentId: string): AgentBrief'
     returns: AgentBrief
     params:
@@ -928,4 +934,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2027-01-01T16:39:31.581Z'
+updatedAt: '2027-01-02T00:13:40.385Z'

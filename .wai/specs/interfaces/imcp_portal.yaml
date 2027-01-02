@@ -2,7 +2,9 @@ id: imcp_portal
 name: MCP Portal Interface
 description: >-
   Inbound Portal contract for the MCP subsystem: server bootstrap plus the sdd_* tool surface
-  exposed over MCP stdio (JSON-RPC).
+  exposed over MCP stdio (JSON-RPC). What a tool's text tells the agent to know or do next, and no
+  field of its answer says, stands in the structured answer too, as `message`: a client may hand its
+  agent the structured answer alone.
 component: mcp_portal
 methods:
   - name: initializeSystem
@@ -235,7 +237,8 @@ methods:
     description: >-
       Tool: the spec tree's status. By default a SUMMARY sized for an agent's context: the approval
       verdict, each level's counts per subsystem (members as projects), the findings counted by
-      code, and what to read next; `detail: full` answers the whole report — the spec tree as a
+      code, and what to read next; `detail: review` adds the last agent review's whole report and
+      the whole ledger, for a reviewer; `detail: full` answers the whole report — the spec tree as a
       structure with each level's completeness (types counted per subsystem and per group;
       components and subsystems listed under their groups), each member printed as a project holding
       its own subsystems. Optionally narrowed to one subsystem, and optionally descending into
@@ -247,8 +250,11 @@ methods:
       writes are refused because its schemas changed — so the first call of a session surfaces it
       before anything is written; an unfinished family-migration transaction under the bound root
       leads likewise, one notice line each, pointing at `wairon doctor --fix`. Both leads are kept
-      in the summary. The summary is cut in this layer: the CLI's wairon status and every other
-      reader of the status report keep the whole report.
+      in the summary. The summary is cut in this layer: the CLI's wairon status over a local tree
+      and every other reader of the status report keep the whole report (attached to a hosted
+      project, wairon status prints this tool's summary). On a hosted project the Review section is
+      judged under the settings the instance holds for it, as sdd_await_review and the lock judge
+      it.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -262,7 +268,9 @@ methods:
         optional: true
       - name: detail
         type: StatusDetail
-        description: summary (the default) or full
+        description: >-
+          summary (the default), review (the last agent review's report and the ledger whole, for a
+          reviewer) or full
         optional: true
     endpoint:
       transport: JSONRPC
@@ -1869,26 +1877,27 @@ methods:
       a reference is a spec reference or, for code, a file and line. You never send a ruling: only
       the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A
       finding the human ignored that you repeat unchanged (same ref, spec, text, severity and
-      security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you
-      change is open again. A finding naming an id the ledger does not hold, or an id another
-      finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security
-      first, then by severity), and their stored numbers are the ones the human sees; a finding sent
-      without an id that repeats a finding of the latest round word for word (same ref, spec, text,
-      severity and security) keeps that finding's id, and any other gets a new one (`R<round>.<n>`).
-      The review is the next round of the review series since the last lock, of the kind
-      sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes:
-      a subagent the author started and handed only the review, or a fresh session opened in this
-      project where the AI tool has no subagents — never the author reviewing its own work in its
-      own context. Accepted only while the approval settings ask for an agent review; otherwise
-      refused, naming the settings. Refused for a report naming no claim as checked and none as
-      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused, and so is
-      a report whose design changed while it was validated (review it as it stands then). It answers
-      the review recorded, with its derived verdict, its round and kind, without the per-spec
-      digests; its text names the review gate in force and marks each open finding at or above it as
-      blocking. A review counts for the design exactly as it stands: any change after it needs a new
-      review. The human sees the report, and which session recorded it, beside their Approve button,
-      and may ignore a finding there or with `wairon review ignore`, which changes the verdict
-      without a new review; the next reviewer reads it in sdd_get_status.
+      security as sdd_get_status with detail review shows it) keeps its ruling: the server carries
+      it; a finding you change is open again. A finding naming an id the ledger does not hold, or an
+      id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted
+      (security first, then by severity), and their stored numbers are the ones the human sees; a
+      finding sent without an id that repeats a finding of the latest round word for word (same ref,
+      spec, text, severity and security) keeps that finding's id, and any other gets a new one
+      (`R<round>.<n>`). The review is the next round of the review series since the last lock, of
+      the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill
+      describes: a subagent the author started and handed only the review, or a fresh session opened
+      in this project where the AI tool has no subagents — never the author reviewing its own work
+      in its own context. Accepted only while the approval settings ask for an agent review;
+      otherwise refused, naming the settings. Refused for a report naming no claim as checked and
+      none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused,
+      and so is a report whose design changed while it was validated (review it as it stands then).
+      It answers the review recorded, with its derived verdict, its round and kind, without the
+      per-spec digests; its text names the review gate in force and marks each open finding at or
+      above it as blocking. A review counts for the design exactly as it stands: any change after it
+      needs a new review. The human sees the report, and which session recorded it, beside their
+      Approve button, and may ignore a finding there or with `wairon review ignore`, which changes
+      the verdict without a new review; the next reviewer reads it in sdd_get_status with detail
+      review.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -2015,4 +2024,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2027-01-01T17:23:39.336Z'
+updatedAt: '2027-01-02T00:33:17.988Z'
