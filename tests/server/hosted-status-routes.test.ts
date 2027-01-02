@@ -109,16 +109,16 @@ describe('hosted sdd_get_status — the hosted ways to approve and lock', () => 
       expect(r.result?.isError, text(r)).not.toBe(true);
     }
 
-    const waited = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 1 }), token))) as { ready: boolean; missing: string[]; next?: string };
+    const waited = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 1 }), token))) as { ready: boolean; missing: string[]; message?: string };
     expect(waited.ready).toBe(false);
     expect(waited.missing.join(' ')).toContain("an approver approves it on the project's review page");
-    expect(waited.next).toContain('a normal outcome');
-    expect(waited.next).toContain("an approver approves it on the project's review page");
-    expect(waited.next).toContain('then end your turn');
-    expect(waited.next).toContain('call sdd_lock');
+    expect(waited.message).toContain('a normal outcome');
+    expect(waited.message).toContain("an approver approves it on the project's review page");
+    expect(waited.message).toContain('then end your turn');
+    expect(waited.message).toContain('call sdd_lock');
 
-    const read = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 0 }), token))) as { ready: boolean; next?: string };
+    const read = JSON.parse(text(await post(call('sdd_await_review', { timeoutSeconds: 0 }), token))) as { ready: boolean; message?: string };
     expect(read.ready).toBe(false);
-    expect(read.next).toBeUndefined();
+    expect(read.message).toBeUndefined();
   }, 60_000);
 });

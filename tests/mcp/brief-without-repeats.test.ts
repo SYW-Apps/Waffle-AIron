@@ -36,6 +36,11 @@ describe('the code-reading line', () => {
     expect(line).toMatch(/^Code read at grade exact with TypeScript .*, but for 1 of 3 file\(s\), the weakest at grade generic: hub\/nginx\.conf\./);
   });
 
+  it('never leads with exact for a minority', () => {
+    expect(codeReadingOf(model(file('a.ts', 'exact', 'typescript'), file('b.py', 'pattern', 'python'), file('c.py', 'pattern', 'python'))))
+      .toMatch(/^Code read at grade pattern \(the weakest file's: b\.py, c\.py\); its exact-grade files with TypeScript/);
+  });
+
   it('says the weakest grade where nothing was read at exact', () => {
     expect(codeReadingOf(model(file('a.py', 'pattern', 'python')))).toMatch(/^Code read at grade pattern \(the weakest file's: a\.py\)/);
   });

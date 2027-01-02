@@ -784,14 +784,16 @@ describe('approval tools', () => {
         expect(status).toContain('round 2 (delta)');
         expect(status).toContain('- Review series (since the last lock): 2 of 5 round(s)');
         expect(status).toContain('Round owed: a delta round: the ledger and the specs changed since the latest round.');
-        expect(status).toContain('- R1.1 [open] (error) dom/worker, rounds 1-2: worker is still too wide');
         // The summary names what blocks and counts the rest; a reviewer asks for the whole.
-        expect(status).toContain('Blocking (1):');
+        expect(status).toContain('Blocking: 1, named below in what the lock still needs.');
+        expect(status).toContain('Ledger: 1 open of 1 (`detail: review` lists every one)');
+        expect(status.split('worker is still too wide')).toHaveLength(2);
         expect(status).toContain('1 claim(s) checked and 0 unchecked: sdd_get_status with `detail: review` lists them.');
         expect(status).not.toContain('the worker exists');
         const whole = textOf(await client.callTool({ name: 'sdd_get_status', arguments: { detail: 'review' } }));
         expect(whole).toContain('- dom/worker: the worker exists (evidence: src/worker.ts:1)');
         expect(whole).toContain('Ledger (1;');
+        expect(whole).toContain('- R1.1 [open] (error) dom/worker, rounds 1-2: worker is still too wide');
         expect(whole).toContain('This is the summary');
       } finally { await client.close(); }
     });

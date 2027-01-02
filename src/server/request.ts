@@ -686,11 +686,19 @@ export async function dispatchProjectLifecycleTool(
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout
         // elapses; the readiness names what is still missing. A wait that ran out unready answers the
-        // readiness with the next step beside it (the readiness itself keeps its shape for its other callers).
+        // readiness with the next step beside it, as the local tool does. Each review is its summary,
+        // without the per-spec digests the store keeps.
         {
           const waited = Number(args.timeoutSeconds ?? 300);
           const ready = await readiness(cfg, credential, projectId, undefined, waited);
-          value = waitEndedUnready(ready, waited) ? { ...ready, next: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : ready;
+          const { approval, agentReview, lastAgentReview, ...rest } = ready;
+          value = {
+            ...rest,
+            approval: approval && hostCore.summarizeReview(approval),
+            agentReview: agentReview && hostCore.summarizeReview(agentReview),
+            ...(lastAgentReview ? { lastAgentReview: hostCore.summarizeReview(lastAgentReview) } : {}),
+            ...(waitEndedUnready(ready, waited) ? { message: cfg.devMode === true ? DEV_WAIT_ENDED : HOSTED_WAIT_ENDED } : {}),
+          };
         }
         break;
       case 'sdd_host_await_approval':

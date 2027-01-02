@@ -469,8 +469,9 @@ export function weakestFilesNote(analyzed: readonly SourceFileFacts[], grade: st
 }
 
 /**
- * The code reading of a run, one line: the weakest analysis grade any
- * analyzed file was read at and, when a file was read at exact grade, the
+ * The code reading of a run, one line: exact when most analyzed files were
+ * read so, with the weaker ones counted and named, else the weakest analysis
+ * grade any was read at; and, when a file was read at exact grade, the
  * compiler that read it — its version, and whether it is the project's own or
  * wairon's copy — then, per language, the grade and what was CHECKED, and what
  * was not. A run that passes says how much it read, never more: one language
@@ -486,9 +487,9 @@ export function codeReadingOf(codeModel: CodeModel, unrouted: readonly UnroutedP
   const by = compiler ? ` with TypeScript ${compiler.version} (${compiler.source === 'project' ? 'the project\'s own' : 'wairon\'s own copy'})` : '';
   const head = grade === 'exact'
     ? `Code read at grade exact${by}`
-    : exact
+    : analyzed.filter((f) => f.analysisGrade === 'exact').length * 2 > analyzed.length
       ? `Code read at grade exact${by}, but for ${analyzed.filter((f) => f.analysisGrade !== 'exact').length} of ${analyzed.length} file(s), the weakest at grade ${grade}${weakestFilesNote(analyzed, grade)}`
-      : `Code read at grade ${grade} (the weakest file's${weakestFilesNote(analyzed, grade)})`;
+      : `Code read at grade ${grade} (the weakest file's${weakestFilesNote(analyzed, grade)})${exact ? `; its exact-grade files${by}` : ''}`;
   const byLanguage = new Map<string, SourceFileFacts[]>();
   for (const f of analyzed) {
     const language = f.language ?? 'unknown';

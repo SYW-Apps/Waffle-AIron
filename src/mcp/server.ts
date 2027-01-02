@@ -1490,13 +1490,16 @@ const reviewReportSchema = z.object({
 });
 
 /** The latest agent review's report: whole, or, in the summary, each finding that blocks and how much else it holds. */
-function reportLines(report: ReviewReport | undefined, whole: boolean, gate: FindingSeverity): string[] {
+function reportLines(report: ReviewReport | undefined, whole: boolean, gate: FindingSeverity, missing: readonly string[]): string[] {
   if (!report) return [];
   const lines: string[] = [];
   const indent = '  ';
   if (!whole) {
     const blocking = report.findings.map((f, i) => ({ f, i })).filter(({ f }) => findingBlocks(f, gate));
-    if (blocking.length > 0) lines.push(`${indent}Blocking (${blocking.length}):`, ...blocking.map(({ f, i }) => `${indent}- ${findingLine(f, i)}`));
+    // Each once: what the lock still needs, below, names the blocking findings of the design as it stands.
+    const named = blocking.every(({ f }) => missing.some((m) => m.includes(f.text)));
+    if (blocking.length > 0 && named) lines.push(`${indent}Blocking: ${blocking.length}, named below in what the lock still needs.`);
+    else if (blocking.length > 0) lines.push(`${indent}Blocking (${blocking.length}):`, ...blocking.map(({ f, i }) => `${indent}- ${findingLine(f, i)}`));
     lines.push(`${indent}Its report holds ${report.findings.length - blocking.length}${blocking.length > 0 ? ' more' : ''} finding(s) that do not block, ${report.checked.length} claim(s) checked and ${report.unchecked.length} unchecked: sdd_get_status with \`detail: review\` lists them.`);
     return lines;
   }
@@ -1515,7 +1518,7 @@ function reportLines(report: ReviewReport | undefined, whole: boolean, gate: Fin
  * getStatus step 11: the review series with agent review on: the round owed and what it reads, the specs
  * changed since the latest round, its rounds against the cap, why it stopped, and its ledger by id.
  */
-function seriesLines(series: SeriesState | undefined, whole: boolean): string[] {
+function seriesLines(series: SeriesState | undefined, whole: boolean, blocking: ReadonlySet<string> = new Set()): string[] {
   if (!series) return [];
   const lines = [`- Review series (since the last lock): ${series.rounds} of ${series.cap} round(s)`];
   if (series.stopped !== undefined) {
@@ -1525,8 +1528,9 @@ function seriesLines(series: SeriesState | undefined, whole: boolean): string[] 
   }
   if (series.changedSinceRound.length > 0) lines.push(`  Changed since the latest round: ${series.changedSinceRound.join(', ')}`);
   const open = series.ledger.filter((entry) => entry.status === 'open');
+  const unnamed = open.filter((entry) => !blocking.has(entry.id));
   if (!whole && series.ledger.length > 0) {
-    lines.push(`  Ledger: ${open.length} open of ${series.ledger.length} (\`detail: review\` lists every one)${open.length > 0 ? ':' : ''}`, ...open.map((entry) => `  ${ledgerLine(entry)}`));
+    lines.push(`  Ledger: ${open.length} open of ${series.ledger.length} (\`detail: review\` lists every one)${unnamed.length > 0 ? `; open and not blocking:` : ''}`, ...unnamed.map((entry) => `  ${ledgerLine(entry)}`));
   } else if (series.ledger.length > 0) {
     lines.push(`  Ledger (${series.ledger.length}; continue an open finding by its id, send a claim found false again with the id it had as a recurrence, never report a settled one anew):`);
     for (const entry of series.ledger) lines.push(`  ${ledgerLine(entry)}`);
@@ -1534,7 +1538,7 @@ function seriesLines(series: SeriesState | undefined, whole: boolean): string[] 
   return lines;
 }
 
-/** The Review section of the status: `summary` in short, `review` with the report and the ledger whole, `full` with each changed spec's fields too. */
+/** The Review section of the status: `summary` in short, `review` with the report and the ledger whole, `full` with each changed spec's fields too (very many on a large change). */
 export function reviewSection(detail: StatusDetail = 'full'): string {
   const withFields = detail === 'full';
   const whole = detail !== 'summary';
@@ -1577,11 +1581,12 @@ export function reviewSection(detail: StatusDetail = 'full'): string {
       const moved = readiness.agentReview ? '' : ` (of an earlier design: the design moved after it, at ${review.at})`;
       const round = review.round !== undefined ? `, round ${review.round}${review.kind ? ` (${review.kind})` : ''}` : '';
       lines.push(`- Agent review: ${review.verdict} (derived against the review gate ${s.reviewGate}) by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${round}${moved}`);
-      lines.push(...reportLines(review.report, whole, s.reviewGate));
+      lines.push(...reportLines(review.report, whole, s.reviewGate, readiness.missing));
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
     }
-    lines.push(...seriesLines(readiness.series, whole));
+    const blocking = (readiness.lastAgentReview?.report?.findings ?? []).filter((f) => findingBlocks(f, s.reviewGate)).flatMap((f) => (f.id ? [f.id] : []));
+    lines.push(...seriesLines(readiness.series, whole, new Set(blocking)));
     if (readiness.locked) {
       lines.push(`- Locked: this design is locked, ${readiness.locked}; no review or approval is owed for it.`);
     } else {
@@ -5065,7 +5070,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ report: ReviewReport }>(server,
     'sdd_review',
     {
-      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a claim an earlier round fixed, and the series id of the ledger finding it continues when it does (an open one still standing, or a settled one found false again as a recurrence; never a settled finding reported anew, and each id once); the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status shows it) keeps its ruling: the server carries it; a finding you change is open again. A finding naming an id the ledger does not hold, or an id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees; a finding sent without an id that repeats a finding of the latest round word for word (same ref, spec, text, severity and security) keeps that finding\'s id, and any other gets a new one (`R<round>.<n>`). The review is the next round of the review series since the last lock, of the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused, and so is a report whose design changed while it was validated (review it as it stands then). It answers the review recorded, with its derived verdict, its round and kind, without the per-spec digests; its text names the review gate in force and marks each open finding at or above it as blocking. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your report, no verdict: the verdict follows from your findings against the review gate the human set (an open finding at or above it asks for changes; none approves). The report: the findings (known false), each with its reference, its severity (required: critical when the design would ship broken or unsafe — data loss, a security hole, a contract that cannot be met; error for a contradiction between specs, a broken contract or a doctrine rule broken; warning for a gap, an ambiguity or an unstated decision an implementer would have to guess; note for wording, naming or style), security true on anything about authentication, authorization, secrets, injection or data exposure whatever its severity, the spec id it is about whenever it is about one spec, new or a recurrence of a claim an earlier round fixed, and the series id of the ledger finding it continues when it does (an open one still standing, or a settled one found false again as a recurrence; never a settled finding reported anew, and each id once); the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment); the claims of the change you did not check; and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. You never send a ruling: only the human ignores a finding, and a finding carrying one is refused (REVIEW_RULING_SENT). A finding the human ignored that you repeat unchanged (same ref, spec, text, severity and security as sdd_get_status with detail: review shows it) keeps its ruling: the server carries it; a finding you change is open again. A finding naming an id the ledger does not hold, or an id another finding names too, is refused (REVIEW_FINDING_ID). The findings are stored sorted (security first, then by severity), and their stored numbers are the ones the human sees; a finding sent without an id that repeats a finding of the latest round word for word (same ref, spec, text, severity and security) keeps that finding\'s id, and any other gets a new one (`R<round>.<n>`). The review is the next round of the review series since the last lock, of the kind sdd_get_status names (full, delta or sweep). For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused, and so is a report whose design changed while it was validated (review it as it stands then). It answers the review recorded, with its derived verdict, its round and kind, without the per-spec digests; its text names the review gate in force and marks each open finding at or above it as blocking. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button, and may ignore a finding there or with `wairon review ignore`, which changes the verdict without a new review; the next reviewer reads it in sdd_get_status.',
       inputSchema: {
         report: reviewReportSchema.describe('The findings (known false, each with its severity, its security tag where it concerns security, the spec it is about where it is about one, new or a recurrence, and the series id of the ledger finding it continues when it does; never a ruling), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },

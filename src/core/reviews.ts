@@ -416,12 +416,6 @@ export interface LockReadiness {
    * neither ready nor missing.
    */
   locked?: string;
-  /**
-   * Set only on the hosted sdd_await_review's answer when its bounded wait ran and
-   * ended unready (not on a stopped series): the next step, as the local timeout
-   * answer gives it. The core never sets it.
-   */
-  next?: string;
 }
 
 
@@ -739,7 +733,7 @@ export class ReviewOrchestrator {
       throw new CodedError(
         'REVIEW_FINDING_ID',
         `REVIEW_FINDING_ID: ${[...new Set(wrongIds)].join('; ')} names a series id the ledger does not hold, or one another finding of the report names too. `
-          + 'Send only the id of a ledger finding you continue (sdd_get_status lists the ledger), once; leave the id out on a new finding.',
+          + 'Send only the id of a ledger finding you continue (sdd_get_status with detail: review lists the ledger), once; leave the id out on a new finding.',
       );
     }
     // Step 14: carry each earlier ruling at most once onto the first identical finding, then sort
